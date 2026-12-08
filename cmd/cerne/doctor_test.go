@@ -113,6 +113,41 @@ func TestCLIDoctorHelpUsagePortablePathAndReadOnly(t *testing.T) {
 	})
 }
 
+func TestDoctorDirectoryChecksAreTranslatedToEnglish(t *testing.T) {
+	populated := t.TempDir()
+	for _, name := range []string{"knowledge", "source"} {
+		if err := os.Mkdir(filepath.Join(populated, name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(populated, "knowledge", "cerne.json"),
+		[]byte(`{"name":"example","source":"../source"}`+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, test := range []struct {
+		name, root, want string
+	}{
+		{"found", populated, "found"},
+		{"missing", t.TempDir(), "not found as a regular directory; correction: create or restore the expected directory"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var stdout strings.Builder
+			diagnosis := workspace.Doctor(test.root, nil, adaptAccess)
+			renderDiagnosis(&stdout, diagnosis, localizer{language: localization.English})
+			output := stdout.String()
+			for _, label := range []string{"Knowledge repository", "Source repository"} {
+				if !strings.Contains(output, label+": "+test.want+"\n") {
+					t.Errorf("saída não contém %q: %q", label+": "+test.want, output)
+				}
+			}
+			if strings.Contains(output, "operational failure") {
+				t.Errorf("check sem tradução em inglês: %q", output)
+			}
+		})
+	}
+}
+
 func TestCLIDoctorPreReportFailure(t *testing.T) {
 	original := currentDirectory
 	currentDirectory = func() (string, error) { return "", errors.New("cwd indisponível") }
