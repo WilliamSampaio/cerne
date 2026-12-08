@@ -5,6 +5,12 @@ All notable changes to Cerne are documented in this file. This project follows
 
 ## Unreleased
 
+### Fixed
+
+- `cerne doctor` in English now reports the knowledge and source repository checks as `found` or
+  `not found as a regular directory`. Both previously showed `operational failure`, even when the
+  check passed. Severities and exit statuses are unchanged.
+
 ## 0.14.0 - 2026-12-02
 
 ### Changed
