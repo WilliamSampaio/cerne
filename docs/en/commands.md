@@ -107,14 +107,21 @@ starting a workflow by default. When an idea is ready and Spec Kit is configured
 authorization before handing the minimum discovery summary to `speckit-specify`. The skill is not
 available for Gemini in this version because the Cerne Spec Kit bridge supports Codex and Claude.
 
-[`repo-polish`](https://github.com/WilliamSampaio/repo-polish) (version 0.1.1, MIT) reviews how a GitHub repository presents itself. It is not
+[`repo-polish`](https://github.com/WilliamSampaio/repo-polish) (version 0.1.2, MIT) reviews how a GitHub repository presents itself. It is not
 embedded: Cerne downloads it with Git, without using credentials, and installs it only when the
 content matches the revision and integrity pinned in this Cerne version. No file from the skill runs
 during installation. Cerne never looks for newer versions; a new pinned version arrives with a new
 Cerne release. Using the skill requires Python 3.11+, Git, and internet access.
 
+If you already have `repo-polish`, Cerne compares the `metadata.version` of your copy with the pinned
+version. It looks in the agent profile, following symbolic links, and for Codex and Gemini also in
+`~/.agents/skills`, which both read. With the same version or a newer one, Cerne uses your copy,
+downloads nothing, and returns status `0`. An older copy, or one without a readable version, is left
+untouched and handled as a failure, as described below. Cerne does not verify or update copies it did
+not install.
+
 When the whole portfolio is requested, `repo-polish` is installed last. If it cannot be downloaded,
-fails the integrity check, or finds a destination not created by Cerne, the official skills stay
+fails the integrity check, or finds an existing copy it cannot use, the official skills stay
 installed, a warning on stderr says how to retry, and the status is `0`. When requested by name, the
 same failures return status `1`. Once installed and intact, repeating the command needs no network.
 To receive only official skills, request each one by name.

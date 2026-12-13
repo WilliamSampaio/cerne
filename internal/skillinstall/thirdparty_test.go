@@ -15,7 +15,7 @@ import (
 
 func TestThirdPartyCatalogIsPinned(t *testing.T) {
 	for name, entry := range thirdPartySkills {
-		if !strings.HasPrefix(entry.Origin, "https://") || entry.License == "" || !validSemver(entry.Version) || unsafeRelative(entry.Path) ||
+		if !strings.HasPrefix(entry.Origin, "https://") || entry.License == "" || !validSemver(entry.Version) || unsafeRelative(entry.Path) || strings.Contains(entry.Version, "-") ||
 			!regexp.MustCompile(`^[0-9a-f]{40}$`).MatchString(entry.Revision) || !regexp.MustCompile(`^[0-9a-f]{64}$`).MatchString(entry.Digest) {
 			t.Fatalf("%s is not fully pinned: %#v", name, entry)
 		}

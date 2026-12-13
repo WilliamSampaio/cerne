@@ -60,10 +60,12 @@ type auditRecord struct {
 	Origin         string `json:"origin,omitempty"`
 	Revision       string `json:"revision,omitempty"`
 	Destination    string `json:"destination"`
-	Status         string `json:"status"`
-	ErrorCode      string `json:"error_code"`
-	StartedAt      string `json:"started_at"`
-	FinishedAt     string `json:"finished_at,omitempty"`
+	// Existing marks a copy that Cerne found but did not install or verify.
+	Existing   bool   `json:"existing,omitempty"`
+	Status     string `json:"status"`
+	ErrorCode  string `json:"error_code"`
+	StartedAt  string `json:"started_at"`
+	FinishedAt string `json:"finished_at,omitempty"`
 }
 
 var (
@@ -131,6 +133,21 @@ func Install(agent string, options Options) (Result, error) {
 		// Everything that can be decided locally is decided before any network access.
 		result.Version = entry.Version
 		current, exists, err := readMarker(destination, agent)
+		if !exists {
+			if found, ok := findExisting(home, agent, skillName, destination, entry.Version); ok {
+				result.Destination = found.Path
+				result.Version = found.Version
+				audit.existing = found.Path
+				switch {
+				case found.Version == "":
+					return fail(failure("unknown-destination", "destino existente não é gerenciado pelo Cerne", "remova ou mova o conteúdo existente antes de instalar"))
+				case atLeast(found.Version, entry.Version):
+					return succeed("available")
+				default:
+					return fail(failure("existing-outdated", "a cópia existente é mais antiga que a fixada pelo Cerne", "atualize a cópia existente ou mova-a antes de instalar"))
+				}
+			}
+		}
 		if err != nil {
 			return fail(err)
 		}
@@ -443,7 +460,11 @@ func failure(code, cause, correction string) Failure {
 	return Failure{Code: code, Cause: cause, Correction: correction}
 }
 
-type audit struct{ path string }
+type audit struct {
+	path string
+	// existing is the path of the user's own copy, when the attempt stopped at it.
+	existing string
+}
 
 func startAudit(home, agent, skillName, destination string, now func() time.Time) (audit, error) {
 	auditDir := filepath.Join(home, ".cerne", "audit")
@@ -494,6 +515,10 @@ func (a audit) finish(status, version, code string) error {
 	}
 	record.Status = status
 	record.PackageVersion = version
+	if a.existing != "" {
+		record.Destination, record.Existing = a.existing, true
+		record.Origin, record.Revision = "", ""
+	}
 	record.ErrorCode = code
 	record.FinishedAt = time.Now().UTC().Format(time.RFC3339)
 	return a.write(record)

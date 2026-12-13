@@ -74,6 +74,33 @@ func TestSkillInstallCommand(t *testing.T) {
 		}
 	})
 
+	t.Run("existing third-party copy", func(t *testing.T) {
+		skill := func(version string) string {
+			return "---\nname: repo-polish\nmetadata:\n  version: \"" + version + "\"\n---\n"
+		}
+		for agent, folder := range map[string]string{"claude": ".claude", "codex": ".agents", "gemini": ".agents"} {
+			home := t.TempDir()
+			env := replaceEnvironment(skillHomeEnvironment(home), "PATH", t.TempDir())
+			target := filepath.Join(home, folder, "skills", "repo-polish")
+			writeTestFile(t, filepath.Join(target, "SKILL.md"), skill("99.0.0"))
+			status, stdout, stderr := executeCLI(t, binary, t.TempDir(), env, "skill", "install", agent)
+			if want := "Skill already available: repo-polish\nAgent: " + agent + "\nVersion: 99.0.0\nDestination: " + target +
+				"\nNot installed by Cerne: this copy is used as is, and Cerne does not verify or update it\n"; status != 0 || stderr != "" || !strings.HasSuffix(stdout, want) {
+				t.Fatalf("%s available: status=%d stdout=%q stderr=%q", agent, status, stdout, stderr)
+			}
+
+			writeTestFile(t, filepath.Join(target, "SKILL.md"), skill("0.0.1"))
+			status, _, stderr = executeCLI(t, binary, t.TempDir(), env, "skill", "install", agent)
+			if status != 0 || !strings.HasPrefix(stderr, "warning: repo-polish was not installed: the existing copy has version 0.0.1, older than ") || !strings.Contains(stderr, target+"\ncorrection: ") {
+				t.Fatalf("%s outdated batch: status=%d stderr=%q", agent, status, stderr)
+			}
+			status, stdout, stderr = executeCLI(t, binary, t.TempDir(), env, "skill", "install", agent, "repo-polish")
+			if status != 1 || stdout != "" || !strings.HasPrefix(stderr, "error: the existing copy has version 0.0.1, older than ") {
+				t.Fatalf("%s outdated by name: status=%d stdout=%q stderr=%q", agent, status, stdout, stderr)
+			}
+		}
+	})
+
 	t.Run("named product discovery skill", func(t *testing.T) {
 		for _, agent := range []string{"codex", "claude"} {
 			home := t.TempDir()
