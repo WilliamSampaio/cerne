@@ -20,12 +20,14 @@ Package:
   schema are validated before the destination is changed.
 
 Third-party skill:
-  repo-polish 0.1.1 (MIT) reviews how GitHub repositories present themselves.
+  repo-polish 0.1.2 (MIT) reviews how GitHub repositories present themselves.
   Origin: https://github.com/WilliamSampaio/repo-polish
   It is not embedded: Cerne downloads it with Git, without credentials, and
   checks the revision and integrity pinned in this version before installing.
   Nothing in it runs during installation. Using it requires Python 3.11+, Git,
-  and internet access. Without a skill name, it is installed after the official
+  and internet access. If you already have the same version or a newer one in
+  the agent profile, or in ~/.agents/skills for codex and gemini, Cerne uses your
+  copy and downloads nothing. Without a skill name, it is installed after the official
   skills; if it fails, they stay installed and the command warns on stderr with
   status 0. When requested by name, failure returns status 1.
 
@@ -380,6 +382,9 @@ Precedence:
 	"skill.already":                                           "Skill already installed: %s\n",
 	"skill.upgraded":                                          "Upgraded skill: %s\n",
 	"skill.result":                                            "Agent: %s\nVersion: %s\nDestination: %s\n",
+	"skill.available":                                         "Skill already available: %s\n",
+	"skill.available.note":                                    "Not installed by Cerne: this copy is used as is, and Cerne does not verify or update it\n",
+	"skill.failure.existing-outdated":                         "error: the existing copy has version %s, older than %s: %s\ncorrection: update it with the tool that installed it, or move it so Cerne can install its own\n",
 	"skill.third-party.source":                                "Third-party origin: %s (%s)\n",
 	"skill.third-party.skipped":                               "warning: %s was not installed: %sretry: cerne skill install %s %s\n",
 	"skill.failure.git-missing":                               "error: Git was not found in PATH\ncorrection: install Git and run the command again\n",

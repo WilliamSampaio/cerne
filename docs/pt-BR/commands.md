@@ -110,14 +110,21 @@ iniciar workflow por padrão. Quando uma ideia está pronta e Spec Kit está con
 autorização nova antes de entregar o resumo mínimo da descoberta ao `speckit-specify`. A skill não
 está disponível para Gemini nesta versão porque a ponte Spec Kit do Cerne suporta Codex e Claude.
 
-[`repo-polish`](https://github.com/WilliamSampaio/repo-polish) (versão 0.1.1, MIT) avalia a apresentação de um repositório GitHub. Ela não vem
+[`repo-polish`](https://github.com/WilliamSampaio/repo-polish) (versão 0.1.2, MIT) avalia a apresentação de um repositório GitHub. Ela não vem
 no binário: o Cerne a baixa com Git, sem usar credenciais, e só instala se o conteúdo corresponder à
 revisão e à integridade fixadas nesta versão do Cerne. Nenhum arquivo da skill é executado na
 instalação. O Cerne nunca procura versões mais novas; uma nova versão fixada chega com uma nova
 release. Para usar a skill é preciso Python 3.11+, Git e internet.
 
+Se você já tem a `repo-polish`, o Cerne compara o `metadata.version` da sua cópia com a versão fixada.
+Ele procura no perfil do agente, seguindo links simbólicos, e para Codex e Gemini também em
+`~/.agents/skills`, que ambos leem. Com a mesma versão ou uma mais nova, o Cerne usa a sua cópia, não
+baixa nada e retorna status `0`. Uma cópia mais antiga, ou sem versão legível, é mantida intacta e
+tratada como falha, conforme descrito abaixo. O Cerne não verifica nem atualiza cópias que não
+instalou.
+
 Na instalação do portfólio, `repo-polish` é a última. Se o download falhar, a integridade não conferir
-ou o destino não tiver sido criado pelo Cerne, as skills oficiais permanecem instaladas, um aviso em
+ou houver uma cópia existente que não possa ser usada, as skills oficiais permanecem instaladas, um aviso em
 stderr explica como tentar de novo e o status é `0`. Pedida pelo nome, as mesmas falhas retornam
 status `1`. Depois de instalada e íntegra, repetir o comando não exige rede. Para receber somente
 skills oficiais, peça cada uma pelo nome.

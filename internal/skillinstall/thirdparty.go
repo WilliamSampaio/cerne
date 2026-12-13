@@ -29,10 +29,10 @@ var thirdPartySkills = map[string]ThirdPartySkill{
 	RepoPolishSkill: {
 		Origin:   "https://github.com/WilliamSampaio/repo-polish",
 		License:  "MIT",
-		Version:  "0.1.1",
-		Revision: "7c3edecfc06bd97c22be60153d91612863ac980c",
+		Version:  "0.1.2",
+		Revision: "5383488ec9ff4eaa4891de175473686af8cc9366",
 		Path:     "skills/repo-polish",
-		Digest:   "ae92bf3d8120f7b11f8d724ceffbf82fc7e78e74d87e5101545e4299cd16eff3",
+		Digest:   "3c8d812285c773de040fcb7aa0cddfe2249659907653c62bbbf3f17de231c4be",
 	},
 }
 

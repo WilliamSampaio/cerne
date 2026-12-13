@@ -113,14 +113,20 @@ una autorización nueva antes de entregar el resumen mínimo del descubrimiento 
 La skill no está disponible para Gemini en esta versión porque el puente Spec Kit de Cerne soporta
 Codex y Claude.
 
-[`repo-polish`](https://github.com/WilliamSampaio/repo-polish) (versión 0.1.1, MIT) evalúa la presentación de un repositorio GitHub. No viene en
+[`repo-polish`](https://github.com/WilliamSampaio/repo-polish) (versión 0.1.2, MIT) evalúa la presentación de un repositorio GitHub. No viene en
 el binario: Cerne la descarga con Git, sin usar credenciales, y solo la instala si el contenido
 coincide con la revisión y la integridad fijadas en esta versión de Cerne. Ningún archivo de la skill
 se ejecuta durante la instalación. Cerne nunca busca versiones más nuevas; una nueva versión fijada
 llega con una nueva release. Para usar la skill se necesita Python 3.11+, Git e internet.
 
+Si ya tienes `repo-polish`, Cerne compara el `metadata.version` de tu copia con la versión fijada.
+Busca en el perfil del agente, siguiendo enlaces simbólicos, y para Codex y Gemini también en
+`~/.agents/skills`, que ambos leen. Con la misma versión o una más nueva, Cerne usa tu copia, no
+descarga nada y devuelve estado `0`. Una copia más antigua, o sin versión legible, se mantiene intacta
+y se trata como fallo, según se describe abajo. Cerne no verifica ni actualiza copias que no instaló.
+
 Al instalar el portafolio, `repo-polish` es la última. Si la descarga falla, la integridad no coincide
-o el destino no fue creado por Cerne, las skills oficiales permanecen instaladas, un aviso en stderr
+o existe una copia que no se puede usar, las skills oficiales permanecen instaladas, un aviso en stderr
 explica cómo reintentar y el estado es `0`. Si se pide por nombre, los mismos fallos devuelven estado
 `1`. Una vez instalada e íntegra, repetir el comando no requiere red. Para recibir solo skills
 oficiales, pide cada una por su nombre.

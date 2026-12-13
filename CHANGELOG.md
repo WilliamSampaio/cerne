@@ -3,6 +3,22 @@
 All notable changes to Cerne are documented in this file. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## 0.15.1 - 2026-12-13
+
+### Changed
+
+- `repo-polish` is now pinned to 0.1.2. Copies installed by Cerne 0.15.0 are upgraded when
+  `cerne skill install` runs again.
+
+### Fixed
+
+- `cerne skill install` now uses a copy of `repo-polish` you already have when its version is the same as
+  the pinned one or newer, without downloading anything. Cerne 0.15.0 reported that copy as a problem and
+  suggested moving it, which could replace it with an older version.
+- For Codex and Gemini, copies in `~/.agents/skills` are also recognized, so Cerne no longer adds a
+  second one to the agent profile.
+- An older copy is still left untouched. The message now shows both versions and how to update.
+
 ## 0.15.0 - 2026-12-13
 
 ### Changed

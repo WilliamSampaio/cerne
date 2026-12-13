@@ -28,11 +28,13 @@ Pacote:
   cerne.context.v1 são validados antes de alterar o destino.
 
 Skill de terceiros:
-  repo-polish 0.1.1 (MIT) avalia a apresentação de repositórios GitHub.
+  repo-polish 0.1.2 (MIT) avalia a apresentação de repositórios GitHub.
   Origem: https://github.com/WilliamSampaio/repo-polish
   Não vem no binário: o Cerne a baixa com Git, sem credenciais, e confere a
   revisão e a integridade fixadas nesta versão antes de instalar. Nada dela é
   executado na instalação. Para usá-la é preciso Python 3.11+, Git e internet.
+  Se você já tem a mesma versão ou uma mais nova no perfil do agente, ou em
+  ~/.agents/skills para codex e gemini, o Cerne usa a sua cópia e não baixa nada.
   Sem o nome de uma skill, ela é instalada depois das oficiais; se falhar, as
   oficiais permanecem e o comando avisa em stderr com status 0. Pedida pelo
   nome, a falha retorna status 1.
@@ -95,25 +97,33 @@ func runSkill(args []string, stdout, stderr io.Writer, messages localizer) int {
 					id = messageID("skill.failure." + failure.Code)
 				}
 			}
+			text := messages.text(id)
+			if id == "skill.failure.existing-outdated" {
+				text = messages.text(id, result.Version, entry.Version, result.Destination)
+			}
 			if thirdParty && len(args) == 2 {
 				// The official skills are already installed and do not depend on this origin.
-				_, detail, _ := strings.Cut(messages.text(id), ": ")
+				_, detail, _ := strings.Cut(text, ": ")
 				fmt.Fprint(stderr, messages.text("skill.third-party.skipped", skill, detail, args[1], skill))
 				continue
 			}
-			fmt.Fprint(stderr, messages.text(id))
+			fmt.Fprint(stderr, text)
 			return 1
 		}
 		switch result.Outcome {
 		case "already":
 			fmt.Fprint(stdout, messages.text("skill.already", result.Skill))
+		case "available":
+			fmt.Fprint(stdout, messages.text("skill.available", result.Skill))
 		case "upgraded":
 			fmt.Fprint(stdout, messages.text("skill.upgraded", result.Skill))
 		default:
 			fmt.Fprint(stdout, messages.text("skill.installed", result.Skill))
 		}
 		fmt.Fprint(stdout, messages.text("skill.result", result.Runtime, result.Version, result.Destination))
-		if thirdParty {
+		if result.Outcome == "available" {
+			fmt.Fprint(stdout, messages.text("skill.available.note"))
+		} else if thirdParty {
 			fmt.Fprint(stdout, messages.text("skill.third-party.source", entry.Origin, entry.License))
 		}
 	}
