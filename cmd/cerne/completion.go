@@ -61,10 +61,12 @@ var skillNameCompletionItems = []completionItem{
 	{"cerne-context", "completion.desc.skillname.cerne-context"},
 	{"cerne-product-discovery", "completion.desc.skillname.cerne-product-discovery"},
 	{"cerne-git-workflow", "completion.desc.skillname.cerne-git-workflow"},
+	{"repo-polish", "completion.desc.skillname.repo-polish"},
 }
 
 var geminiSkillNameCompletionItems = []completionItem{
 	{"cerne-git-workflow", "completion.desc.skillname.cerne-git-workflow"},
+	{"repo-polish", "completion.desc.skillname.repo-polish"},
 }
 
 func completionNames(items []completionItem) string {

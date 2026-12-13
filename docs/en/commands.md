@@ -94,21 +94,33 @@ cerne restore ../knowledge.git --clone ../source.git
 cerne restore git@host:org/knowledge.git --source ../existing-source
 ```
 
-## `cerne skill install <codex|claude|gemini> [cerne-context|cerne-product-discovery|cerne-git-workflow]`
+## `cerne skill install <codex|claude|gemini> [cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish]`
 
-Without a skill argument, installs every compatible official skill for the current user's agent
+Without a skill argument, installs the whole compatible portfolio for the current user's agent
 profile. Codex and Claude receive `cerne-context`, `cerne-product-discovery`, and
-`cerne-git-workflow`; Gemini receives `cerne-git-workflow` only. With a skill argument, installs
-exactly that skill. Destinations are
-`~/.codex/skills/<skill>`, `~/.claude/skills/<skill>`, or `~/.gemini/skills/cerne-git-workflow`.
+`cerne-git-workflow`; Gemini receives `cerne-git-workflow`. Every agent also receives the
+third-party skill `repo-polish`. With a skill argument, installs exactly that skill. Destinations are
+`~/.codex/skills/<skill>`, `~/.claude/skills/<skill>`, or `~/.gemini/skills/<skill>`.
 
 `cerne-product-discovery` critically evaluates product and feature ideas without creating files or
 starting a workflow by default. When an idea is ready and Spec Kit is configured, it asks for fresh
 authorization before handing the minimum discovery summary to `speckit-specify`. The skill is not
 available for Gemini in this version because the Cerne Spec Kit bridge supports Codex and Claude.
 
-The command uses the official `cerne-skills` package embedded in the binary, without network access,
-validates the manifest, adapter, entrypoint, and `cerne.context.v1` schema before copying, and writes
+[`repo-polish`](https://github.com/WilliamSampaio/repo-polish) (version 0.1.1, MIT) reviews how a GitHub repository presents itself. It is not
+embedded: Cerne downloads it with Git, without using credentials, and installs it only when the
+content matches the revision and integrity pinned in this Cerne version. No file from the skill runs
+during installation. Cerne never looks for newer versions; a new pinned version arrives with a new
+Cerne release. Using the skill requires Python 3.11+, Git, and internet access.
+
+When the whole portfolio is requested, `repo-polish` is installed last. If it cannot be downloaded,
+fails the integrity check, or finds a destination not created by Cerne, the official skills stay
+installed, a warning on stderr says how to retry, and the status is `0`. When requested by name, the
+same failures return status `1`. Once installed and intact, repeating the command needs no network.
+To receive only official skills, request each one by name.
+
+For official skills, the command uses the `cerne-skills` package embedded in the binary, without
+network access, validates the manifest, adapter, entrypoint, and `cerne.context.v1` schema before copying, and writes
 a private audit record under `~/.cerne/audit` for each installed skill.
 
 Invalid usage, including `generic`, case variants, missing agents, or extra arguments, returns
@@ -225,8 +237,8 @@ second word of `config` (`set`/`get`/`unset`), `skill` (`install`), `workflow` (
 (`inspect`). It also completes a third and, where applicable, fourth level at the remaining
 closed-vocabulary points: `language` after `config set|get|unset`; the runtime
 (`codex`/`claude`/`gemini`) after `skill install`, and the skill name after that (depending on the
-chosen runtime — `cerne-context`, `cerne-product-discovery`, and `cerne-git-workflow` for
-`codex`/`claude`; only `cerne-git-workflow` for `gemini`); and the runtime after the `--runtime`
+chosen runtime — `cerne-context`, `cerne-product-discovery`, `cerne-git-workflow`, and `repo-polish`
+for `codex`/`claude`; `cerne-git-workflow` and `repo-polish` for `gemini`); and the runtime after the `--runtime`
 flag in `workflow setup --runtime` and `git inspect --runtime`. Other flags and free-form arguments
 (paths, project names) are not completed. In zsh, the highlighted item in the suggestion menu shows
 a one-line description in the invocation's effective language; bash has no per-item description in

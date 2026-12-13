@@ -18,6 +18,8 @@ type Options struct {
 	PackageDir string
 	Skill      string
 	Now        func() time.Time
+	// Fetch downloads a third-party revision; nil uses the local Git executable.
+	Fetch func(origin, revision, destination string) error
 }
 
 type Result struct {
@@ -43,6 +45,9 @@ type marker struct {
 	Runtime string   `json:"agent"`
 	Skill   string   `json:"skill"`
 	Files   []string `json:"files"`
+	// Origin and Revision are present only for third-party skills.
+	Origin   string `json:"origin,omitempty"`
+	Revision string `json:"revision,omitempty"`
 }
 
 type auditRecord struct {
@@ -52,6 +57,8 @@ type auditRecord struct {
 	Skill          string `json:"skill"`
 	Package        string `json:"package"`
 	PackageVersion string `json:"package_version"`
+	Origin         string `json:"origin,omitempty"`
+	Revision       string `json:"revision,omitempty"`
 	Destination    string `json:"destination"`
 	Status         string `json:"status"`
 	ErrorCode      string `json:"error_code"`
@@ -111,17 +118,39 @@ func Install(agent string, options Options) (Result, error) {
 		return result, f
 	}
 
-	packageDir := options.PackageDir
-	if packageDir == "" {
-		packageDir, err = materializeEmbeddedPackage()
-		if err != nil {
-			return fail(failure("package-unavailable", "pacote oficial cerne-skills incorporado está inacessível", "verifique o diretório temporário e reinstale o Cerne"))
+	succeed := func(outcome string) (Result, error) {
+		result.Outcome = outcome
+		if err := audit.finish("succeeded", result.Version, ""); err != nil {
+			return result, failure("audit-finalization-failed", "não foi possível finalizar a auditoria da instalação", "verifique ~/.cerne/audit antes de tentar novamente")
 		}
-		defer os.RemoveAll(packageDir)
+		return result, nil
 	}
-	pkg, err := LoadPackage(packageDir, agent, skillName)
-	if err != nil {
+
+	var pkg Package
+	if entry, ok := thirdPartySkills[skillName]; ok {
+		// Everything that can be decided locally is decided before any network access.
+		result.Version = entry.Version
+		current, exists, err := readMarker(destination, agent)
+		if err != nil {
+			return fail(err)
+		}
+		if exists && current.Skill == skillName && current.Revision == entry.Revision {
+			if digest, err := contentDigest(destination, current.Files); err == nil && digest == entry.Digest {
+				return succeed("already")
+			}
+		}
+		root, err := os.MkdirTemp("", ".cerne-third-party-")
+		if err != nil {
+			return fail(err)
+		}
+		defer os.RemoveAll(root)
+		if pkg, err = loadThirdPartyPackage(root, skillName, entry, options.Fetch); err != nil {
+			return fail(err)
+		}
+	} else if pkg, err = loadOfficialPackage(options.PackageDir, agent, skillName); err != nil {
 		return fail(err)
+	} else if options.PackageDir == "" {
+		defer os.RemoveAll(pkg.Root)
 	}
 	result.Version = pkg.Version
 
@@ -130,15 +159,11 @@ func Install(agent string, options Options) (Result, error) {
 		return fail(err)
 	}
 	sameContent := false
-	if exists && current.Package == PackageName && current.Skill == skillName && current.Runtime == agent && current.Version == pkg.Version {
+	if exists && current.Package == packageName(skillName) && current.Skill == skillName && current.Runtime == agent && current.Version == pkg.Version {
 		sameContent = managedContentEqual(destination, pkg, current)
 	}
 	if sameContent {
-		result.Outcome = "already"
-		if err := audit.finish("succeeded", pkg.Version, ""); err != nil {
-			return result, failure("audit-finalization-failed", "não foi possível finalizar a auditoria da instalação", "verifique ~/.cerne/audit antes de tentar novamente")
-		}
-		return result, nil
+		return succeed("already")
 	}
 	if exists {
 		if err := validateManagedUpgrade(destination, current, pkg.Files); err != nil {
@@ -152,20 +177,32 @@ func Install(agent string, options Options) (Result, error) {
 	}
 	defer os.RemoveAll(staging)
 	if !exists {
-		result.Outcome = "installed"
 		if err := promoteAbsent(staging, destination); err != nil {
 			return fail(err)
 		}
-	} else {
-		result.Outcome = "upgraded"
-		if err := promoteManaged(staging, destination, current); err != nil {
-			return fail(err)
-		}
+		return succeed("installed")
 	}
-	if err := audit.finish("succeeded", pkg.Version, ""); err != nil {
-		return result, failure("audit-finalization-failed", "não foi possível finalizar a auditoria da instalação", "verifique ~/.cerne/audit antes de tentar novamente")
+	if err := promoteManaged(staging, destination, current); err != nil {
+		return fail(err)
 	}
-	return result, nil
+	return succeed("upgraded")
+}
+
+// loadOfficialPackage reads the skill from dir or, when empty, from the embedded package. In the
+// latter case the caller owns the returned package root.
+func loadOfficialPackage(dir, agent, skill string) (Package, error) {
+	if dir != "" {
+		return LoadPackage(dir, agent, skill)
+	}
+	dir, err := materializeEmbeddedPackage()
+	if err != nil {
+		return Package{}, failure("package-unavailable", "pacote oficial cerne-skills incorporado está inacessível", "verifique o diretório temporário e reinstale o Cerne")
+	}
+	pkg, err := LoadPackage(dir, agent, skill)
+	if err != nil {
+		os.RemoveAll(dir)
+	}
+	return pkg, err
 }
 
 func stagePackage(pkg Package, home, destination, agent string) (string, error) {
@@ -193,7 +230,7 @@ func stagePackage(pkg Package, home, destination, agent string) (string, error) 
 			return "", err
 		}
 	}
-	m := marker{Package: PackageName, Version: pkg.Version, Runtime: agent, Skill: pkg.ID, Files: pkg.Files}
+	m := marker{Package: packageName(pkg.ID), Version: pkg.Version, Runtime: agent, Skill: pkg.ID, Files: pkg.Files, Origin: pkg.Origin, Revision: pkg.Revision}
 	data, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {
 		os.RemoveAll(staging)
@@ -263,7 +300,7 @@ func readMarker(destination, agent string) (marker, bool, error) {
 		return marker{}, false, failure("unknown-destination", "destino existente não é gerenciado pelo Cerne", "remova ou mova o conteúdo existente antes de instalar")
 	}
 	var m marker
-	if err := json.Unmarshal(data, &m); err != nil || m.Package != PackageName || !SupportedSkill(m.Skill) || m.Runtime == "" {
+	if err := json.Unmarshal(data, &m); err != nil || !SupportedSkill(m.Skill) || m.Package != packageName(m.Skill) || m.Runtime == "" {
 		return marker{}, false, failure("unknown-destination", "destino existente não é gerenciado pelo Cerne", "remova ou mova o conteúdo existente antes de instalar")
 	}
 	if m.Runtime != agent || !validSemver(m.Version) || len(m.Files) == 0 {
@@ -418,7 +455,8 @@ func startAudit(home, agent, skillName, destination string, now func() time.Time
 	}
 	path := filepath.Join(auditDir, "skill-install-"+randomID()+".json")
 	record := auditRecord{
-		SchemaVersion: 2, Operation: "skill.install", Runtime: agent, Skill: skillName, Package: PackageName,
+		SchemaVersion: 2, Operation: "skill.install", Runtime: agent, Skill: skillName, Package: packageName(skillName),
+		Origin: thirdPartySkills[skillName].Origin, Revision: thirdPartySkills[skillName].Revision,
 		Destination: destination, Status: "started", StartedAt: now().UTC().Format(time.RFC3339),
 	}
 	a := audit{path: path}

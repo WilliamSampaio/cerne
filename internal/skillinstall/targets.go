@@ -20,15 +20,16 @@ func SupportedRuntime(agent string) bool {
 }
 
 func SupportedSkill(skill string) bool {
-	return skill == SkillName || skill == ProductDiscoverySkill || skill == GitWorkflowSkill
+	return skill == SkillName || skill == ProductDiscoverySkill || skill == GitWorkflowSkill || skill == RepoPolishSkill
 }
 
+// SupportedSkills lists the portfolio for agent, official skills first.
 func SupportedSkills(agent string) []string {
 	switch agent {
 	case "codex", "claude":
-		return []string{SkillName, ProductDiscoverySkill, GitWorkflowSkill}
+		return []string{SkillName, ProductDiscoverySkill, GitWorkflowSkill, RepoPolishSkill}
 	case "gemini":
-		return []string{GitWorkflowSkill}
+		return []string{GitWorkflowSkill, RepoPolishSkill}
 	default:
 		return nil
 	}

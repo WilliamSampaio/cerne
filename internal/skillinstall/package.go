@@ -20,6 +20,9 @@ type Package struct {
 	Skill   string
 	ID      string
 	Files   []string
+	// Origin and Revision are set only for third-party skills.
+	Origin   string
+	Revision string
 }
 
 type manifest struct {
@@ -44,7 +47,7 @@ func LoadPackage(root, agent string, skillName ...string) (Package, error) {
 	if len(skillName) == 1 {
 		requested = skillName[0]
 	}
-	if len(skillName) > 1 || !SupportedSkill(requested) {
+	if len(skillName) > 1 || !SupportedSkill(requested) || packageName(requested) != PackageName {
 		return Package{}, failure("skill-missing", "skill ausente no pacote cerne-skills", "use uma skill oficial suportada")
 	}
 	data, err := os.ReadFile(filepath.Join(root, manifestFile))

@@ -4,15 +4,16 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/WilliamSampaio/cerne-cli/internal/skillinstall"
 )
 
-const skillHelp = `Instala skills oficiais do Cerne no perfil do agente.
+const skillHelp = `Instala o portfólio de skills do Cerne no perfil do agente.
 
 Uso:
   cerne skill install <codex|claude|gemini>
-  cerne skill install <codex|claude|gemini> <cerne-context|cerne-product-discovery|cerne-git-workflow>
+  cerne skill install <codex|claude|gemini> <cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish>
   cerne skill install --help
   cerne skill --help
 
@@ -26,6 +27,16 @@ Pacote:
   manifesto, a skill solicitada, o adaptador do agente e o schema
   cerne.context.v1 são validados antes de alterar o destino.
 
+Skill de terceiros:
+  repo-polish 0.1.1 (MIT) avalia a apresentação de repositórios GitHub.
+  Origem: https://github.com/WilliamSampaio/repo-polish
+  Não vem no binário: o Cerne a baixa com Git, sem credenciais, e confere a
+  revisão e a integridade fixadas nesta versão antes de instalar. Nada dela é
+  executado na instalação. Para usá-la é preciso Python 3.11+, Git e internet.
+  Sem o nome de uma skill, ela é instalada depois das oficiais; se falhar, as
+  oficiais permanecem e o comando avisa em stderr com status 0. Pedida pelo
+  nome, a falha retorna status 1.
+
 Destinos:
   codex:  ~/.codex/skills/cerne-context
   claude: ~/.claude/skills/cerne-context
@@ -34,6 +45,7 @@ Destinos:
   codex:  ~/.codex/skills/cerne-git-workflow
   claude: ~/.claude/skills/cerne-git-workflow
   gemini: ~/.gemini/skills/cerne-git-workflow
+  todos:  ~/.<agente>/skills/repo-polish
 
 Saídas:
   Sucesso e ajuda usam stdout. Falhas usam stderr.
@@ -48,6 +60,7 @@ Exemplos:
   cerne skill install codex
   cerne skill install claude cerne-product-discovery
   cerne skill install gemini cerne-git-workflow
+  cerne skill install claude repo-polish
 `
 
 func runSkill(args []string, stdout, stderr io.Writer, messages localizer) int {
@@ -73,17 +86,22 @@ func runSkill(args []string, stdout, stderr io.Writer, messages localizer) int {
 	}
 	for _, skill := range skills {
 		result, err := skillinstall.Install(args[1], skillinstall.Options{Skill: skill})
+		entry, thirdParty := skillinstall.ThirdParty(skill)
 		if err != nil {
 			var failure skillinstall.Failure
+			id := messageID("skill.failure.default")
 			if errors.As(err, &failure) {
-				id := messageID("skill.failure." + failure.Code)
-				if _, ok := messages.find(id); !ok {
-					id = "skill.failure.default"
+				if _, ok := messages.find(messageID("skill.failure." + failure.Code)); ok {
+					id = messageID("skill.failure." + failure.Code)
 				}
-				fmt.Fprint(stderr, messages.text(id))
-			} else {
-				fmt.Fprint(stderr, messages.text("skill.failure.default"))
 			}
+			if thirdParty && len(args) == 2 {
+				// The official skills are already installed and do not depend on this origin.
+				_, detail, _ := strings.Cut(messages.text(id), ": ")
+				fmt.Fprint(stderr, messages.text("skill.third-party.skipped", skill, detail, args[1], skill))
+				continue
+			}
+			fmt.Fprint(stderr, messages.text(id))
 			return 1
 		}
 		switch result.Outcome {
@@ -95,6 +113,9 @@ func runSkill(args []string, stdout, stderr io.Writer, messages localizer) int {
 			fmt.Fprint(stdout, messages.text("skill.installed", result.Skill))
 		}
 		fmt.Fprint(stdout, messages.text("skill.result", result.Runtime, result.Version, result.Destination))
+		if thirdParty {
+			fmt.Fprint(stdout, messages.text("skill.third-party.source", entry.Origin, entry.License))
+		}
 	}
 	return 0
 }

@@ -261,7 +261,9 @@ curl --proto '=https' --tlsv1.2 -fsSL \
 ```
 
 `--runtime codex` e `--runtime claude` instalam todas as skills oficiais compatíveis. `--runtime gemini`
-instala somente a skill de fluxo Git. Se o Cerne já estiver instalado, rode
+instala a skill de fluxo Git. Todos também recebem a skill de terceiros
+[`repo-polish`](https://github.com/WilliamSampaio/repo-polish), baixada em versão fixada.
+Se o Cerne já estiver instalado, rode
 `cerne skill install <codex|claude|gemini>`.
 
 ## Manifesto
@@ -321,12 +323,14 @@ CI) desativa tudo isso e mantém a saída byte a byte idêntica a uma versão se
 - `restore` mantém o audit privado em `~/.cerne/audit`, valida os dois limites Git e usa rollback
   por identidade com promoção sem substituição.
 - `skill install` escreve somente no perfil do agente autorizado, valida o pacote oficial
-  incorporado antes da cópia e recusa conteúdo desconhecido no destino.
+  incorporado antes da cópia e recusa conteúdo desconhecido no destino. A skill de terceiros `repo-polish`
+  é baixada sem credenciais e só é instalada se corresponder ao conteúdo fixado.
 - Uma tentativa falha preserva o workspace base e a auditoria, removendo somente uma nova raiz
   pertencente ao provider.
 - A inspeção Git desativa locks opcionais e prompts e remove variáveis `GIT_*` capazes de
   redirecionar os processos filhos.
-- Somente `init --clone` ou `restore` explícito pode acessar uma origem ou usar credenciais externas.
+- Somente `init --clone`, `restore` ou `skill install` explícito pode acessar uma origem; só os dois
+  primeiros podem usar credenciais externas.
 - Não coloque tokens, senhas, chaves privadas ou outros segredos nos repositórios administrados.
 
 ## Projeto técnico

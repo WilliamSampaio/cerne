@@ -95,21 +95,34 @@ cerne restore ../knowledge.git --clone ../source.git
 cerne restore git@host:org/knowledge.git --source ../source-existente
 ```
 
-## `cerne skill install <codex|claude|gemini> [cerne-context|cerne-product-discovery|cerne-git-workflow]`
+## `cerne skill install <codex|claude|gemini> [cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish]`
 
-Sem argumento de skill, instala todas as skills oficiais compatíveis no perfil do agente do usuário
+Sem argumento de skill, instala todo o portfólio compatível no perfil do agente do usuário
 atual. Codex e Claude recebem `cerne-context`, `cerne-product-discovery` e
-`cerne-git-workflow`; Gemini recebe somente `cerne-git-workflow`. Com argumento de skill, instala
+`cerne-git-workflow`; Gemini recebe `cerne-git-workflow`. Todos os agentes também recebem a skill de
+terceiros `repo-polish`. Com argumento de skill, instala
 exatamente aquela skill. Os destinos são
 `~/.codex/skills/<skill>`, `~/.claude/skills/<skill>` ou
-`~/.gemini/skills/cerne-git-workflow`.
+`~/.gemini/skills/<skill>`.
 
 `cerne-product-discovery` avalia criticamente ideias de produto e features sem criar arquivos ou
 iniciar workflow por padrão. Quando uma ideia está pronta e Spec Kit está configurado, pede uma
 autorização nova antes de entregar o resumo mínimo da descoberta ao `speckit-specify`. A skill não
 está disponível para Gemini nesta versão porque a ponte Spec Kit do Cerne suporta Codex e Claude.
 
-O comando usa o pacote oficial `cerne-skills` incorporado ao binário, sem rede, valida manifesto,
+[`repo-polish`](https://github.com/WilliamSampaio/repo-polish) (versão 0.1.1, MIT) avalia a apresentação de um repositório GitHub. Ela não vem
+no binário: o Cerne a baixa com Git, sem usar credenciais, e só instala se o conteúdo corresponder à
+revisão e à integridade fixadas nesta versão do Cerne. Nenhum arquivo da skill é executado na
+instalação. O Cerne nunca procura versões mais novas; uma nova versão fixada chega com uma nova
+release. Para usar a skill é preciso Python 3.11+, Git e internet.
+
+Na instalação do portfólio, `repo-polish` é a última. Se o download falhar, a integridade não conferir
+ou o destino não tiver sido criado pelo Cerne, as skills oficiais permanecem instaladas, um aviso em
+stderr explica como tentar de novo e o status é `0`. Pedida pelo nome, as mesmas falhas retornam
+status `1`. Depois de instalada e íntegra, repetir o comando não exige rede. Para receber somente
+skills oficiais, peça cada uma pelo nome.
+
+Para as skills oficiais, o comando usa o pacote `cerne-skills` incorporado ao binário, sem rede, valida manifesto,
 adaptador, entrypoint e schema `cerne.context.v1` antes de copiar e registra auditoria privada em
 `~/.cerne/audit` para cada skill instalada.
 
@@ -228,8 +241,8 @@ além da segunda palavra de `config` (`set`/`get`/`unset`), `skill` (`install`),
 e `git` (`inspect`). Também completa um terceiro e, quando aplicável, um quarto nível nos demais
 pontos de vocabulário fechado: `language` depois de `config set|get|unset`; o runtime
 (`codex`/`claude`/`gemini`) depois de `skill install`, e o nome da skill depois disso (dependendo do
-runtime escolhido — `cerne-context`, `cerne-product-discovery` e `cerne-git-workflow` para
-`codex`/`claude`; só `cerne-git-workflow` para `gemini`); e o runtime depois da flag `--runtime` em
+runtime escolhido — `cerne-context`, `cerne-product-discovery`, `cerne-git-workflow` e `repo-polish`
+para `codex`/`claude`; `cerne-git-workflow` e `repo-polish` para `gemini`); e o runtime depois da flag `--runtime` em
 `workflow setup --runtime` e `git inspect --runtime`. Outras flags e argumentos livres (caminhos,
 nomes de projeto) não são completados. No zsh, o item destacado na lista de sugestões mostra uma
 descrição de uma linha no idioma efetivo da invocação; o bash não tem descrição por item na sua API

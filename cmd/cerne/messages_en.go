@@ -1,11 +1,11 @@
 package main
 
 var englishMessages = map[messageID]string{
-	messageSkillHelp: `Installs official Cerne skills in an agent profile.
+	messageSkillHelp: `Installs the Cerne skill portfolio in an agent profile.
 
 Usage:
   cerne skill install <codex|claude|gemini>
-  cerne skill install <codex|claude|gemini> <cerne-context|cerne-product-discovery|cerne-git-workflow>
+  cerne skill install <codex|claude|gemini> <cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish>
   cerne skill install --help
   cerne skill --help
 
@@ -19,6 +19,16 @@ Package:
   access. The manifest, requested skill, agent adapter, and cerne.context.v1
   schema are validated before the destination is changed.
 
+Third-party skill:
+  repo-polish 0.1.1 (MIT) reviews how GitHub repositories present themselves.
+  Origin: https://github.com/WilliamSampaio/repo-polish
+  It is not embedded: Cerne downloads it with Git, without credentials, and
+  checks the revision and integrity pinned in this version before installing.
+  Nothing in it runs during installation. Using it requires Python 3.11+, Git,
+  and internet access. Without a skill name, it is installed after the official
+  skills; if it fails, they stay installed and the command warns on stderr with
+  status 0. When requested by name, failure returns status 1.
+
 Destinations:
   codex:  ~/.codex/skills/cerne-context
   claude: ~/.claude/skills/cerne-context
@@ -27,6 +37,7 @@ Destinations:
   codex:  ~/.codex/skills/cerne-git-workflow
   claude: ~/.claude/skills/cerne-git-workflow
   gemini: ~/.gemini/skills/cerne-git-workflow
+  all:    ~/.<agent>/skills/repo-polish
 
 Output:
   Success and help use stdout. Failures use stderr.
@@ -41,6 +52,7 @@ Examples:
   cerne skill install codex
   cerne skill install claude cerne-product-discovery
   cerne skill install gemini cerne-git-workflow
+  cerne skill install claude repo-polish
 `,
 	messageContextHelp: `Shows the verified structural context of a Cerne workspace.
 
@@ -363,11 +375,16 @@ Precedence:
 	messageConfigInvalid:                                      "error: invalid language configuration\ncorrection: use cerne --lang en config set language <en|pt-BR> to repair it\n",
 	messageConfigWrite:                                        "error: could not update the user configuration\ncorrection: check the permissions of ~/.cerne and try again\n",
 	messageHomeUnavailable:                                    "error: could not locate the home directory\ncorrection: configure an accessible home directory\n",
-	"skill.usage":                                             "error: invalid argument\nusage: cerne skill install <codex|claude|gemini> [cerne-context|cerne-product-discovery|cerne-git-workflow]\n",
+	"skill.usage":                                             "error: invalid argument\nusage: cerne skill install <codex|claude|gemini> [cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish]\n",
 	"skill.installed":                                         "Installed skill: %s\n",
 	"skill.already":                                           "Skill already installed: %s\n",
 	"skill.upgraded":                                          "Upgraded skill: %s\n",
 	"skill.result":                                            "Agent: %s\nVersion: %s\nDestination: %s\n",
+	"skill.third-party.source":                                "Third-party origin: %s (%s)\n",
+	"skill.third-party.skipped":                               "warning: %s was not installed: %sretry: cerne skill install %s %s\n",
+	"skill.failure.git-missing":                               "error: Git was not found in PATH\ncorrection: install Git and run the command again\n",
+	"skill.failure.origin-unavailable":                        "error: could not download the skill from its origin\ncorrection: check the connection and run the command again\n",
+	"skill.failure.integrity-mismatch":                        "error: the downloaded content differs from the content pinned by Cerne\ncorrection: update Cerne and try again\n",
 	"skill.failure.default":                                   "error: could not install the skill\ncorrection: check permissions and try again\n",
 	"skill.failure.home-unavailable":                          "error: could not locate the home directory\ncorrection: configure an accessible home directory\n",
 	"skill.failure.destination-invalid":                       "error: invalid agent destination\ncorrection: configure an accessible home directory\n",
@@ -564,6 +581,7 @@ Effects:
 	"completion.desc.agent.gemini":                      "Gemini agent runtime",
 	"completion.desc.skillname.cerne-context":           "Structural workspace context skill",
 	"completion.desc.skillname.cerne-product-discovery": "Product and feature idea evaluation skill",
+	"completion.desc.skillname.repo-polish":             "Third-party GitHub repository presentation review skill",
 	"completion.desc.skillname.cerne-git-workflow":      "Safe Git inspection skill",
 	"link.failure.default":                              "error: could not link source\ncorrection: inspect the workspace and try again\n",
 	"repository.current":                                "Repository %s: %s\n",
