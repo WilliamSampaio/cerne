@@ -3,7 +3,33 @@
 All notable changes to Cerne are documented in this file. This project follows
 [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 0.15.0 - 2026-12-13
+
+### Changed
+
+- **Network use:** `cerne skill install <codex|claude|gemini>`, and the standalone installer with
+  `--runtime`, now also install the third-party skill
+  [`repo-polish`](https://github.com/WilliamSampaio/repo-polish) 0.1.1 (MIT), which reviews how a GitHub
+  repository presents itself. It is not embedded in the binary: Cerne downloads the pinned revision
+  with Git, without credentials, and checks its integrity before installing.
+  - This change ships without the usual notice in an earlier MINOR release, by maintainer decision, so
+    the skill is available with the portfolio right away.
+  - Official skills are still installed first and offline. If `repo-polish` cannot be installed, the
+    command warns on stderr and still returns status 0.
+  - To receive only official skills, request each one by name, for example
+    `cerne skill install claude cerne-context`.
+  - A copy of `repo-polish` that Cerne did not install is left untouched.
+
+### Added
+
+- `cerne skill install <codex|claude|gemini> repo-polish` installs only that skill and returns status 1
+  on failure. Audit records for it include the origin and revision.
+
+### Fixed
+
+- `cerne doctor` in English now reports the knowledge and source repository checks as `found` or
+  `not found as a regular directory`. Both previously showed `operational failure`, even when the
+  check passed. Severities and exit statuses are unchanged.
 
 ## 0.14.0 - 2026-12-02
 

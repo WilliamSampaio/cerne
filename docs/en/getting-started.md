@@ -131,7 +131,9 @@ curl --proto '=https' --tlsv1.2 -fsSL \
 ```
 
 `--runtime codex` and `--runtime claude` install every compatible official skill; `--runtime gemini`
-installs the Git workflow skill only. If Cerne is already installed, run
+installs the Git workflow skill. All of them also receive the third-party skill
+[`repo-polish`](https://github.com/WilliamSampaio/repo-polish), downloaded in a pinned version.
+If Cerne is already installed, run
 `cerne skill install <codex|claude|gemini>` instead.
 
 ## Restore an existing workspace

@@ -262,7 +262,9 @@ curl --proto '=https' --tlsv1.2 -fsSL \
 ```
 
 `--runtime codex` and `--runtime claude` install every compatible official skill. `--runtime gemini`
-installs the Git workflow skill only. If Cerne is already installed, run
+installs the Git workflow skill. All of them also receive the third-party skill
+[`repo-polish`](https://github.com/WilliamSampaio/repo-polish), downloaded in a pinned version.
+If Cerne is already installed, run
 `cerne skill install <codex|claude|gemini>` instead.
 
 ## Manifest
@@ -322,12 +324,14 @@ and keeps the output byte-for-byte identical to a version without this layout.
 - `restore` keeps its audit under the user's private `~/.cerne/audit`, validates both repository
   boundaries, and uses identity-checked rollback with non-replacing promotion.
 - `skill install` writes only to the authorized agent profile, validates the embedded official
-  package before copying, and refuses unknown destination content.
+  package before copying, and refuses unknown destination content. The third-party `repo-polish`
+  is downloaded without credentials and installed only if it matches the pinned content.
 - A failed attempt preserves the base workspace and audit, removing only a newly created
   provider-owned root.
 - Git inspection disables optional locks and terminal prompts and removes redirecting `GIT_*`
   variables from child processes.
-- Only explicit `init --clone` or `restore` may contact an origin or use externally configured credentials.
+- Only explicit `init --clone`, `restore`, or `skill install` may contact an origin; only the first two
+  may use externally configured credentials.
 - Do not place tokens, passwords, private keys, or other secrets in either managed repository.
 
 ## Technical design

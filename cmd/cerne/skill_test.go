@@ -13,12 +13,12 @@ func TestSkillInstallCommand(t *testing.T) {
 	t.Run("help", func(t *testing.T) {
 		status, stdout, stderr := executeCLI(t, binary, t.TempDir(), nil, "skill", "--help")
 		if status != 0 || stderr != "" || !strings.Contains(stdout, "cerne skill install <codex|claude|gemini>") ||
-			!strings.Contains(stdout, "cerne skill install <codex|claude|gemini> <cerne-context|cerne-product-discovery|cerne-git-workflow>") {
+			!strings.Contains(stdout, "cerne skill install <codex|claude|gemini> <cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish>") {
 			t.Fatalf("help: status=%d stdout=%q stderr=%q", status, stdout, stderr)
 		}
 		status, stdout, stderr = executeCLI(t, binary, t.TempDir(), nil, "skill", "install", "--help")
 		if status != 0 || stderr != "" || !strings.Contains(stdout, "cerne skill install <codex|claude|gemini>") ||
-			!strings.Contains(stdout, "cerne skill install <codex|claude|gemini> <cerne-context|cerne-product-discovery|cerne-git-workflow>") {
+			!strings.Contains(stdout, "cerne skill install <codex|claude|gemini> <cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish>") {
 			t.Fatalf("install help: status=%d stdout=%q stderr=%q", status, stdout, stderr)
 		}
 	})
@@ -26,8 +26,12 @@ func TestSkillInstallCommand(t *testing.T) {
 	t.Run("default installs all supported skills", func(t *testing.T) {
 		for _, agent := range []string{"codex", "claude", "gemini"} {
 			home := t.TempDir()
-			status, stdout, stderr := executeCLI(t, binary, t.TempDir(), skillHomeEnvironment(home), "skill", "install", agent)
-			if status != 0 || stderr != "" || !strings.Contains(stdout, "Agent: "+agent+"\n") || !strings.Contains(stdout, "Version: 0.5.0\n") {
+			// Without Git the third-party skill cannot be downloaded, so this never uses the network.
+			env := replaceEnvironment(skillHomeEnvironment(home), "PATH", t.TempDir())
+			status, stdout, stderr := executeCLI(t, binary, t.TempDir(), env, "skill", "install", agent)
+			warning := "warning: repo-polish was not installed: Git was not found in PATH\n" +
+				"correction: install Git and run the command again\nretry: cerne skill install " + agent + " repo-polish\n"
+			if status != 0 || stderr != warning || strings.Contains(stdout, "repo-polish") || !strings.Contains(stdout, "Agent: "+agent+"\n") || !strings.Contains(stdout, "Version: 0.5.0\n") {
 				t.Fatalf("%s: status=%d stdout=%q stderr=%q", agent, status, stdout, stderr)
 			}
 			root := map[string]string{"codex": ".codex", "claude": ".claude", "gemini": ".gemini"}[agent]
@@ -44,6 +48,29 @@ func TestSkillInstallCommand(t *testing.T) {
 					t.Fatalf("%s/%s skill não instalada", agent, skill)
 				}
 			}
+		}
+	})
+
+	t.Run("named third-party skill", func(t *testing.T) {
+		home := t.TempDir()
+		env := replaceEnvironment(skillHomeEnvironment(home), "PATH", t.TempDir())
+		status, stdout, stderr := executeCLI(t, binary, t.TempDir(), env, "skill", "install", "claude", "repo-polish")
+		if status != 1 || stdout != "" || stderr != "error: Git was not found in PATH\ncorrection: install Git and run the command again\n" {
+			t.Fatalf("status=%d stdout=%q stderr=%q", status, stdout, stderr)
+		}
+		target := filepath.Join(home, ".claude", "skills", "repo-polish")
+		if _, err := os.Lstat(target); !os.IsNotExist(err) {
+			t.Fatalf("partial destination: %v", err)
+		}
+		// The user's own copy survives the batch install, which still succeeds.
+		writeTestFile(t, filepath.Join(target, "SKILL.md"), "mine\n")
+		status, stdout, stderr = executeCLI(t, binary, t.TempDir(), env, "skill", "install", "claude")
+		if status != 0 || !strings.Contains(stdout, "Installed skill: cerne-git-workflow\n") ||
+			!strings.HasPrefix(stderr, "warning: repo-polish was not installed: the existing destination is not managed by Cerne\n") {
+			t.Fatalf("batch: status=%d stdout=%q stderr=%q", status, stdout, stderr)
+		}
+		if got := readTestFile(t, filepath.Join(target, "SKILL.md")); got != "mine\n" {
+			t.Fatalf("user content changed: %q", got)
 		}
 	})
 
@@ -93,7 +120,7 @@ func TestSkillInstallCommand(t *testing.T) {
 		} {
 			home := t.TempDir()
 			status, stdout, stderr := executeCLI(t, binary, t.TempDir(), skillHomeEnvironment(home), args...)
-			if status != 2 || stdout != "" || stderr != "error: invalid argument\nusage: cerne skill install <codex|claude|gemini> [cerne-context|cerne-product-discovery|cerne-git-workflow]\n" {
+			if status != 2 || stdout != "" || stderr != "error: invalid argument\nusage: cerne skill install <codex|claude|gemini> [cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish]\n" {
 				t.Fatalf("%v: status=%d stdout=%q stderr=%q", args, status, stdout, stderr)
 			}
 			if _, err := os.Stat(filepath.Join(home, ".cerne", "audit")); !os.IsNotExist(err) {

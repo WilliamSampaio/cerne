@@ -132,8 +132,10 @@ curl --proto '=https' --tlsv1.2 -fsSL \
   sh -s -- --runtime codex
 ```
 
-`--runtime codex` y `--runtime claude` instalan todas las skills oficiales compatibles;
-`--runtime gemini` instala solo la skill de flujo Git. Si Cerne ya está instalado, ejecuta
+`--runtime codex` y `--runtime claude` instalan todas las skills oficiales compatibles; `--runtime gemini`
+instala la skill de flujo Git. Todos reciben también la skill de terceros
+[`repo-polish`](https://github.com/WilliamSampaio/repo-polish), descargada en una versión fijada.
+Si Cerne ya está instalado, ejecuta
 `cerne skill install <codex|claude|gemini>`.
 
 ## Restaura un espacio de trabajo existente
