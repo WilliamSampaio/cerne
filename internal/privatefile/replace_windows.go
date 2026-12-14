@@ -1,10 +1,11 @@
 //go:build windows
 
-package localization
+package privatefile
 
 import "golang.org/x/sys/windows"
 
-func atomicReplaceFile(tempPath, targetPath string) error {
+// Replace troca targetPath por tempPath em uma única operação.
+func Replace(tempPath, targetPath string) error {
 	from, err := windows.UTF16PtrFromString(tempPath)
 	if err != nil {
 		return err

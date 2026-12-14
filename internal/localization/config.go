@@ -4,10 +4,11 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+
+	"github.com/WilliamSampaio/cerne-cli/internal/privatefile"
 )
 
 const (
@@ -41,14 +42,14 @@ func Path(home string) string {
 
 func Load(home string) (Config, bool, error) {
 	root := filepath.Join(home, ".cerne")
-	if err := validateExistingPath(root, true); err != nil {
+	if err := privatefile.Validate(root, true); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return Config{}, false, nil
 		}
 		return Config{}, false, ConfigFailure{Code: ConfigUnsafe, Err: err}
 	}
 	path := Path(home)
-	if err := validateExistingPath(path, false); err != nil {
+	if err := privatefile.Validate(path, false); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return Config{}, false, nil
 		}
@@ -70,37 +71,18 @@ func Set(home string, language Language) error {
 		return err
 	}
 	root := filepath.Join(home, ".cerne")
-	if err := ensurePrivateDir(root); err != nil {
+	if err := privatefile.EnsureDir(root); err != nil {
 		return ConfigFailure{Code: ConfigUnsafe, Err: err}
 	}
 	path := Path(home)
-	if err := validateExistingPath(path, false); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err := privatefile.Validate(path, false); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return ConfigFailure{Code: ConfigUnsafe, Err: err}
 	}
 	data, err := json.MarshalIndent(Config{Language: language}, "", "  ")
 	if err != nil {
 		return ConfigFailure{Code: ConfigWrite, Err: err}
 	}
-	temp, err := os.CreateTemp(root, ".config-*.tmp")
-	if err != nil {
-		return ConfigFailure{Code: ConfigWrite, Err: err}
-	}
-	tempPath := temp.Name()
-	defer os.Remove(tempPath)
-	if _, err := temp.Write(append(data, '\n')); err != nil {
-		temp.Close()
-		return ConfigFailure{Code: ConfigWrite, Err: err}
-	}
-	if err := temp.Close(); err != nil {
-		return ConfigFailure{Code: ConfigWrite, Err: err}
-	}
-	if err := secureUserPath(tempPath, false); err != nil {
-		return ConfigFailure{Code: ConfigWrite, Err: err}
-	}
-	if err := atomicReplaceFile(tempPath, path); err != nil {
-		return ConfigFailure{Code: ConfigWrite, Err: err}
-	}
-	if err := secureUserPath(path, false); err != nil {
+	if err := privatefile.Write(path, append(data, '\n')); err != nil {
 		return ConfigFailure{Code: ConfigWrite, Err: err}
 	}
 	return nil
@@ -108,14 +90,14 @@ func Set(home string, language Language) error {
 
 func Unset(home string) error {
 	root := filepath.Join(home, ".cerne")
-	if err := validateExistingPath(root, true); err != nil {
+	if err := privatefile.Validate(root, true); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return nil
 		}
 		return ConfigFailure{Code: ConfigUnsafe, Err: err}
 	}
 	path := Path(home)
-	if err := validateExistingPath(path, false); err != nil {
+	if err := privatefile.Validate(path, false); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return nil
 		}
@@ -144,32 +126,4 @@ func decode(data []byte) (Config, error) {
 		return Config{}, err
 	}
 	return config, nil
-}
-
-func validateExistingPath(path string, directory bool) error {
-	info, err := os.Lstat(path)
-	if err != nil {
-		return err
-	}
-	if info.Mode()&os.ModeSymlink != 0 || directory != info.IsDir() {
-		return fmt.Errorf("unsafe path %q", path)
-	}
-	return validateUserPath(path, directory)
-}
-
-func ensurePrivateDir(path string) error {
-	info, err := os.Lstat(path)
-	if errors.Is(err, os.ErrNotExist) {
-		if err := os.Mkdir(path, 0o700); err != nil {
-			return err
-		}
-		return secureUserPath(path, true)
-	}
-	if err != nil {
-		return err
-	}
-	if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
-		return fmt.Errorf("unsafe path %q", path)
-	}
-	return secureUserPath(path, true)
 }

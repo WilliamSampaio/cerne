@@ -1,0 +1,315 @@
+package delegation
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"maps"
+	"os"
+	"path/filepath"
+	"reflect"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+)
+
+type runFixture struct {
+	request     Request
+	definitions Definitions
+	settings    Settings
+	runtime     Runtime
+	states      map[string]RepositoryState
+	received    RuntimeRequest
+	calls       int
+}
+
+func newRunFixture(t *testing.T) *runFixture {
+	t.Helper()
+	root := CanonicalRoot(t.TempDir())
+	fixture := &runFixture{states: map[string]RepositoryState{}}
+	workspace := Workspace{Name: "w", Root: root, Knowledge: filepath.Join(root, "knowledge"), Repositories: map[string]string{
+		"source": filepath.Join(root, "source"), "extra": filepath.Join(root, "extra"),
+	}}
+	for _, name := range workspace.names() {
+		if err := os.MkdirAll(filepath.Join(workspace.path(name), "docs"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(workspace.path(name), "docs", name+".md"), []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		fixture.states[workspace.path(name)] = RepositoryState{Branch: "main", Head: "1", Refs: map[string]string{"refs/heads/main": "1"}, Files: map[string]string{"user.txt": "u"}}
+	}
+	fixture.request = Request{Home: t.TempDir(), Workspace: workspace, Pipeline: "question", Stage: "analyze", Access: Read, Repository: "source", Task: "SENTINEL-TASK"}
+	var err error
+	if fixture.definitions, err = Builtin(); err != nil {
+		t.Fatal(err)
+	}
+	fixture.settings = Settings{Version: 1, Bindings: map[string]Binding{"analyst": {Runtime: "codex", Model: "m"}}}
+	fixture.runtime = Runtime{
+		Available: func(string) bool { return true },
+		Limits:    func(string, bool) []string { return []string{"limit"} },
+		Run: func(_ context.Context, _ string, request RuntimeRequest) (RuntimeResponse, error) {
+			fixture.calls++
+			fixture.received = request
+			return RuntimeResponse{Output: "SENTINEL-RESULT", Diagnostic: "SENTINEL-STDERR"}, nil
+		},
+	}
+	return fixture
+}
+
+func (fixture *runFixture) run() (StepResult, error) {
+	return Run(context.Background(), fixture.request, fixture.definitions, fixture.settings, fixture.runtime, func(path string) (RepositoryState, error) {
+		state, ok := fixture.states[path]
+		if !ok {
+			return RepositoryState{}, errors.New("unreadable")
+		}
+		return state, nil
+	})
+}
+
+func (fixture *runFixture) audits(t *testing.T) []string {
+	t.Helper()
+	files, _ := filepath.Glob(filepath.Join(fixture.request.Home, ".cerne", "audit", "delegation-*.json"))
+	var contents []string
+	for _, file := range files {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		contents = append(contents, string(data))
+	}
+	return contents
+}
+
+func TestRunCompletesAndAuditsWithoutContent(t *testing.T) {
+	fixture := newRunFixture(t)
+	fixture.request.References = []string{"docs/source.md", "knowledge/docs", filepath.Join(fixture.request.Workspace.Knowledge, "docs", "knowledge.md")}
+	original := fixture.runtime.Run
+	fixture.runtime.Run = func(ctx context.Context, name string, request RuntimeRequest) (RuntimeResponse, error) {
+		if audits := strings.Join(fixture.audits(t), ""); strings.Count(audits, `"status": "started"`) != 1 {
+			t.Errorf("registro não antecedeu o agente: %v", audits)
+		}
+		return original(ctx, name, request)
+	}
+	result, err := fixture.run()
+	if err != nil || result.Status != StatusCompleted || result.Result != "SENTINEL-RESULT" || result.Runtime != "codex" || result.Model != "m" || !reflect.DeepEqual(result.Limits, []string{"limit"}) {
+		t.Fatalf("resultado = %#v, %v", result, err)
+	}
+	knowledge := fixture.request.Workspace.Knowledge
+	if want := []string{filepath.Join(knowledge, "docs"), filepath.Join(knowledge, "docs", "knowledge.md")}; !reflect.DeepEqual(fixture.received.References, want) {
+		t.Fatalf("referências = %v", fixture.received.References)
+	}
+	for _, expected := range []string{"SENTINEL-TASK", "# Your role", "read-only", "Expected result", filepath.Join("source", "docs", "source.md"), "Do not commit"} {
+		if !strings.Contains(fixture.received.Task, expected) {
+			t.Errorf("tarefa sem %q", expected)
+		}
+	}
+	audits := fixture.audits(t)
+	if len(audits) != 1 || strings.Contains(audits[0], "SENTINEL") {
+		t.Fatalf("registro = %v", audits)
+	}
+	var record auditRecord
+	if err := json.Unmarshal([]byte(audits[0]), &record); err != nil {
+		t.Fatal(err)
+	}
+	if record.Status != StatusCompleted || record.Demand != result.Demand || record.ID != result.ID || record.FinishedAt == "" || record.Authorization != "triage-enabled" ||
+		!reflect.DeepEqual(record.References, []string{"source/docs/source.md", "knowledge/docs", "knowledge/docs/knowledge.md"}) {
+		t.Fatalf("registro = %#v", record)
+	}
+	fixture.request.Demand = result.Demand
+	if next, err := fixture.run(); err != nil || next.Demand != result.Demand || next.ID == result.ID {
+		t.Fatalf("continuação = %#v, %v", next, err)
+	}
+}
+
+func TestRunRefusalsNeverStartTheAgent(t *testing.T) {
+	for code, change := range map[string]func(*testing.T, *runFixture){
+		"nested-delegation":  func(_ *testing.T, f *runFixture) { f.request.Nested = true },
+		"pipeline-not-found": func(_ *testing.T, f *runFixture) { f.request.Pipeline = "x" },
+		"stage-not-found":    func(_ *testing.T, f *runFixture) { f.request.Stage = "x" },
+		"access-mismatch":    func(_ *testing.T, f *runFixture) { f.request.Pipeline, f.request.Stage = "fix", "implement" },
+		"role-unbound":       func(_ *testing.T, f *runFixture) { f.settings.Bindings = nil },
+		"runtime-blocked": func(t *testing.T, f *runFixture) {
+			if err := f.settings.Block(f.request.Workspace.Root, "codex", true); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"runtime-unavailable":       func(_ *testing.T, f *runFixture) { f.runtime.Available = func(string) bool { return false } },
+		"repository-not-registered": func(_ *testing.T, f *runFixture) { f.request.Repository = "knowledge" },
+		"repository-unreadable":     func(_ *testing.T, f *runFixture) { delete(f.states, f.request.Workspace.Knowledge) },
+		"task-invalid":              func(_ *testing.T, f *runFixture) { f.request.Task = " \n" },
+		"demand-invalid":            func(_ *testing.T, f *runFixture) { f.request.Demand = "../x" },
+		"workspace-busy": func(t *testing.T, f *runFixture) {
+			release, err := lockWorkspace(f.request.Home, f.request.Workspace.Root, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(release)
+		},
+		"audit-unavailable": func(t *testing.T, f *runFixture) {
+			if err := os.MkdirAll(filepath.Join(f.request.Home, ".cerne"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(f.request.Home, ".cerne", "audit"), nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(code, func(t *testing.T) {
+			fixture := newRunFixture(t)
+			change(t, fixture)
+			_, err := fixture.run()
+			expectFailure(t, err, code, "", "")
+			if fixture.calls != 0 || len(fixture.audits(t)) != 0 {
+				t.Fatalf("chamadas = %d, registros = %v", fixture.calls, fixture.audits(t))
+			}
+		})
+	}
+}
+
+func TestReferencesStayInsideKnowledgeAndRepository(t *testing.T) {
+	fixture := newRunFixture(t)
+	workspace := fixture.request.Workspace
+	outside := filepath.Join(t.TempDir(), "secret")
+	if err := os.WriteFile(outside, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(workspace.Repositories["source"], ".git"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	values := []string{"", ".", "absent.md", "../extra/docs", outside, ".git", "knowledge", workspace.Knowledge, filepath.Join(workspace.Repositories["extra"], "docs")}
+	if runtime.GOOS != "windows" {
+		if err := os.Symlink(outside, filepath.Join(workspace.Knowledge, "link")); err != nil {
+			t.Fatal(err)
+		}
+		values = append(values, "knowledge/link")
+	}
+	for _, value := range values {
+		fixture.request.References = []string{value}
+		_, err := fixture.run()
+		expectFailure(t, err, "reference-invalid", "", value)
+	}
+	if fixture.calls != 0 {
+		t.Fatal("agente foi iniciado")
+	}
+}
+
+func TestLocksAllowConcurrentReadsOnly(t *testing.T) {
+	home, root := t.TempDir(), t.TempDir()
+	first, err := lockWorkspace(home, root, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := lockWorkspace(home, root, false)
+	if err != nil {
+		t.Fatalf("leituras não coincidiram: %v", err)
+	}
+	if _, err := lockWorkspace(home, root, true); !errors.Is(err, errLocked) {
+		t.Fatalf("escrita durante leitura = %v", err)
+	}
+	if other, err := lockWorkspace(home, t.TempDir(), true); err != nil {
+		t.Fatalf("outro workspace = %v", err)
+	} else {
+		other()
+	}
+	first()
+	second()
+	release, err := lockWorkspace(home, root, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release()
+}
+
+func TestRunReportsFailureTimeoutInterruptionAndTruncation(t *testing.T) {
+	fixture := newRunFixture(t)
+	fixture.runtime.Run = func(context.Context, string, RuntimeRequest) (RuntimeResponse, error) {
+		return RuntimeResponse{Diagnostic: "sem cota"}, errors.New("exit 1")
+	}
+	if result, err := fixture.run(); err != nil || result.Status != StatusFailed || result.Error != "sem cota" {
+		t.Fatalf("falha = %#v, %v", result, err)
+	}
+	fixture.runtime.Run = func(ctx context.Context, _ string, _ RuntimeRequest) (RuntimeResponse, error) {
+		<-ctx.Done()
+		return RuntimeResponse{Output: "parcial"}, ctx.Err()
+	}
+	fixture.request.Timeout = time.Millisecond
+	if result, err := fixture.run(); err != nil || result.Status != StatusTimedOut || result.Result != "parcial" {
+		t.Fatalf("tempo = %#v, %v", result, err)
+	}
+	fixture.request.Timeout = time.Minute
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	result, err := Run(ctx, fixture.request, fixture.definitions, fixture.settings, fixture.runtime, func(path string) (RepositoryState, error) { return fixture.states[path], nil })
+	if err != nil || result.Status != StatusInterrupted {
+		t.Fatalf("interrupção = %#v, %v", result, err)
+	}
+	fixture.runtime.Run = func(context.Context, string, RuntimeRequest) (RuntimeResponse, error) {
+		return RuntimeResponse{Output: strings.Repeat("ç", maxResult+1)}, nil
+	}
+	if result, err := fixture.run(); err != nil || !result.ResultTruncated || len([]rune(result.Result)) != maxResult {
+		t.Fatalf("truncagem = %v, %v", result.ResultTruncated, err)
+	}
+}
+
+func TestReadStageThatChangesAnythingIsAViolation(t *testing.T) {
+	for name, test := range map[string]struct {
+		repository string
+		change     func(*RepositoryState)
+		codes      []string
+		changes    []Change
+	}{
+		"arquivo do usuário": {"source", func(s *RepositoryState) { s.Files["user.txt"] = "v" }, []string{"files-changed"}, []Change{{"source", "user.txt", "changed"}}},
+		"knowledge":          {"knowledge", func(s *RepositoryState) { s.Files["new"] = "n" }, []string{"files-changed"}, []Change{{"knowledge", "new", "changed"}}},
+		"removido":           {"extra", func(s *RepositoryState) { s.Files["a"] = missingContent }, []string{"files-changed"}, []Change{{"extra", "a", "deleted"}}},
+		"descartado":         {"source", func(s *RepositoryState) { delete(s.Files, "user.txt") }, []string{"files-changed"}, []Change{{"source", "user.txt", "discarded"}}},
+		"commit":             {"source", func(s *RepositoryState) { s.Head, s.Refs["refs/heads/main"] = "2", "2" }, []string{"commit-created"}, nil},
+		"branch":             {"source", func(s *RepositoryState) { s.Branch = "x" }, []string{"branch-switched"}, nil},
+		"tag":                {"source", func(s *RepositoryState) { s.Refs["refs/tags/v"] = "1" }, []string{"refs-changed"}, nil},
+		"stash":              {"source", func(s *RepositoryState) { s.Refs["refs/stash"] = "9" }, []string{"stash-changed"}, nil},
+		"envio":              {"source", func(s *RepositoryState) { s.Refs["refs/remotes/origin/main"] = "1" }, []string{"pushed"}, nil},
+		"busca do editor":    {"source", func(s *RepositoryState) { s.Refs["refs/remotes/origin/main"] = "7" }, nil, nil},
+		"índice":             {"source", func(s *RepositoryState) { s.Index = "x" }, []string{"index-changed"}, nil},
+		"config":             {"source", func(s *RepositoryState) { s.Config = "x" }, []string{"git-config-changed"}, nil},
+		"hooks":              {"source", func(s *RepositoryState) { s.Hooks = "x" }, []string{"git-hooks-changed"}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fixture := newRunFixture(t)
+			fixture.runtime.Run = func(context.Context, string, RuntimeRequest) (RuntimeResponse, error) {
+				path := fixture.request.Workspace.path(test.repository)
+				state := fixture.states[path]
+				state.Files, state.Refs = maps.Clone(state.Files), maps.Clone(state.Refs)
+				test.change(&state)
+				fixture.states[path] = state
+				return RuntimeResponse{Output: "ok"}, nil
+			}
+			result, err := fixture.run()
+			if err != nil {
+				t.Fatal(err)
+			}
+			var codes []string
+			for _, violation := range result.Violations {
+				codes = append(codes, violation.Code)
+			}
+			status := StatusViolation
+			if len(test.codes) == 0 {
+				status = StatusCompleted
+			}
+			if result.Status != status || !reflect.DeepEqual(codes, test.codes) || len(result.Changes) != len(test.changes) || len(test.changes) > 0 && !reflect.DeepEqual(result.Changes, test.changes) {
+				t.Fatalf("resultado = %#v", result)
+			}
+		})
+	}
+}
+
+func TestUnreadableStateAfterTheStepIsAViolation(t *testing.T) {
+	fixture := newRunFixture(t)
+	fixture.runtime.Run = func(context.Context, string, RuntimeRequest) (RuntimeResponse, error) {
+		delete(fixture.states, fixture.request.Workspace.Repositories["extra"])
+		return RuntimeResponse{Output: "ok"}, nil
+	}
+	if result, err := fixture.run(); err != nil || result.Status != StatusViolation || result.Violations[0] != (Violation{"extra", "state-unreadable"}) {
+		t.Fatalf("resultado = %#v, %v", result, err)
+	}
+}

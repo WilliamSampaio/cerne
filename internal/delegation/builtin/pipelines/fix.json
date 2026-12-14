@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "description": "The user asks to correct something that does not work as it should.",
+  "stages": [
+    { "id": "investigate", "agent": "analyst", "access": "read", "goal": "The root cause with evidence, and the smallest correction" },
+    { "id": "implement", "agent": "implementer", "access": "write", "goal": "The correction with a regression test" },
+    { "id": "review", "agent": "reviewer", "access": "read", "goal": "Approval, or the problems found" }
+  ],
+  "next": ["improvement"]
+}

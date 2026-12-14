@@ -326,3 +326,25 @@ func TestContextRepositoriesAvailableAndSelected(t *testing.T) {
 		}
 	})
 }
+
+func TestFindRootRequiresManifest(t *testing.T) {
+	root := t.TempDir()
+	nested := filepath.Join(root, "source", "knowledge", "deep")
+	if err := os.MkdirAll(nested, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := FindRoot(nested); ok {
+		t.Fatal("knowledge sem manifesto foi aceito")
+	}
+	if err := os.Mkdir(filepath.Join(root, "knowledge"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "knowledge", "cerne.json"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, start := range []string{root, nested, filepath.Join(root, "knowledge")} {
+		if got, ok := FindRoot(start); !ok || got != canonical(root) {
+			t.Errorf("FindRoot(%s) = %s, %v", start, got, ok)
+		}
+	}
+}

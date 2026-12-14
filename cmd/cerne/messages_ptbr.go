@@ -1,7 +1,125 @@
 package main
 
 var portugueseBrazilMessages = map[messageID]string{
-	messageSkillHelp:    skillHelp,
+	messageSkillHelp: skillHelp,
+	messageTriageHelp: `Tria cada mensagem de chat em um workspace Cerne e delega seu fluxo.
+
+Uso:
+  cerne triage install <claude|codex>
+  cerne triage uninstall <claude|codex>
+  cerne triage <on|off|status>
+  cerne triage --help
+
+Funcionamento:
+  install acrescenta um hook à ferramenta de chat. A cada mensagem enviada
+  dentro de um workspace Cerne, o hook entrega ao agente do chat regras curtas
+  para classificar o pedido e escolher um fluxo. Fora de um workspace, não faz
+  nada. A mensagem nunca é lida nem guardada pelo Cerne.
+
+Arquivos alterados por install:
+  claude: ~/.claude/settings.json (ou CLAUDE_CONFIG_DIR)
+  codex:  ~/.codex/hooks.json e ~/.codex/rules/cerne.rules (ou CODEX_HOME)
+  Passos de leitura rodam sem perguntar; um passo que escreve pede aprovação.
+  uninstall remove somente o que foi acrescentado e recusa se foi editado.
+
+Workspace:
+  on e off valem para o workspace atual. Depois de install, a triagem vem ligada.
+
+Saídas:
+  Status 0: feito, sem alteração ou ajuda; 1: falha operacional; 2: uso inválido.
+
+Exemplos:
+  cerne triage install claude
+  cerne triage off
+`,
+	messagePipelineHelp: `Mostra os fluxos e papéis disponíveis para a triagem.
+
+Uso:
+  cerne pipeline list
+  cerne pipeline show <fluxo>
+  cerne pipeline role <papel>
+  cerne pipeline --help
+
+Diferença para workflow:
+  workflow é a ferramenta que produz especificações, como o Spec Kit. pipeline é
+  a sequência de passos que atende um pedido.
+
+Saídas:
+  Status 0: sucesso ou ajuda; 1: falha operacional; 2: uso inválido.
+
+Exemplo:
+  cerne pipeline show question
+`,
+	messageRuntimeHelp: `Escolhe qual agente executa cada papel.
+
+Uso:
+  cerne runtime list
+  cerne runtime set <papel> <runtime> [--model <modelo>] [--workspace]
+  cerne runtime unset <papel> [--workspace]
+  cerne runtime add <nome> -- <comando> [argumentos]
+  cerne runtime remove <nome>
+  cerne runtime <block|unblock> <runtime>
+  cerne runtime --help
+
+Alcance:
+  As escolhas ficam somente nesta máquina, em ~/.cerne/delegation.json.
+  --workspace vale para o workspace atual e prevalece. block e unblock valem
+  sempre para o workspace atual. Um papel sem runtime é cumprido pelo próprio
+  chat.
+
+Privacidade:
+  A tarefa e os arquivos que um agente lê podem ser enviados ao fornecedor dele.
+
+Runtimes declarados:
+  add registra um comando que recebe a tarefa e termina sem interação. {model},
+  {repository} e {task_file} são substituídos nos argumentos. Sem {task_file}, a
+  tarefa vai por stdin. O Cerne não consegue limitar o que ele faz.
+
+Saídas:
+  Status 0: sucesso ou ajuda; 1: falha operacional; 2: uso inválido.
+
+Exemplos:
+  cerne runtime set analyst codex
+  cerne runtime set reviewer claude --model opus --workspace
+`,
+	messageDelegateHelp: `Executa um passo de um fluxo no agente ligado ao papel.
+
+Uso:
+  cerne delegate read --pipeline <fluxo> --stage <passo> (--task <texto> | --task-file <arquivo>)
+                      [--demand <id>] [--repo <nome>] [--ref <caminho>]... [--timeout <minutos>]
+  cerne delegate write --pipeline <fluxo> --stage <passo> --authorized <requested|accepted>
+                       (--task <texto> | --task-file <arquivo>) [as mesmas opções]
+  cerne delegate --help
+
+Opções:
+  --authorized  Só em write: o usuário pediu a alteração (requested) ou aceitou a
+                proposta (accepted)
+  --demand   Continua um pedido, com o id de um resultado anterior
+  --repo     Repositório do passo; source por padrão
+  --ref      Arquivo ou diretório do knowledge ou do repositório; pode repetir
+  --timeout  De 1 a 240 minutos; 30 por padrão
+
+Efeitos:
+  Em read, o agente não pode alterar nada. Em write, pode alterar arquivos somente
+  do repositório do passo, no máximo duas vezes por pedido, e nenhum outro passo
+  ocorre no workspace ao mesmo tempo. Ele nunca pode fazer commit, push, trocar de
+  branch nem delegar de novo. Ao final, o Cerne compara o knowledge e todos os
+  repositórios registrados. O que for proibido faz o passo falhar e é relatado,
+  sem ser revertido. Arquivos ignorados e arquivos fora dos repositórios não são
+  verificados.
+
+Auditoria:
+  ~/.cerne/audit registra quem executou o quê e o resultado, nunca a tarefa nem a
+  resposta. Sem o registro, o agente não é iniciado.
+
+Saídas:
+  O resultado é JSON em stdout, inclusive quando o passo falha. Recusas usam
+  stderr. Status 0: concluído ou ajuda; 1: recusado ou falhou; 2: uso inválido.
+
+Exemplo:
+  cerne delegate read --pipeline question --stage analyze --task 'Por que X acontece?'
+  cerne delegate write --pipeline fix --stage implement --authorized requested --task 'Corrija X.'
+`,
 	messageContextHelp:  contextHelp,
 	messageRestoreHelp:  restoreHelp,
 	messageInitHelp:     initHelp,
@@ -32,6 +150,10 @@ Comandos:
   context     Exibe o contexto estrutural do workspace
   skill       Instala skills Cerne no perfil do agente
   git         Coordena inspeção Git segura
+  triage      Tria mensagens do chat e delega o fluxo
+  pipeline    Mostra os fluxos e papéis usados pela triagem
+  runtime     Escolhe qual agente executa cada papel
+  delegate    Executa um passo de um fluxo em outro agente
   config      Administra preferências do usuário
   completion  Gera script de completion de shell (bash, zsh)
 
@@ -318,4 +440,67 @@ Efeitos:
 	"failure.correction":                                "correção: %s\n",
 	"failure.operational":                               "falha operacional",
 	"failure.check-and-retry":                           "verifique o workspace e tente novamente",
+	"delegation.failure":                                "erro: %s: %s\n",
+	"delegation.failure.detail":                         "detalhe: %s\n",
+	"delegation.failure.path":                           "caminho: %s\n",
+	"delegation.failure.default":                        "erro: não foi possível concluir a operação\ncorreção: execute cerne triage status e tente novamente\n",
+	"delegation.reason.syntax":                          "conteúdo ilegível",
+	"delegation.reason.missing-field":                   "campo ausente",
+	"delegation.reason.unknown-field":                   "campo desconhecido",
+	"delegation.reason.unsupported-field":               "campo ainda não aceito nesta versão",
+	"delegation.reason.invalid-value":                   "valor inválido",
+	"delegation.reason.unknown-agent":                   "papel inexistente",
+	"delegation.reason.unknown-pipeline":                "fluxo inexistente",
+	"delegation.origin.builtin":                         "inicial",
+	"delegation.origin.global":                          "global",
+	"delegation.origin.workspace":                       "workspace",
+	"delegation.executor.chat":                          "este chat",
+	"delegation.executor.blocked":                       "este chat; %s está impedido neste workspace",
+	"runtime.usage":                                     "erro: argumento inválido\nuso: cerne runtime <list|set|unset|add|remove|block|unblock>; veja cerne runtime --help\n",
+	"runtime.set":                                       "O papel %s será cumprido por %s.\n",
+	"runtime.unset":                                     "Escolha removida para o papel %s.\n",
+	"runtime.add":                                       "Runtime declarado: %s\n",
+	"runtime.remove":                                    "Runtime removido: %s\n",
+	"runtime.block":                                     "Runtime impedido neste workspace: %s\n",
+	"runtime.unblock":                                   "Runtime liberado neste workspace: %s\n",
+	"runtime.sends-content":                             "Aviso: a tarefa e os arquivos lidos podem ser enviados ao fornecedor de %s.\n",
+	"runtime.not-available":                             "aviso: ainda não é possível executar %s; instale-o ou use um runtime listado como disponível\n",
+	"runtime.limits.unknown":                            "Aviso: o Cerne não consegue limitar o que %s lê ou grava; só verifica os repositórios ao final.\n",
+	"runtime.limit.reads-not-contained":                 "Aviso: %s consegue ler arquivos fora do repositório e das referências.\n",
+	"runtime.limit.shell-writes-not-contained":          "Aviso: em passos que escrevem, comandos executados por %s podem gravar fora do repositório.\n",
+	"runtime.list.runtimes":                             "Runtimes:\n",
+	"runtime.list.agents":                               "Papéis:\n",
+	"runtime.state.available":                           "disponível",
+	"runtime.state.unavailable":                         "indisponível",
+	"runtime.state.blocked":                             "impedido neste workspace",
+	"pipeline.usage":                                    "erro: argumento inválido\nuso: cerne pipeline <list|show <fluxo>|role <papel>>\n",
+	"pipeline.list.pipelines":                           "Fluxos:\n",
+	"pipeline.list.agents":                              "Papéis:\n",
+	"pipeline.title":                                    "Fluxo: %s (%s)\n%s\n\n",
+	"pipeline.stage":                                    "%d. %s: %s, %s, %s\n   %s\n",
+	"pipeline.access.read":                              "só lê",
+	"pipeline.access.write":                             "escreve",
+	"pipeline.next":                                     "\nPode propor em seguida: %s\n",
+	"pipeline.role":                                     "Papel: %s (%s)\n%s\n\n",
+	"delegate.usage":                                    "erro: argumento inválido\nuso: cerne delegate <read|write> --pipeline <fluxo> --stage <passo> [--authorized <requested|accepted>, obrigatório em write] (--task <texto> | --task-file <arquivo>); veja cerne delegate --help\n",
+	"triage.usage":                                      "erro: argumento inválido\nuso: cerne triage <install|uninstall> <claude|codex> ou cerne triage <on|off|status>\n",
+	"triage.install.files":                              "Alterando a configuração de %s:\n",
+	"triage.install.changes":                            "Acrescenta um hook por mensagem, libera cerne delegate read e pergunta antes de cerne delegate write.\n",
+	"triage.install.done":                               "Triagem instalada em %s.\n",
+	"triage.install.unchanged":                          "A triagem já está instalada em %s.\n",
+	"triage.install.codex-approval":                     "O Codex ignora hooks novos até você aprová-los: abra o Codex, execute /hooks e aprove o hook do Cerne.\n",
+	"triage.install.next":                               "Abra um chat novo e escolha quem cumpre cada papel com cerne runtime set.\n",
+	"triage.uninstall.done":                             "Triagem removida de %s.\n",
+	"triage.uninstall.absent":                           "A triagem não está instalada em %s.\n",
+	"triage.on":                                         "Triagem ligada em %s\n",
+	"triage.off":                                        "Triagem desligada em %s\n",
+	"triage.status.chats":                               "Chats:\n",
+	"triage.status.no-workspace":                        "Workspace: nenhum aqui; a triagem não age\n",
+	"triage.status.on":                                  "Workspace: %s, triagem ligada\n",
+	"triage.status.off":                                 "Workspace: %s, triagem desligada\n",
+	"triage.state.absent":                               "não instalada",
+	"triage.state.modified":                             "configuração alterada depois da instalação; execute cerne triage install %s",
+	"triage.state.seen":                                 "instalada; agiu pela última vez em %s",
+	"triage.state.waiting":                              "instalada; ainda não agiu",
+	"triage.state.waiting-approval":                     "instalada; ainda não agiu, aprove o hook com /hooks no Codex",
 }

@@ -125,6 +125,23 @@ func ContextWithRepositories(start string, selection []string, resolve WorkflowR
 	return finishContext(report)
 }
 
+// FindRoot procura o workspace ancestral mais próximo que tenha manifesto. Diferente do contexto, um
+// diretório knowledge sem manifesto não basta: ele pode ser de um projeto que não usa o Cerne.
+func FindRoot(start string) (string, bool) {
+	current, err := filepath.Abs(start)
+	if err != nil {
+		return "", false
+	}
+	for current = canonical(current); ; current = filepath.Dir(current) {
+		if info, err := os.Lstat(filepath.Join(current, "knowledge", "cerne.json")); err == nil && !info.IsDir() {
+			return current, true
+		}
+		if filepath.Dir(current) == current {
+			return "", false
+		}
+	}
+}
+
 func locateContextWorkspace(start string) (string, bool) {
 	current, err := filepath.Abs(start)
 	if err != nil {
