@@ -113,12 +113,28 @@ func TestFailureCodesAreTranslatedInBothLanguages(t *testing.T) {
 			"knowledge-invalid", "git-unavailable", "source-path-missing", "source-path-invalid",
 			"source-path-not-found", "source-path-inaccessible", "source-not-directory",
 			"source-not-git", "source-bare", "source-no-worktree", "source-not-git-root",
-			"source-already-configured",
+			"source-already-configured", "manifest-outdated",
+		},
+		"status":   {"manifest-invalid", "manifest-version-unsupported", "manifest-outdated"},
+		"workflow": {"manifest-outdated"},
+		"migrate": {
+			"workspace-not-found", "manifest-missing", "manifest-invalid", "manifest-version-unsupported",
+			"manifest-mixed", "migration-origin-present", "manifest-update-failed", "manifest-update-unsafe",
+		},
+		"origin": {
+			"workspace-not-found", "manifest-missing", "manifest-invalid", "manifest-version-unsupported",
+			"manifest-outdated", "manifest-update-failed", "manifest-update-unsafe", "git-unavailable",
+			"repository-not-registered", "repository-invalid", "origin-not-found", "origin-ambiguous",
+			"origin-unreadable", "origin-not-allowed",
+		},
+		"restore": {
+			"manifest-outdated", "origin-not-declared", "declared-origin-invalid",
+			"restore-destinations-conflict", "restore-declined", "repository-clone-failed", "repository-invalid",
 		},
 		"unlink": {
 			"repository-not-registered", "repository-not-removable", "manifest-invalid",
 			"manifest-version-unsupported", "manifest-update-failed", "manifest-update-unsafe",
-			"workspace-not-found", "manifest-missing",
+			"workspace-not-found", "manifest-missing", "manifest-outdated",
 		},
 	}
 	for language, catalog := range failureCatalogs {

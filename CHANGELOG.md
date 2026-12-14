@@ -3,6 +3,44 @@
 All notable changes to Cerne are documented in this file. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## 0.16.0 - 2026-12-14
+
+### Changed
+
+- **Incompatible manifest format:** `knowledge/cerne.json` now uses format 2. All code repositories are
+  entries of `repositories`, the main one is marked with `"primary": true`, and the top-level `source`
+  field no longer exists. `cerne init` writes the new format.
+  - **Migration:** run `cerne migrate` once in each workspace, then review and commit `cerne.json` in the
+    knowledge repository. Until then, the other commands refuse the manifest and point to `cerne migrate`.
+  - Update Cerne on every machine that uses the workspace: 0.15.1 and earlier cannot read format 2.
+  - To restore from knowledge that still uses the previous format, convert it first in a temporary clone,
+    as described in the troubleshooting guide.
+  - This change ships without the usual notice in an earlier MINOR release. The maintainer waived it
+    because Cerne has no known users besides the maintainer, so supporting both formats during a notice
+    period would add code without protecting anyone.
+- Without `--clone` or `--source`, `cerne restore` now uses the origins declared in the manifest instead
+  of reporting invalid usage. Without a terminal, it still returns status 2 unless
+  `--use-declared-origins` is given.
+
+- The official skills package is now 0.5.1: `cerne-context` explains what to do when the manifest uses the
+  previous format. Run `cerne skill install <codex|claude|gemini>` again to update installed copies.
+
+### Added
+
+- `cerne migrate` converts the manifest to format 2, preserving paths, order, and unknown fields.
+- `cerne origin set <name>` records a repository's `origin` remote in the manifest, and
+  `cerne origin unset <name>` removes it. Origins are never recorded without this command. They are
+  visible to anyone with access to the knowledge repository and stay in its Git history.
+- `cerne restore <knowledge-origin>` shows the declared origins and destinations and asks for
+  confirmation before cloning the main and additional repositories. `--use-declared-origins` authorizes
+  them in advance. Repositories that were not obtained are listed with the command that links them.
+
+### Fixed
+
+- `cerne link --as` and `cerne unlink` no longer drop unknown fields from the entries of `repositories`.
+- A `cerne restore` that fails after reading the manifest no longer leaves a `.cerne-restore-*`
+  directory behind, and an existing destination is now reported as such instead of as a cleanup failure.
+
 ## 0.15.1 - 2026-12-13
 
 ### Changed

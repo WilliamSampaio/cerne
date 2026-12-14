@@ -102,6 +102,10 @@ func ContextWithRepositories(start string, selection []string, resolve WorkflowR
 		return finishContext(report)
 	}
 	data, err := readManifest(manifestPath)
+	if errors.Is(err, errManifestOutdated) {
+		report.Problems = append(report.Problems, contextProblem("manifest-outdated", "error", "manifest"))
+		return finishContext(report)
+	}
 	if err != nil {
 		report.Problems = append(report.Problems, contextProblem("manifest-invalid", "error", "manifest"))
 		return finishContext(report)
@@ -305,7 +309,7 @@ func finishContext(report ContextReport) ContextReport {
 }
 
 func contextProblemOrder(problem ContextProblem) int {
-	order := map[string]int{"workspace-not-found": 0, "knowledge-invalid": 1, "manifest-invalid": 2, "manifest-version-unsupported": 3, "source-invalid": 4, "repository-unknown": 5, "repository-invalid": 6, "required-directory-invalid": 7, "workflow-pending": 8, "workflow-invalid": 9, "workflow-unknown-provider": 10}
+	order := map[string]int{"workspace-not-found": 0, "knowledge-invalid": 1, "manifest-invalid": 2, "manifest-outdated": 3, "manifest-version-unsupported": 4, "source-invalid": 5, "repository-unknown": 6, "repository-invalid": 7, "required-directory-invalid": 8, "workflow-pending": 9, "workflow-invalid": 10, "workflow-unknown-provider": 11}
 	return order[problem.Code]
 }
 

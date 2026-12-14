@@ -94,7 +94,10 @@ var englishCheckMessages = map[string]checkMessage{
 	"permissions.denied":                          {"read or write access denied", "adjust workspace permissions"},
 	"permissions.read-write-unconfirmed":          {"could not confirm read and write access", "verify workspace permissions"},
 	"permissions.confirmed":                       {Detail: "read and write access confirmed"},
-	"manifest-version.unsupported":                {"unsupported version", "use version as JSON integer 1 or remove the field"},
-	"manifest-version.explicit-v1":                {Detail: "version 1 supported"},
-	"manifest-version.implicit-v1":                {Detail: "implicit version 1 supported"},
+	"manifest-version.unsupported":                {"unsupported version", "use a Cerne version compatible with the manifest"},
+	"manifest-version.outdated":                   {"version 1, older than the supported one", "run cerne migrate to convert knowledge/cerne.json"},
+	"manifest-version.unreadable":                 {"invalid manifest prevents confirming the version", "repair knowledge/cerne.json"},
+	"manifest-version.supported":                  {Detail: "version 2 supported"},
+	"manifest.outdated":                           {"previous format", "run cerne migrate to convert knowledge/cerne.json"},
+	"manifest-paths.manifest-outdated":            {"previous format prevents path resolution", "run cerne migrate to convert knowledge/cerne.json"},
 }

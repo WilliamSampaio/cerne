@@ -86,8 +86,9 @@ Examples:
 	messageRestoreHelp: `Restores a Cerne workspace from a knowledge repository.
 
 Usage:
-  cerne restore <knowledge-origin> --clone <source-origin>
-  cerne restore <knowledge-origin> --source <local-path>
+  cerne restore <knowledge-origin> [--use-declared-origins]
+  cerne restore <knowledge-origin> --clone <source-origin> [--use-declared-origins]
+  cerne restore <knowledge-origin> --source <local-path> [--use-declared-origins]
   cerne restore --help
 
 Behavior:
@@ -95,13 +96,23 @@ Behavior:
   of an existing local Git working tree without copying or changing it. The name
   and portable source path are read from knowledge/cerne.json.
 
+Declared origins:
+  Without --clone or --source, uses the origins declared in the manifest with
+  cerne origin set. Shows each repository's name, origin, and destination and
+  asks for confirmation before cloning. Answer y or yes (s or sim) to authorize;
+  any other answer cancels and rolls back the restore.
+  --use-declared-origins authorizes these origins in advance, without a prompt,
+  and is required when the input is not a terminal. With --clone or --source, the
+  given choice applies to source, and the flag authorizes only the other
+  repositories. Repositories that were not obtained are listed at the end.
+
 Safety:
   The destination must be absent and is never replaced. Restore uses private
   staging, validates independent repositories, and does not run workflow setup.
   Every valid attempt creates a redacted record in ~/.cerne/audit before Git runs.
 
 Output:
-  Success and help use stdout. Failures use stderr.
+  Success and help use stdout. Failures, plan, and prompt use stderr.
   Status 0: success or help; 1: operational failure; 2: invalid usage or origin.
 
 Effects:
@@ -109,6 +120,7 @@ Effects:
   provider. Authentication and redirects follow external Git configuration.
 
 Examples:
+  cerne restore git@host:org/knowledge.git
   cerne restore git@host:org/knowledge.git --clone git@host:org/source.git
   cerne restore ../knowledge.git --source ../existing-source
 `,
@@ -213,6 +225,11 @@ Checks:
   isolation; manifest paths; required directories; Git; permissions; manifest
   version; and, when declared, workflow provider, layout, and availability.
 
+Manifest:
+  Only format 2 is accepted. A manifest without version, or with version 1, uses
+  the previous format: run cerne migrate. A valid name that differs from the root
+  name is a warning.
+
 Symbols and summaries:
   ✓ passed
   ✗ blocking error
@@ -259,6 +276,70 @@ Effects:
 Example:
   cerne status
 `,
+	messageMigrateHelp: `Converts the current workspace manifest to format 2.
+
+Usage:
+  cerne migrate
+  cerne migrate --help
+
+Format 2:
+  Every code repository lives in repositories. The former source field becomes
+  the entry named source, marked with "primary": true.
+
+Behavior:
+  Finds the nearest ancestor workspace through knowledge/cerne.json. Preserves
+  paths, order, and unknown fields. Code repositories do not need to exist on
+  disk. A manifest that is already converted is not changed.
+
+Effects:
+  Changes only knowledge/cerne.json, atomically. Does not use Git or the network
+  and creates no commit. Review and commit it in the knowledge repository.
+
+Compatibility:
+  Cerne versions up to 0.15.1 cannot read format 2.
+
+Output:
+  Success and help use stdout. Invalid usage and failures use stderr.
+  Status 0: converted, unchanged, or help; 1: operational failure;
+  2: invalid usage.
+
+Example:
+  cerne migrate
+`,
+	messageOriginHelp: `Declares or removes a repository's Git origin in the manifest.
+
+Usage:
+  cerne origin set <name>
+  cerne origin unset <name>
+  cerne origin --help
+
+Name:
+  source, for the primary repository, or the name of an additional repository
+  listed by cerne status.
+
+Origin:
+  set reads the URL of the origin remote from the repository's local Git
+  configuration and stores it in knowledge/cerne.json for cerne restore. Accepts
+  https and ssh without credentials, query, or fragment. Local paths are refused.
+
+Privacy:
+  The origin is visible to anyone with access to the knowledge repository and,
+  once committed, stays in its Git history even after unset. The command output
+  never shows the URL.
+
+Effects:
+  Changes only knowledge/cerne.json. Does not access the network, change the
+  repository, or create a commit.
+
+Output:
+  Success and help use stdout. Invalid usage and failures use stderr.
+  Status 0: updated, unchanged, or help; 1: operational failure;
+  2: invalid usage.
+
+Examples:
+  cerne origin set source
+  cerne origin unset frontend
+`,
 	messageUnlinkHelp: `Removes an additional repository from the current Cerne workspace.
 
 Usage:
@@ -304,7 +385,8 @@ Additional repositories:
 
 Replacement:
   Replacing an existing source requires --replace. Cerne changes only
-  knowledge/cerne.json and does not alter either repository.
+  knowledge/cerne.json and does not alter either repository. Switching to another
+  repository removes the declared origin of the previous one.
 
 Output:
   Success and help use stdout. Invalid usage and failures use stderr.
@@ -332,6 +414,8 @@ Commands:
   status      Shows the local repository state
   link        Links a local Git repository as source
   unlink      Removes an additional repository from the workspace
+  origin      Declares or removes a repository's Git origin
+  migrate     Converts the manifest to the current format
   workflow    Initializes the workflow declared by the workspace
   context     Shows the workspace structural context
   skill       Installs Cerne skills in an agent profile
@@ -440,6 +524,8 @@ Precedence:
 	"context.problem.workspace-not-found.correction":          "create a workspace with cerne init <project-name> or restore one with cerne restore <knowledge-origin> --clone <source-origin>",
 	"context.problem.manifest-invalid.detail":                 "missing or invalid",
 	"context.problem.manifest-invalid.correction":             "repair or restore knowledge/cerne.json",
+	"context.problem.manifest-outdated.detail":                "previous format",
+	"context.problem.manifest-outdated.correction":            "run cerne migrate to convert knowledge/cerne.json",
 	"context.problem.manifest-version-unsupported.detail":     "unsupported version",
 	"context.problem.manifest-version-unsupported.correction": "use a compatible Cerne version",
 	"context.problem.knowledge-invalid.detail":                "missing or unsafe",
@@ -488,7 +574,23 @@ Effects:
 	"common.cwd":                                        "error: could not get the current directory\ncorrection: run the command in an accessible directory\n",
 	"common.git":                                        "error: Git is unavailable\ncorrection: install Git and make it available in PATH\n",
 	"common.home":                                       "error: could not locate the home directory\ncorrection: configure an accessible home directory\n",
-	"restore.usage":                                     "usage: cerne restore <knowledge-origin> (--source <path> | --clone <source-origin>)\n",
+	"restore.usage":                                     "usage: cerne restore <knowledge-origin> [--source <path> | --clone <source-origin>] [--use-declared-origins]\n",
+	"restore.authorization-required":                    "error: the input is not a terminal and the restore was not authorized\ncorrection: provide --use-declared-origins to use the manifest origins, or --clone or --source\n",
+	"restore.plan":                                      "Repositories declared in %s:\n",
+	"restore.confirm":                                   "Clone these repositories? [y/N] ",
+	"restore.repository.cloned":                         "Cloned repository: %s (%s)\n",
+	"restore.repository.missing":                        "Repository not obtained: %s (%s)\n  Correction: obtain the repository and run cerne link <path> --as %s --replace\n",
+	"migrate.usage":                                     "error: invalid argument\nusage: cerne migrate\n",
+	"migrate.converted":                                 "Manifest converted to format 2.\nReview and commit cerne.json in the knowledge repository.\n",
+	"origin.usage":                                      "error: invalid argument\nusage: cerne origin <set|unset> <name>\n",
+	"origin.set":                                        "Declared origin: %s\nWarning: the origin is visible to anyone with access to knowledge and stays in its Git history once committed.\n",
+	"origin.unset":                                      "Removed origin: %s\nWarning: the knowledge Git history is not rewritten.\n",
+	"manifest.failure.default":                          "error: could not update the manifest\ncorrection: check the workspace and try again\n",
+	"link.origin-removed":                               "Declared origin of the previous repository removed.\n",
+	"completion.desc.origin":                            "Declares or removes a repository's Git origin",
+	"completion.desc.origin.set":                        "Declares the origin from the origin remote",
+	"completion.desc.origin.unset":                      "Removes the declared origin",
+	"completion.desc.migrate":                           "Converts the manifest to the current format",
 	"restore.invalid-argument":                          "error: invalid argument\n",
 	"restore.invalid-knowledge-origin":                  "error: invalid knowledge origin\n",
 	"restore.invalid-source-origin":                     "error: invalid source clone origin\n",

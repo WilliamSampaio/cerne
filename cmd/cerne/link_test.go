@@ -37,7 +37,7 @@ func TestCLILinkSuccessReplaceNoopAndReadOnly(t *testing.T) {
 	if status != 0 || stdout != expected || stderr != "" {
 		t.Fatalf("status = %d\nstdout = %q\nstderr = %q\nesperado = %q", status, stdout, stderr, expected)
 	}
-	if !strings.Contains(readFile(t, filepath.Join(root, "knowledge", "cerne.json")), `"source": "`+expectedNewSource+`"`) {
+	if !strings.Contains(readFile(t, filepath.Join(root, "knowledge", "cerne.json")), `"path": "`+expectedNewSource+`"`) {
 		t.Fatalf("manifesto não atualizado:\n%s", readFile(t, filepath.Join(root, "knowledge", "cerne.json")))
 	}
 	if after := snapshotTree(t, newSource); !reflect.DeepEqual(before, after) {
@@ -341,8 +341,8 @@ func TestCLIUnlinkRemovesRegistrationOnly(t *testing.T) {
 		if status, _, stderr := executeCLI(t, binary, root, nil, "unlink", "frontend"); status != 0 || stderr != "" {
 			t.Fatalf("status = %d stderr = %q", status, stderr)
 		}
-		if strings.Contains(readFile(t, manifestPath), "repositories") {
-			t.Fatalf("campo vazio mantido:\n%s", readFile(t, manifestPath))
+		if strings.Contains(readFile(t, manifestPath), `"frontend"`) {
+			t.Fatalf("registro mantido:\n%s", readFile(t, manifestPath))
 		}
 	})
 

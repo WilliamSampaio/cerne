@@ -87,6 +87,7 @@ func TestBashCompletionSuggestsSecondLevelActions(t *testing.T) {
 		"cerne skill":    {"install"},
 		"cerne workflow": {"setup"},
 		"cerne git":      {"inspect"},
+		"cerne origin":   {"set", "unset"},
 	}
 	for compWords, want := range cases {
 		sort.Strings(want)
@@ -99,7 +100,7 @@ func TestBashCompletionSuggestsSecondLevelActions(t *testing.T) {
 	}
 
 	// Commands without a fixed second-level vocabulary (free-form arguments) suggest nothing.
-	for _, compWords := range []string{"cerne doctor", "cerne status", "cerne init", "cerne link"} {
+	for _, compWords := range []string{"cerne doctor", "cerne status", "cerne init", "cerne link", "cerne migrate"} {
 		t.Run(compWords+" (no action)", func(t *testing.T) {
 			got := runBashCompletionAt(t, compWords, 2)
 			if len(got) != 0 {
@@ -207,6 +208,15 @@ func TestZshCompletionContainsSubcommandsAndIsValidSyntax(t *testing.T) {
 	}
 	if out, err := exec.Command("zsh", "-n", file.Name()).CombinedOutput(); err != nil {
 		t.Fatalf("zsh -n reportou erro de sintaxe: %v\n%s", err, out)
+	}
+}
+
+// Não depende de zsh instalado: um apóstrofo sem escape na descrição fecha a string do script.
+func TestZshDescriptionsEscapeApostrophes(t *testing.T) {
+	got := zshDescribeEntry(completionItem{"origin", "completion.desc.origin"}, localizer{language: localization.English})
+	want := `      'origin:Declares or removes a repository'\''s Git origin'`
+	if got != want {
+		t.Fatalf("zshDescribeEntry = %q, want %q", got, want)
 	}
 }
 

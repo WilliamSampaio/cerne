@@ -10,6 +10,8 @@ var portugueseBrazilMessages = map[messageID]string{
 	messageStatusHelp:   statusHelp,
 	messageLinkHelp:     linkHelp,
 	messageUnlinkHelp:   unlinkHelp,
+	messageMigrateHelp:  migrateHelp,
+	messageOriginHelp:   originHelp,
 	messageGlobalHelp: `Cerne administra workspaces com repositórios Git independentes de conhecimento e código-fonte.
 
 Uso:
@@ -24,6 +26,8 @@ Comandos:
   status      Exibe o estado local dos repositórios
   link        Vincula um repositório Git local como source
   unlink      Desvincula um repositório adicional do workspace
+  origin      Declara ou remove a origem Git de um repositório
+  migrate     Converte o manifesto para o formato atual
   workflow    Inicializa o workflow declarado no workspace
   context     Exibe o contexto estrutural do workspace
   skill       Instala skills Cerne no perfil do agente
@@ -132,6 +136,8 @@ Precedência:
 	"context.problem.workspace-not-found.correction":          "crie um workspace com cerne init <nome-do-projeto> ou restaure um com cerne restore <origem-knowledge> --clone <origem-source>",
 	"context.problem.manifest-invalid.detail":                 "ausente ou inválido",
 	"context.problem.manifest-invalid.correction":             "corrija ou restaure knowledge/cerne.json",
+	"context.problem.manifest-outdated.detail":                "formato anterior",
+	"context.problem.manifest-outdated.correction":            "execute cerne migrate para converter knowledge/cerne.json",
 	"context.problem.manifest-version-unsupported.detail":     "versão não suportada",
 	"context.problem.manifest-version-unsupported.correction": "use uma versão compatível do Cerne",
 	"context.problem.knowledge-invalid.detail":                "ausente ou inseguro",
@@ -180,7 +186,23 @@ Efeitos:
 	"common.cwd":                                        "erro: não foi possível obter o diretório atual\ncorreção: execute o comando em um diretório acessível\n",
 	"common.git":                                        "erro: Git indisponível\ncorreção: instale o Git e disponibilize-o no PATH\n",
 	"common.home":                                       "erro: não foi possível localizar o diretório pessoal\ncorreção: configure um diretório pessoal acessível\n",
-	"restore.usage":                                     "uso: cerne restore <origem-knowledge> (--source <caminho> | --clone <origem-source>)\n",
+	"restore.usage":                                     "uso: cerne restore <origem-knowledge> [--source <caminho> | --clone <origem-source>] [--use-declared-origins]\n",
+	"restore.authorization-required":                    "erro: a entrada não é um terminal e a restauração não foi autorizada\ncorreção: informe --use-declared-origins para usar as origens do manifesto, ou --clone ou --source\n",
+	"restore.plan":                                      "Repositórios declarados em %s:\n",
+	"restore.confirm":                                   "Clonar estes repositórios? [s/N] ",
+	"restore.repository.cloned":                         "Repositório clonado: %s (%s)\n",
+	"restore.repository.missing":                        "Repositório não obtido: %s (%s)\n  Correção: obtenha o repositório e execute cerne link <caminho> --as %s --replace\n",
+	"migrate.usage":                                     "erro: argumento inválido\nuso: cerne migrate\n",
+	"migrate.converted":                                 "Manifesto convertido para o formato 2.\nRevise e faça commit de cerne.json no repositório knowledge.\n",
+	"origin.usage":                                      "erro: argumento inválido\nuso: cerne origin <set|unset> <nome>\n",
+	"origin.set":                                        "Origem declarada: %s\nAviso: a origem fica visível a quem tiver acesso ao knowledge e permanece no histórico Git após o commit.\n",
+	"origin.unset":                                      "Origem removida: %s\nAviso: o histórico Git do knowledge não é reescrito.\n",
+	"manifest.failure.default":                          "erro: não foi possível atualizar o manifesto\ncorreção: verifique o workspace e tente novamente\n",
+	"link.origin-removed":                               "Origem declarada do repositório anterior removida.\n",
+	"completion.desc.origin":                            "Declara ou remove a origem Git de um repositório",
+	"completion.desc.origin.set":                        "Declara a origem a partir do remoto origin",
+	"completion.desc.origin.unset":                      "Remove a origem declarada",
+	"completion.desc.migrate":                           "Converte o manifesto para o formato atual",
 	"restore.invalid-argument":                          "erro: argumento inválido\n",
 	"restore.invalid-knowledge-origin":                  "erro: origem do knowledge inválida\n",
 	"restore.invalid-source-origin":                     "erro: origem de clone do source inválida\n",

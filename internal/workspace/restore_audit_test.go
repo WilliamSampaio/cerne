@@ -9,12 +9,12 @@ import (
 
 func TestRestoreAuditIsPrivateUniqueAndRejectsSymlink(t *testing.T) {
 	home := t.TempDir()
-	first, attempt, err := startRestoreAudit(home, SourceClone)
+	first, attempt, err := startRestoreAudit(home, SourceClone, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer first.root.Close()
-	second, _, err := startRestoreAudit(home, SourceClone)
+	second, _, err := startRestoreAudit(home, SourceClone, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +42,7 @@ func TestRestoreAuditIsPrivateUniqueAndRejectsSymlink(t *testing.T) {
 	if err := os.Symlink(t.TempDir(), filepath.Join(unsafeHome, ".cerne")); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := startRestoreAudit(unsafeHome, SourceClone); err == nil {
+	if _, _, err := startRestoreAudit(unsafeHome, SourceClone, nil); err == nil {
 		t.Fatal("audit deveria recusar .cerne symlink")
 	}
 }

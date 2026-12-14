@@ -1,7 +1,6 @@
 package workspace
 
 import (
-	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -17,6 +16,7 @@ type LinkResult struct {
 	PreviousSource string
 	NewSource      string
 	Changed        bool
+	OriginRemoved  bool
 }
 
 type LinkRepositoryFacts struct {
@@ -43,24 +43,12 @@ func (failure LinkFailure) Error() string {
 	return failure.Cause + ": " + failure.Path
 }
 
-type linkManifest struct {
-	manifest
-	raw map[string]json.RawMessage
-}
-
 var replaceManifestFile = atomicReplaceFile
 
 func Link(start string, request LinkRequest, inspect LinkGitInspect) (LinkResult, error) {
-	root, manifestPath, err := locateLinkWorkspace(start)
+	root, manifestPath, data, err := openEditableWorkspace(start)
 	if err != nil {
 		return LinkResult{}, err
-	}
-	data, err := readLinkManifest(manifestPath)
-	if err != nil {
-		return LinkResult{}, linkFailure("manifest-invalid", "manifesto ausente ou inválido", manifestPath, "corrija ou restaure knowledge/cerne.json")
-	}
-	if data.VersionErr != nil {
-		return LinkResult{}, linkFailure("manifest-version-unsupported", "versão do manifesto não suportada", manifestPath, "use version como inteiro JSON 1 ou remova o campo")
 	}
 	if data.WorkflowErr != nil {
 		return LinkResult{}, linkFailure("workflow-invalid", "workflow inválido no manifesto", manifestPath, "corrija o objeto workflow.provider")
@@ -99,16 +87,15 @@ func Link(start string, request LinkRequest, inspect LinkGitInspect) (LinkResult
 	}
 
 	newSource := manifestLinkSource(knowledge, candidate)
-	data.raw["source"], _ = json.Marshal(newSource)
-	content, err := json.MarshalIndent(data.raw, "", "  ")
-	if err != nil {
-		return LinkResult{}, linkFailure("manifest-update-unsafe", "manifesto não pode ser atualizado com segurança", manifestPath, "verifique o manifesto e tente novamente")
+	primary := data.entry(primaryRepositoryName)
+	primary["path"] = rawString(newSource)
+	// A origem declarada pertence ao repositório anterior.
+	_, originRemoved := primary["origin"]
+	delete(primary, "origin")
+	if err := data.save(manifestPath); err != nil {
+		return LinkResult{}, err
 	}
-	content = append(content, '\n')
-	if err := writeManifestAtomically(manifestPath, content); err != nil {
-		return LinkResult{}, linkFailure("manifest-update-failed", "manifesto não pode ser atualizado com segurança", manifestPath, "verifique permissões e tente novamente")
-	}
-	return LinkResult{ProjectName: data.Name, PreviousSource: data.Source, NewSource: newSource, Changed: true}, nil
+	return LinkResult{ProjectName: data.Name, PreviousSource: data.Source, NewSource: newSource, Changed: true, OriginRemoved: originRemoved}, nil
 }
 
 func locateLinkWorkspace(start string) (string, string, error) {
@@ -139,22 +126,6 @@ func locateLinkWorkspace(start string) (string, string, error) {
 		return "", "", linkFailure("manifest-missing", "manifesto Cerne ausente", path, "restaure knowledge/cerne.json ou execute em outro workspace")
 	}
 	return "", "", linkFailure("workspace-not-found", "workspace Cerne não localizado", start, "crie um workspace com cerne init <nome-do-projeto> ou restaure um com cerne restore <origem-knowledge> --clone <origem-source>")
-}
-
-func readLinkManifest(path string) (linkManifest, error) {
-	base, err := readManifest(path)
-	if err != nil {
-		return linkManifest{}, err
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return linkManifest{}, err
-	}
-	raw := map[string]json.RawMessage{}
-	if err := json.Unmarshal(data, &raw); err != nil {
-		return linkManifest{}, err
-	}
-	return linkManifest{manifest: base, raw: raw}, nil
 }
 
 func resolveLinkPath(start, input string) (string, error) {
@@ -232,7 +203,7 @@ func validateRepositorySeparation(candidate string, candidateFacts LinkRepositor
 // workspaceNamedFacts coleta os fatos Git de knowledge, source e dos repositórios adicionais já
 // registrados, pulando entradas cujo caminho não pode mais ser inspecionado — uma entrada quebrada
 // não impede validar o candidato contra as demais.
-func workspaceNamedFacts(inspect LinkGitInspect, knowledge string, knowledgeFacts LinkRepositoryFacts, data linkManifest, skipName string) []namedFacts {
+func workspaceNamedFacts(inspect LinkGitInspect, knowledge string, knowledgeFacts LinkRepositoryFacts, data editableManifest, skipName string) []namedFacts {
 	existing := []namedFacts{{Name: "knowledge", Path: knowledge, Facts: knowledgeFacts}}
 	if source, err := validateSourcePath(knowledge, data.Source); err == nil {
 		if facts, err := inspect(source); err == nil && facts.HasWorktree && !facts.IsBare {

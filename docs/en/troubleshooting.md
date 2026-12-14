@@ -88,10 +88,34 @@ knowledge/runs/source-clone.json
 Then either associate a valid local source or remove the incomplete workspace manually after
 confirming it contains nothing you need. `init` has no resume mode.
 
+## The manifest uses the previous format
+
+Commands that report `manifest uses the previous format` need the manifest to be converted once. Run
+this inside the workspace, then review and commit `cerne.json` in the knowledge repository:
+
+```sh
+cerne migrate
+```
+
+`cerne restore` refuses knowledge in that format too. Convert it in a temporary clone, which must be in
+a directory named `knowledge`, and restore again after the push:
+
+```sh
+git clone git@host:org/knowledge.git knowledge
+cd knowledge
+cerne migrate
+git add cerne.json
+git commit -m "chore: convert Cerne manifest to format 2"
+git push
+```
+
 ## `restore` fails
 
 The destination derived from the restored manifest must not already exist. Authentication and
 remote access are handled by Git, so verify that the origins work with your normal Git setup.
+
+If the manifest does not declare the source origin, provide `--clone` or `--source`. Without a terminal,
+such as in a script, also provide one of them or `--use-declared-origins`.
 
 Restore has no resume mode. Read the displayed correction and the private record under
 `~/.cerne/audit`, fix the cause, and retry. Cerne does not overwrite an existing destination during

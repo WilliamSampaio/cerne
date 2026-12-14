@@ -73,6 +73,10 @@ func runLocalized(args []string, stdout, stderr io.Writer, messages localizer, h
 		return runLink(args[1:], stdout, stderr, messages)
 	case "unlink":
 		return runUnlink(args[1:], stdout, stderr, messages)
+	case "origin":
+		return runOrigin(args[1:], stdout, stderr, messages)
+	case "migrate":
+		return runMigrate(args[1:], stdout, stderr, messages)
 	case "workflow":
 		return runWorkflow(args[1:], stdout, stderr, messages)
 	case "context":

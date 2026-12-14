@@ -1,10 +1,7 @@
 package workspace
 
 import (
-	"encoding/json"
 	"errors"
-	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -107,7 +104,7 @@ func doctor(root string, inspectGit GitInspect, checkAccess AccessCheck, resolve
 		knowledgeDirectoriesCheck(knowledge, knowledgeOK, manifest.WorkflowDeclared),
 		gitAvailableCheck(inspectGit),
 		permissionsCheck(checkAccess, manifestPath, knowledge, source, knowledgeOK, sourceOK, manifest.WorkflowDeclared),
-		manifestVersionCheck(manifest.VersionState, manifest.VersionErr),
+		manifestVersionCheck(manifestErr, manifest.VersionErr),
 	}
 	if manifest.WorkflowDeclared || manifest.WorkflowErr != nil {
 		checks = append(checks, workflowCheck(knowledge, manifest, resolve))
@@ -126,79 +123,10 @@ func doctor(root string, inspectGit GitInspect, checkAccess AccessCheck, resolve
 	return Diagnosis{Root: root, Checks: checks, Status: status}
 }
 
-type manifest struct {
-	Name             string
-	Source           string
-	Repositories     []RepositoryEntry
-	VersionState     string
-	VersionErr       error
-	WorkflowDeclared bool
-	WorkflowProvider string
-	WorkflowErr      error
-}
-
-func readManifest(path string) (manifest, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return manifest{}, err
-	}
-	decoder := json.NewDecoder(strings.NewReader(string(data)))
-	var raw map[string]json.RawMessage
-	if err := decoder.Decode(&raw); err != nil {
-		return manifest{}, err
-	}
-	var extra any
-	if err := decoder.Decode(&extra); err != io.EOF {
-		return manifest{}, errors.New("manifesto possui conteúdo extra")
-	}
-
-	var out manifest
-	if err := decodeString(raw, "name", &out.Name); err != nil {
-		return out, err
-	}
-	if err := ValidateName(out.Name); err != nil {
-		return out, err
-	}
-	if err := decodeString(raw, "source", &out.Source); err != nil {
-		return out, err
-	}
-	if err := decodeRepositories(raw, &out.Repositories); err != nil {
-		return out, err
-	}
-	if version, ok := raw["version"]; !ok {
-		out.VersionState = "implicit"
-	} else if strings.TrimSpace(string(version)) == "1" {
-		out.VersionState = "explicit"
-	} else {
-		out.VersionState = "invalid"
-		out.VersionErr = errors.New("versão não suportada")
-	}
-	if value, ok := raw["workflow"]; ok {
-		out.WorkflowDeclared = true
-		var workflow map[string]json.RawMessage
-		if err := json.Unmarshal(value, &workflow); err != nil || len(workflow) != 1 {
-			out.WorkflowErr = errors.New("workflow inválido")
-		} else if err := decodeString(workflow, "provider", &out.WorkflowProvider); err != nil {
-			out.WorkflowErr = err
-		} else if strings.TrimSpace(out.WorkflowProvider) == "" {
-			out.WorkflowErr = errors.New("workflow inválido")
-		}
-	}
-	return out, nil
-}
-
-func decodeString(raw map[string]json.RawMessage, key string, target *string) error {
-	value, ok := raw[key]
-	if !ok {
-		return fmt.Errorf("campo %s ausente", key)
-	}
-	if err := json.Unmarshal(value, target); err != nil || *target == "" {
-		return fmt.Errorf("campo %s inválido", key)
-	}
-	return nil
-}
-
 func manifestCheck(root string, data manifest, err error) CheckResult {
+	if errors.Is(err, errManifestOutdated) {
+		return check("manifest", "outdated", "Manifesto", Error, "formato anterior", manifestOutdatedCorrection)
+	}
 	if err != nil {
 		return check("manifest", "invalid", "Manifesto", Error, "inválido ou ilegível", "corrija knowledge/cerne.json")
 	}
@@ -245,6 +173,9 @@ func versioningIsolationCheck(inspect GitInspect, knowledge, source string, k Re
 }
 
 func manifestPathsCheck(manifestErr, sourceErr error, sourceOK bool) CheckResult {
+	if errors.Is(manifestErr, errManifestOutdated) {
+		return check("manifest-paths", "manifest-outdated", "Caminhos do manifesto", Error, "formato anterior impede resolver caminhos", manifestOutdatedCorrection)
+	}
 	if manifestErr != nil {
 		return check("manifest-paths", "manifest-invalid", "Caminhos do manifesto", Error, "manifesto inválido impede resolver caminhos", "corrija knowledge/cerne.json")
 	}
@@ -347,14 +278,17 @@ func permissionsCheck(access AccessCheck, manifestPath, knowledge, source string
 	return check("permissions", "confirmed", "Permissões", Pass, "leitura e escrita confirmadas", "")
 }
 
-func manifestVersionCheck(state string, err error) CheckResult {
-	if err != nil || state == "invalid" {
-		return check("manifest-version", "unsupported", "Versão do manifesto", Error, "versão não suportada", "use version como inteiro JSON 1 ou remova o campo")
+func manifestVersionCheck(manifestErr, versionErr error) CheckResult {
+	if errors.Is(manifestErr, errManifestOutdated) {
+		return check("manifest-version", "outdated", "Versão do manifesto", Error, "versão 1, anterior à suportada", manifestOutdatedCorrection)
 	}
-	if state == "explicit" {
-		return check("manifest-version", "explicit-v1", "Versão do manifesto", Pass, "versão 1 suportada", "")
+	if manifestErr != nil {
+		return check("manifest-version", "unreadable", "Versão do manifesto", Error, "manifesto inválido impede confirmar a versão", "corrija knowledge/cerne.json")
 	}
-	return check("manifest-version", "implicit-v1", "Versão do manifesto", Pass, "versão 1 implícita e suportada", "")
+	if versionErr != nil {
+		return check("manifest-version", "unsupported", "Versão do manifesto", Error, "versão não suportada", manifestVersionCorrection)
+	}
+	return check("manifest-version", "supported", "Versão do manifesto", Pass, "versão 2 suportada", "")
 }
 
 func validateSourcePath(knowledge, source string) (string, error) {

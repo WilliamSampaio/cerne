@@ -138,8 +138,15 @@ Se o Cerne já estiver instalado, rode
 
 ## Restaure um workspace existente
 
-A restauração sempre precisa de uma origem para `knowledge` e de uma origem ou caminho local para
-`source`:
+Se o manifesto [declara as origens](commands.md#cerne-origin-setunset-nome) dos repositórios de código,
+basta a origem do `knowledge`. O Cerne mostra o que vai clonar e pede confirmação:
+
+```sh
+cerne restore git@host:org/knowledge.git
+```
+
+Para declará-las antes, execute `cerne origin set source` no workspace e faça commit e push do
+repositório knowledge. Sem origem declarada, informe uma origem ou um caminho local para `source`:
 
 ```sh
 cerne restore git@host:org/knowledge.git --clone git@host:org/source.git

@@ -145,3 +145,28 @@ func gitOutput(t *testing.T, repository string, args ...string) string {
 	}
 	return strings.TrimSpace(string(output))
 }
+
+func TestClassifyRemoteOrigin(t *testing.T) {
+	for _, input := range []string{
+		"https://example.com/org/repo.git", "ssh://git@example.com/org/repo.git", "ssh://example.com:2222/repo",
+		"git@example.com:org/repo.git", "example.com:repo.git",
+	} {
+		if origin, err := ClassifyRemoteOrigin(input); err != nil || origin.Location != input {
+			t.Errorf("%q recusada: %v", input, err)
+		}
+	}
+	for _, input := range []string{
+		"", "-oProxyCommand=x", t.TempDir(), "../repo", "file:///srv/repo", "http://example.com/repo", "git://example.com/repo",
+		"ext::sh -c x", "https://user@example.com/repo", "https://user:pass@example.com/repo", "ssh://git:pass@example.com/repo",
+		"user:pass@example.com:repo", "https://example.com/repo?token=x", "https://example.com/repo#x", `C:\repo`,
+		"git@example.com:org/\x1b[2Krepo", "git@example.com:org/\u202erepo", "git@example.com:org/\u200brepo",
+		"https://example.com/a b", "https://example.com/a\nb", "git@example.com:\xff",
+	} {
+		_, err := ClassifyRemoteOrigin(input)
+		if err == nil {
+			t.Errorf("%q aceita", input)
+		} else if input != "" && strings.Contains(err.Error(), input) {
+			t.Errorf("erro expôs %q", input)
+		}
+	}
+}

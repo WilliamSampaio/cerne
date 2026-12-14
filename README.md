@@ -269,18 +269,26 @@ If Cerne is already installed, run
 
 ## Manifest
 
-`knowledge/cerne.json` identifies the project and locates its source repository:
+`knowledge/cerne.json` identifies the project and locates its code repositories:
 
 ```json
 {
   "name": "my-project",
-  "source": "../source"
+  "version": 2,
+  "repositories": [
+    { "name": "source", "path": "../source", "primary": true }
+  ]
 }
 ```
 
-The absence of `version` means manifest version 1. When present, the only currently supported value
-is the JSON integer `1`. Cerne stores a normalized relative source path whenever the platforms and
-locations allow it.
+`"primary": true` marks the main repository, always named `source`; additional repositories are
+entries of the same list. Cerne stores a normalized relative path whenever the platforms and
+locations allow it. Manifests without `version`, or with version 1, use the previous format: run
+[`cerne migrate`](docs/en/commands.md#cerne-migrate) once to convert them.
+
+An entry may also declare an `origin`, recorded only by an explicit `cerne origin set <name>`, so
+that `cerne restore` can fetch the repositories on another machine. Anyone with access to the
+knowledge repository can see it.
 
 With a selected workflow, the manifest also contains `"workflow":{"provider":"speckit"}` or
 `"workflow":{"provider":"openspec"}`. Installation state, tool versions, and local agent choice are
@@ -319,10 +327,13 @@ and keeps the output byte-for-byte identical to a version without this layout.
   HOME/profile, and disables OpenSpec telemetry. It receives no source path and does not log raw
   provider output. The provider is still a local executable: use only trusted installations.
 - Clone uses fixed shell-free Git arguments, a protocol allowlist, private staging, and
-  non-replacing promotion. The origin and raw Git output are excluded from Cerne output, manifest,
-  and audit; authentication remains external and Git retains the origin as remote `origin`.
+  non-replacing promotion. The origin and raw Git output are excluded from Cerne output and audit,
+  and cloning never writes the origin to the manifest; authentication remains external and Git retains the origin as remote `origin`.
 - `restore` keeps its audit under the user's private `~/.cerne/audit`, validates both repository
-  boundaries, and uses identity-checked rollback with non-replacing promotion.
+  boundaries, and uses identity-checked rollback with non-replacing promotion. Origins declared in
+  the manifest are shown and used only after confirmation or with `--use-declared-origins`.
+- `origin set` is the only command that writes an origin to the manifest. It accepts only `https` and
+  `ssh` without credentials, query, or fragment, and never prints the URL.
 - `skill install` writes only to the authorized agent profile, validates the embedded official
   package before copying, and refuses unknown destination content. The third-party `repo-polish`
   is downloaded without credentials and installed only if it matches the pinned content.

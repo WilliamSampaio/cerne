@@ -72,11 +72,14 @@ func CurrentStatus(start string, collect GitStatus) (WorkspaceReport, error) {
 		return WorkspaceReport{}, err
 	}
 	data, err := readManifest(manifestPath)
+	if errors.Is(err, errManifestOutdated) {
+		return WorkspaceReport{}, statusFailure("manifest-outdated", manifestOutdatedCause, manifestPath, manifestOutdatedCorrection)
+	}
 	if err != nil {
 		return WorkspaceReport{}, statusFailure("manifest-invalid", "manifesto ausente ou inválido", manifestPath, "corrija ou restaure knowledge/cerne.json")
 	}
 	if data.VersionErr != nil {
-		return WorkspaceReport{}, statusFailure("manifest-version-unsupported", "versão do manifesto não suportada", manifestPath, "use version como inteiro JSON 1 ou remova o campo")
+		return WorkspaceReport{}, statusFailure("manifest-version-unsupported", "versão do manifesto não suportada", manifestPath, manifestVersionCorrection)
 	}
 	if data.WorkflowErr != nil {
 		return WorkspaceReport{}, statusFailure("workflow-invalid", "workflow inválido no manifesto", manifestPath, "corrija o objeto workflow.provider")

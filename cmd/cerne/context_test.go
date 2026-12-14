@@ -20,7 +20,7 @@ func TestCLIContextJSONContract(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	manifest := `{"name":"example","source":"../source","version":1}`
+	manifest := `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true}]}`
 	if err := os.WriteFile(filepath.Join(root, "knowledge", "cerne.json"), []byte(manifest), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +51,7 @@ func TestCLIContextHumanHelpAndFailures(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := os.WriteFile(filepath.Join(root, "knowledge", "cerne.json"), []byte(`{"name":"example","source":"../source","version":1}`), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "knowledge", "cerne.json"), []byte(`{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true}]}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	root = canonicalCLIPath(t, root)

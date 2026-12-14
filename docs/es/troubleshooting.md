@@ -89,10 +89,35 @@ knowledge/runs/source-clone.json
 Después, asocia un source local válido o elimina manualmente el workspace incompleto tras confirmar
 que no contiene nada necesario. `init` no tiene modo de reanudación.
 
+## El manifiesto usa el formato anterior
+
+Los comandos que informan `manifest uses the previous format` necesitan que el manifiesto se convierta
+una vez. Ejecuta esto dentro del workspace y luego revisa y haz commit de `cerne.json` en el repositorio
+knowledge:
+
+```sh
+cerne migrate
+```
+
+`cerne restore` también rechaza un knowledge en ese formato. Conviértelo en un clon temporal, que debe
+estar en un directorio llamado `knowledge`, y restaura de nuevo tras el push:
+
+```sh
+git clone git@host:org/knowledge.git knowledge
+cd knowledge
+cerne migrate
+git add cerne.json
+git commit -m "chore: convert Cerne manifest to format 2"
+git push
+```
+
 ## Falla `restore`
 
 El destino derivado del manifiesto restaurado no puede existir. La autenticación y el acceso remoto
 son responsabilidad de Git; comprueba que los orígenes funcionen con tu configuración normal de Git.
+
+Si el manifiesto no declara el origen del source, indica `--clone` o `--source`. Sin una terminal, como en
+un script, indica también uno de ellos o `--use-declared-origins`.
 
 Restore no tiene modo de reanudación. Lee la corrección mostrada y el registro privado en
 `~/.cerne/audit`, corrige la causa e inténtalo de nuevo. Cerne no reemplaza un destino existente

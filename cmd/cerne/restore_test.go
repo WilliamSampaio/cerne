@@ -18,7 +18,15 @@ func TestParseRestoreArgsRequiresOneExclusiveSourceMode(t *testing.T) {
 		{[]string{"knowledge", "--clone", "source"}, true, "clone"},
 		{[]string{"knowledge", "--source", "../source"}, true, "local"},
 		{[]string{"--clone", "source", "knowledge"}, false, ""},
-		{[]string{"knowledge"}, false, ""},
+		{[]string{"knowledge"}, true, "declared"},
+		{[]string{"knowledge", "--use-declared-origins"}, true, "declared"},
+		{[]string{"knowledge", "--use-declared-origins", "--clone", "source"}, true, "clone"},
+		{[]string{"knowledge", "--source", "../source", "--use-declared-origins"}, true, "local"},
+		{[]string{"knowledge", "--use-declared-origins", "--use-declared-origins"}, false, ""},
+		{[]string{"knowledge", "--clone", "source", "--source", "other"}, false, ""},
+		{[]string{"knowledge", "--clone"}, false, ""},
+		{[]string{"--use-declared-origins", "knowledge"}, false, ""},
+		{nil, false, ""},
 		{[]string{"knowledge", "--clone", "source", "extra"}, false, ""},
 		{[]string{"knowledge", "--clone", "--source"}, false, ""},
 	}
@@ -37,8 +45,8 @@ func TestCLIRestoreHelpAndInvalidUsage(t *testing.T) {
 		!strings.Contains(stdout, "~/.cerne/audit") {
 		t.Fatalf("help: status=%d stdout=%q stderr=%q", status, stdout, stderr)
 	}
-	status, stdout, stderr = executeCLI(t, binary, t.TempDir(), nil, "restore", "knowledge")
-	expected := "erro: argumento inválido\nuso: cerne restore <origem-knowledge> (--source <caminho> | --clone <origem-source>)\n"
+	status, stdout, stderr = executeCLI(t, binary, t.TempDir(), nil, "restore", "knowledge", "extra")
+	expected := "erro: argumento inválido\nuso: cerne restore <origem-knowledge> [--source <caminho> | --clone <origem-source>] [--use-declared-origins]\n"
 	if status != 2 || stdout != "" || stderr != expected {
 		t.Fatalf("uso: status=%d stdout=%q stderr=%q", status, stdout, stderr)
 	}
@@ -48,7 +56,7 @@ func TestCLIRestoreCloneEndToEnd(t *testing.T) {
 	binary := buildCLI(t)
 	parent, home := t.TempDir(), t.TempDir()
 	knowledge := createRestoreGitRepository(t, map[string]string{
-		"cerne.json":       `{"name":"example","source":"../source"}`,
+		"cerne.json":       `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true}]}`,
 		"product/.gitkeep": "", "specs/.gitkeep": "", "decisions/.gitkeep": "",
 		"policies/.gitkeep": "", "runs/.gitkeep": "",
 	})
@@ -74,7 +82,7 @@ func TestCLIRestoreLocalSourceUpdatesOnlyManifestReference(t *testing.T) {
 	binary := buildCLI(t)
 	parent, home := t.TempDir(), t.TempDir()
 	knowledge := createRestoreGitRepository(t, map[string]string{
-		"cerne.json":       `{"name":"example","source":"../old","custom":true}`,
+		"cerne.json":       `{"name":"example","version":2,"repositories":[{"name":"source","path":"../old","primary":true}],"custom":true}`,
 		"product/.gitkeep": "", "specs/.gitkeep": "", "decisions/.gitkeep": "",
 		"policies/.gitkeep": "", "runs/.gitkeep": "",
 	})

@@ -21,6 +21,8 @@ const (
 	messageLinkHelp            messageID = "help.link"
 	messageUnlinkHelp          messageID = "help.unlink"
 	messageGitHelp             messageID = "help.git"
+	messageMigrateHelp         messageID = "help.migrate"
+	messageOriginHelp          messageID = "help.origin"
 	messageCompletionHelp      messageID = "help.completion"
 	messageInvalidLanguage     messageID = "error.invalid-language"
 	messageInvalidGlobalOption messageID = "error.invalid-global-option"

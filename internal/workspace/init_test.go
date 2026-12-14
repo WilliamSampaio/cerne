@@ -318,11 +318,7 @@ func TestInitWithLocalSourceLinksWithoutCreatingOrChangingSource(t *testing.T) {
 	if readText(t, filepath.Join(external, "sentinel")) != before {
 		t.Fatal("source externo alterado")
 	}
-	raw := readManifestJSON(t, root)
-	var source string
-	if err := json.Unmarshal(raw["source"], &source); err != nil {
-		t.Fatal(err)
-	}
+	source := primaryPath(t, readManifestJSON(t, root))
 	if source != filepath.ToSlash(mustRel(t, filepath.Join(root, "knowledge"), external)) {
 		t.Fatalf("source no manifesto=%q", source)
 	}
@@ -604,11 +600,14 @@ func assertKnowledge(t *testing.T, knowledge string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var manifest map[string]string
+	var manifest map[string]any
 	if err := json.Unmarshal(data, &manifest); err != nil {
 		t.Fatal(err)
 	}
-	expected := map[string]string{"name": "example", "source": "../source"}
+	expected := map[string]any{
+		"name": "example", "version": float64(2),
+		"repositories": []any{map[string]any{"name": "source", "path": "../source", "primary": true}},
+	}
 	if !reflect.DeepEqual(manifest, expected) {
 		t.Fatalf("manifesto = %#v", manifest)
 	}

@@ -31,7 +31,7 @@ func TestSkillInstallCommand(t *testing.T) {
 			status, stdout, stderr := executeCLI(t, binary, t.TempDir(), env, "skill", "install", agent)
 			warning := "warning: repo-polish was not installed: Git was not found in PATH\n" +
 				"correction: install Git and run the command again\nretry: cerne skill install " + agent + " repo-polish\n"
-			if status != 0 || stderr != warning || strings.Contains(stdout, "repo-polish") || !strings.Contains(stdout, "Agent: "+agent+"\n") || !strings.Contains(stdout, "Version: 0.5.0\n") {
+			if status != 0 || stderr != warning || strings.Contains(stdout, "repo-polish") || !strings.Contains(stdout, "Agent: "+agent+"\n") || !strings.Contains(stdout, "Version: 0.5.1\n") {
 				t.Fatalf("%s: status=%d stdout=%q stderr=%q", agent, status, stdout, stderr)
 			}
 			root := map[string]string{"codex": ".codex", "claude": ".claude", "gemini": ".gemini"}[agent]
@@ -181,7 +181,7 @@ func TestWorkspaceCommandsDoNotInstallGlobalSkills(t *testing.T) {
 	t.Run("restore", func(t *testing.T) {
 		parent, home := t.TempDir(), t.TempDir()
 		knowledge := createRestoreGitRepository(t, map[string]string{
-			"cerne.json":       `{"name":"example","source":"../source"}`,
+			"cerne.json":       `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true}]}`,
 			"product/.gitkeep": "", "specs/.gitkeep": "", "decisions/.gitkeep": "",
 			"policies/.gitkeep": "", "runs/.gitkeep": "",
 		})

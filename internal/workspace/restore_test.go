@@ -10,7 +10,7 @@ import (
 func TestRestoreClonesKnowledgeAndSourceAndAuditsBeforeGit(t *testing.T) {
 	parent, home := t.TempDir(), t.TempDir()
 	knowledgeOrigin := restoreRepository(t, "knowledge", map[string]string{
-		"cerne.json":       `{"name":"example","source":"../source"}`,
+		"cerne.json":       `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true}]}`,
 		"product/.gitkeep": "", "specs/.gitkeep": "", "decisions/.gitkeep": "",
 		"policies/.gitkeep": "", "runs/.gitkeep": "",
 	})
@@ -48,7 +48,7 @@ func TestRestoreClonesKnowledgeAndSourceAndAuditsBeforeGit(t *testing.T) {
 func TestRestoreLinksLocalSourceAndPreservesManifestFields(t *testing.T) {
 	parent, home := t.TempDir(), t.TempDir()
 	knowledgeOrigin := restoreRepository(t, "knowledge", map[string]string{
-		"cerne.json":       `{"name":"example","source":"../old","custom":{"keep":true}}`,
+		"cerne.json":       `{"name":"example","version":2,"repositories":[{"name":"source","path":"../old","primary":true}],"custom":{"keep":true}}`,
 		"product/.gitkeep": "", "specs/.gitkeep": "", "decisions/.gitkeep": "",
 		"policies/.gitkeep": "", "runs/.gitkeep": "",
 	})
@@ -83,7 +83,7 @@ func TestRestoreCloneFixesExternalManifestSource(t *testing.T) {
 		t.Fatal(err)
 	}
 	knowledgeOrigin := restoreRepository(t, "knowledge", map[string]string{
-		"cerne.json":       `{"name":"example","source":` + string(external) + `,"custom":{"keep":true}}`,
+		"cerne.json":       `{"name":"example","version":2,"repositories":[{"name":"source","path":` + string(external) + `,"primary":true}],"custom":{"keep":true}}`,
 		"product/.gitkeep": "", "specs/.gitkeep": "", "decisions/.gitkeep": "",
 		"policies/.gitkeep": "", "runs/.gitkeep": "",
 	})
@@ -102,12 +102,11 @@ func TestRestoreCloneFixesExternalManifestSource(t *testing.T) {
 		t.Fatal(err)
 	}
 	var raw map[string]json.RawMessage
-	var source string
 	var custom map[string]bool
-	if json.Unmarshal(data, &raw) != nil || json.Unmarshal(raw["source"], &source) != nil || json.Unmarshal(raw["custom"], &custom) != nil {
+	if json.Unmarshal(data, &raw) != nil || json.Unmarshal(raw["custom"], &custom) != nil {
 		t.Fatalf("manifesto inválido: %s", data)
 	}
-	if source != "../source" || !custom["keep"] {
+	if primaryPath(t, raw) != "../source" || !custom["keep"] {
 		t.Fatalf("manifesto não atualizado corretamente: %s", data)
 	}
 }
@@ -115,7 +114,7 @@ func TestRestoreCloneFixesExternalManifestSource(t *testing.T) {
 func TestRestorePreservesPendingWorkflowWithoutExecutingProvider(t *testing.T) {
 	parent, home := t.TempDir(), t.TempDir()
 	knowledge := restoreRepository(t, "knowledge", map[string]string{
-		"cerne.json":       `{"name":"example","source":"../source","workflow":{"provider":"speckit"}}`,
+		"cerne.json":       `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true}],"workflow":{"provider":"speckit"}}`,
 		"product/.gitkeep": "", "decisions/.gitkeep": "", "policies/.gitkeep": "", "runs/.gitkeep": "",
 	})
 	source := restoreRepository(t, "source", map[string]string{})

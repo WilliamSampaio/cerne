@@ -98,7 +98,7 @@ func TestContextRejectsPartialManifestSourceAndWorkflow(t *testing.T) {
 
 	t.Run("future manifest", func(t *testing.T) {
 		root := newContextWorkspace(t, "example", "../source", "")
-		if err := os.WriteFile(filepath.Join(root, "knowledge", "cerne.json"), []byte(`{"name":"other","source":"../source","version":2,"workflow":{}}`), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(root, "knowledge", "cerne.json"), []byte(`{"name":"other","repositories":[{"name":"source","path":"../source","primary":true}],"version":3,"workflow":{}}`), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		report := Context(root, contextResolver)
@@ -148,7 +148,7 @@ func TestContextInvalidDirectoryAndWorkflowMatrix(t *testing.T) {
 
 	for _, manifest := range []string{
 		`{"name":`,
-		`{"name":"other","source":"../source","version":1}`,
+		`{"name":"other","repositories":[{"name":"source","path":"../source","primary":true}],"version":2}`,
 	} {
 		t.Run("invalid manifest", func(t *testing.T) {
 			root := newContextWorkspace(t, "example", "../source", "")
@@ -248,7 +248,7 @@ func writeContextManifest(t *testing.T, root, name, source, provider string) {
 	if provider != "" {
 		workflow = `,"workflow":{"provider":"` + provider + `"}`
 	}
-	content := `{"name":"` + name + `","source":"` + filepath.ToSlash(source) + `","version":1` + workflow + `}`
+	content := `{"name":"` + name + `","repositories":[{"name":"source","path":"` + filepath.ToSlash(source) + `","primary":true}],"version":2` + workflow + `}`
 	if err := os.WriteFile(filepath.Join(root, "knowledge", "cerne.json"), []byte(content), 0o644); err != nil {
 		t.Fatal(err)
 	}

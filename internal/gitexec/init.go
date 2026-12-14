@@ -9,6 +9,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 var redirectedVariables = map[string]bool{
@@ -66,13 +68,26 @@ func ClassifyCloneOrigin(start, input string) (CloneOrigin, error) {
 		return cloneOrigin(filepath.Clean(absolute), "local", input), nil
 	}
 
+	if parsed, err := url.Parse(input); err == nil && strings.EqualFold(parsed.Scheme, "file") {
+		if parsed.User == nil && parsed.RawQuery == "" && parsed.Fragment == "" && parsed.Path != "" {
+			return cloneOrigin(input, "file", input), nil
+		}
+		return CloneOrigin{}, ErrInvalidCloneOrigin
+	}
+	return ClassifyRemoteOrigin(input)
+}
+
+// ClassifyRemoteOrigin aceita somente origens https e ssh, sem credenciais, query ou fragmento. Não
+// consulta o sistema de arquivos, então o resultado não depende do diretório atual. Recusa espaços e
+// caracteres não imprimíveis porque a origem pode ser exibida para confirmação no terminal.
+func ClassifyRemoteOrigin(input string) (CloneOrigin, error) {
+	if input == "" || strings.HasPrefix(input, "-") || !utf8.ValidString(input) ||
+		strings.ContainsFunc(input, func(r rune) bool { return r == ' ' || !unicode.IsPrint(r) }) {
+		return CloneOrigin{}, ErrInvalidCloneOrigin
+	}
 	parsed, err := url.Parse(input)
 	if err == nil {
 		switch strings.ToLower(parsed.Scheme) {
-		case "file":
-			if parsed.User == nil && parsed.RawQuery == "" && parsed.Fragment == "" && parsed.Path != "" {
-				return cloneOrigin(input, "file", input), nil
-			}
 		case "https":
 			if parsed.User == nil && parsed.Host != "" && parsed.RawQuery == "" && parsed.Fragment == "" {
 				return cloneOrigin(input, "https", input), nil

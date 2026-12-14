@@ -44,8 +44,9 @@ Efeitos:
   credenciais ou agentes de IA. Permissões inconclusivas aparecem como aviso.
 
 Manifesto:
-  A ausência de version significa versão 1 implícita. Quando version existe,
-  somente o inteiro JSON 1 é aceito. name válido diferente da raiz gera aviso.
+  Somente o formato 2 é aceito. Um manifesto sem version ou com version 1 usa o
+  formato anterior: execute cerne migrate. name válido diferente da raiz gera
+  aviso.
 
 Exemplo:
   cerne doctor
