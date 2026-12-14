@@ -71,7 +71,8 @@ func installFake(t *testing.T, name, mode string) {
 	if runtime.GOOS == "windows" {
 		target += ".exe"
 	}
-	if os.Link(self, target) != nil {
+	// No Windows, o binário de teste em execução impede a remoção do link durante a limpeza.
+	if runtime.GOOS == "windows" || os.Link(self, target) != nil {
 		data, err := os.ReadFile(self)
 		if err != nil {
 			t.Fatal(err)
