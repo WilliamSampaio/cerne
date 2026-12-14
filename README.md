@@ -1,6 +1,6 @@
 # Cerne
 
-[![Tests](https://github.com/WilliamSampaio/cerne-cli/actions/workflows/test.yml/badge.svg)](https://github.com/WilliamSampaio/cerne-cli/actions/workflows/test.yml)
+[![Tests](https://github.com/WilliamSampaio/cerne/actions/workflows/test.yml/badge.svg)](https://github.com/WilliamSampaio/cerne/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 **English** · [Português (Brasil)](README.pt-BR.md) · [Español](README.es.md)
@@ -49,7 +49,7 @@ On Linux and macOS, install the latest stable standalone binary without Go:
 
 ```sh
 curl --proto '=https' --tlsv1.2 -fsSL \
-  https://github.com/WilliamSampaio/cerne-cli/releases/latest/download/install.sh | sh
+  https://github.com/WilliamSampaio/cerne/releases/latest/download/install.sh | sh
 ~/.local/bin/cerne --version
 ```
 
@@ -58,7 +58,7 @@ version, use the release URL for that tag:
 
 ```sh
 curl --proto '=https' --tlsv1.2 -fsSL \
-  https://github.com/WilliamSampaio/cerne-cli/releases/download/vX.Y.Z/install.sh |
+  https://github.com/WilliamSampaio/cerne/releases/download/vX.Y.Z/install.sh |
   sh -s -- --version vX.Y.Z
 ```
 
@@ -82,8 +82,8 @@ is in `PATH`.
 To build a development copy:
 
 ```sh
-git clone https://github.com/WilliamSampaio/cerne-cli.git
-cd cerne-cli
+git clone https://github.com/WilliamSampaio/cerne.git
+cd cerne
 go build -o cerne ./cmd/cerne
 ./cerne --version
 ```
@@ -257,7 +257,7 @@ To install Cerne and the optional skills for an agent in one step:
 
 ```sh
 curl --proto '=https' --tlsv1.2 -fsSL \
-  https://github.com/WilliamSampaio/cerne-cli/releases/latest/download/install.sh |
+  https://github.com/WilliamSampaio/cerne/releases/latest/download/install.sh |
   sh -s -- --runtime codex
 ```
 
