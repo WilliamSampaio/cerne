@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/WilliamSampaio/cerne-cli/internal/delegation"
@@ -29,21 +30,29 @@ func runRuntime(args []string, stdout, stderr io.Writer, messages localizer, hom
 			return renderDelegationFailure(stderr, messages, delegation.Failure{Code: "workspace-not-found"})
 		}
 	}
-	definitions, err := delegation.Builtin()
-	if err != nil {
-		return renderDelegationFailure(stderr, messages, err)
-	}
-	if request.action == "list" {
-		return renderRuntimes(stdout, stderr, messages, home, definitions)
-	}
-	if request.action == "set" {
+	if request.action == "list" || request.action == "set" {
+		settings, err := delegation.LoadSettings(home)
+		if err != nil {
+			return renderDelegationFailure(stderr, messages, err)
+		}
+		definitions, err := loadDefinitions(home, settings)
+		if err != nil {
+			return renderDelegationFailure(stderr, messages, err)
+		}
+		renderPendingDefinitions(stderr, messages, definitions)
+		if request.action == "list" {
+			renderRuntimes(stdout, messages, settings, definitions)
+			return 0
+		}
 		if _, err := definitions.Agent(request.name); err != nil {
 			return renderDelegationFailure(stderr, messages, err)
 		}
 	}
-	err = delegation.UpdateSettings(home, func(settings *delegation.Settings) error {
+	var declared []string
+	err := delegation.UpdateSettings(home, func(settings *delegation.Settings) error {
 		switch request.action {
 		case "set":
+			declared = settings.Command(request.binding.Runtime)
 			return settings.Bind(root, request.name, request.binding)
 		case "unset":
 			settings.Unbind(root, request.name)
@@ -63,8 +72,12 @@ func runRuntime(args []string, stdout, stderr io.Writer, messages localizer, hom
 	case "set":
 		fmt.Fprint(stdout, messages.text("runtime.set", request.name, request.binding.Runtime))
 		fmt.Fprint(stdout, messages.text("runtime.sends-content", request.binding.Runtime))
-		renderRuntimeLimits(stdout, messages, request.binding.Runtime)
-		if !runtimeexec.Available(request.binding.Runtime) {
+		if declared != nil {
+			fmt.Fprint(stdout, messages.text("runtime.limits.unknown", request.binding.Runtime))
+		} else {
+			renderRuntimeLimits(stdout, messages, request.binding.Runtime)
+		}
+		if !runtimeexec.Available(request.binding.Runtime, declared) {
 			fmt.Fprint(stderr, messages.text("runtime.not-available", request.binding.Runtime))
 		}
 	case "add":
@@ -137,11 +150,7 @@ func parseRuntimeArgs(args []string) (runtimeRequest, bool) {
 	return request, true
 }
 
-func renderRuntimes(stdout, stderr io.Writer, messages localizer, home string, definitions delegation.Definitions) int {
-	settings, err := delegation.LoadSettings(home)
-	if err != nil {
-		return renderDelegationFailure(stderr, messages, err)
-	}
+func renderRuntimes(stdout io.Writer, messages localizer, settings delegation.Settings, definitions delegation.Definitions) {
 	root := optionalWorkspaceRoot()
 	fmt.Fprint(stdout, messages.text("runtime.list.runtimes"))
 	names := append([]string{}, delegation.BuiltinRuntimes...)
@@ -149,9 +158,10 @@ func renderRuntimes(stdout, stderr io.Writer, messages localizer, home string, d
 		names = append(names, name)
 	}
 	width := columnWidth(names)
-	for _, name := range sortedNames(names) {
+	// Um arquivo editado à mão pode declarar um nome que já tem suporte pronto.
+	for _, name := range slices.Compact(sortedNames(names)) {
 		state := "runtime.state.unavailable"
-		if runtimeexec.Available(name) {
+		if runtimeexec.Available(name, settings.Command(name)) {
 			state = "runtime.state.available"
 		}
 		if settings.Blocked(root, name) {
@@ -164,11 +174,10 @@ func renderRuntimes(stdout, stderr io.Writer, messages localizer, home string, d
 	for _, agent := range definitions.AgentIDs() {
 		fmt.Fprintf(stdout, "  %-*s  %s\n", width, agent, executorLabel(messages, settings, root, agent))
 	}
-	return 0
 }
 
 func renderRuntimeLimits(stdout io.Writer, messages localizer, name string) {
-	for _, limit := range runtimeexec.Limits(name, true) {
+	for _, limit := range runtimeexec.Limits(name, nil, true) {
 		fmt.Fprint(stdout, messages.text(messageID("runtime.limit."+limit), name))
 	}
 }

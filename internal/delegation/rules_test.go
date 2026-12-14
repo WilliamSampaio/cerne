@@ -63,6 +63,87 @@ func TestRulesStayShortWithManyFlowsAndReportInvalidOnes(t *testing.T) {
 	}
 }
 
+func TestRulesUseRoomForDescriptions(t *testing.T) {
+	for name, test := range map[string]struct {
+		own, length int
+		pending     bool
+	}{
+		"três fluxos":               {3, 70, false},
+		"dois fluxos e aviso":       {2, 70, true},
+		"descrição acima do limite": {1, 250, false},
+		"descrições curtas e aviso": {4, 35, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			definitions, err := Builtin()
+			if err != nil {
+				t.Fatal(err)
+			}
+			definitions.Pending = test.pending
+			for index := range test.own {
+				id := fmt.Sprintf("own-%d", index)
+				definitions.Pipelines[id] = Pipeline{ID: id, Description: strings.Repeat("ç", test.length+index), Stages: []Stage{{ID: "s", Agent: "analyst"}}}
+			}
+			rules := Rules("w", definitions)
+			size := len([]rune(rules))
+			if size > maxRules {
+				t.Fatalf("regras com %d caracteres", size)
+			}
+			// growth é quanto o texto cresceria com mais um caractere no limite.
+			cut, growth := false, 0
+			for id, flow := range definitions.Pipelines {
+				_, rest, _ := strings.Cut(rules, "\n- "+id+": ")
+				line, _, _ := strings.Cut(rest, "\n")
+				if line == "" || line == "…" {
+					t.Errorf("fluxo %q sem descrição", id)
+				}
+				if line == flow.Description {
+					continue
+				}
+				kept, ok := strings.CutSuffix(line, "…")
+				if !ok || !strings.HasPrefix(flow.Description, kept) {
+					t.Errorf("descrição de %q = %q", id, line)
+				}
+				cut = true
+				if len([]rune(flow.Description)) > len([]rune(kept))+1 {
+					growth++
+				}
+			}
+			if cut && size+growth <= maxRules {
+				t.Errorf("sobrou espaço: %d caracteres, cresceria %d", size, growth)
+			}
+		})
+	}
+}
+
+func TestRulesListEveryFlowBeyondLimit(t *testing.T) {
+	definitions := Definitions{Agents: map[string]Agent{"a": {ID: "a"}}, Pipelines: map[string]Pipeline{}}
+	for index := range 200 {
+		id := fmt.Sprintf("flow-%d", index)
+		definitions.Pipelines[id] = Pipeline{ID: id, Description: "d", Stages: []Stage{{ID: "s", Agent: "a"}}}
+	}
+	rules := Rules("w", definitions)
+	for id := range definitions.Pipelines {
+		if !strings.Contains(rules, "\n- "+id+"\n") {
+			t.Errorf("regras sem %q", id)
+		}
+	}
+}
+
+func TestRulesBuiltinTextIsUnchanged(t *testing.T) {
+	definitions, err := Builtin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	expected := fmt.Sprintf(rulesStart, "w") + `- fix: The user asks to correct something that does not work as it should.
+- idea: The user shares an idea that is still vague, or wonders whether something is worth doing.
+- improvement: The user asks for a defined change or addition to something that already works.
+- question: The user asks something that requires investigating the project to answer.
+` + rulesEnd
+	if rules := Rules("w", definitions); rules != expected {
+		t.Fatalf("regras = %q", rules)
+	}
+}
+
 func TestConductEscalatesCodexWrites(t *testing.T) {
 	lines := strings.Split(Conduct, "\n")
 	for index, line := range lines {

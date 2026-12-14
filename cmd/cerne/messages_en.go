@@ -61,7 +61,7 @@ Examples:
 Usage:
   cerne triage install <claude|codex>
   cerne triage uninstall <claude|codex>
-  cerne triage <on|off|status>
+  cerne triage <on|off|accept|status>
   cerne triage --help
 
 How it works:
@@ -78,6 +78,9 @@ Files changed by install:
 
 Workspace:
   on and off apply to the current workspace. After install, triage is on.
+  accept lists the flows and roles in the knowledge of the current workspace and
+  starts using them on this machine. Until then they are ignored. Later changes
+  to them also take effect.
 
 Output:
   Status 0: done, unchanged, or help; 1: operational failure; 2: invalid usage.
@@ -85,6 +88,7 @@ Output:
 Examples:
   cerne triage install claude
   cerne triage off
+  cerne triage accept
 `,
 	messagePipelineHelp: `Shows the flows and roles available for triage.
 
@@ -92,7 +96,14 @@ Usage:
   cerne pipeline list
   cerne pipeline show <flow>
   cerne pipeline role <role>
+  cerne pipeline validate
   cerne pipeline --help
+
+Your own flows and roles:
+  Files are pipelines/<flow>.json and agents/<role>.md, in the workspace
+  knowledge or in ~/.cerne. The workspace wins over global, and global over
+  built-in. Those of the workspace are used only after cerne triage accept.
+  validate checks all of them, accepted or not.
 
 Difference from workflow:
   workflow is the tool that produces specifications, such as Spec Kit. pipeline
@@ -129,6 +140,8 @@ Declared runtimes:
   add registers a command that receives the task and ends without interaction.
   {model}, {repository} and {task_file} are replaced in the arguments. Without
   {task_file}, the task is sent to stdin. Cerne cannot limit what it does.
+  The command is a name in PATH or an absolute path. set requires --model when
+  the command uses {model}, and refuses it otherwise.
 
 Output:
   Status 0: success or help; 1: operational failure; 2: invalid usage.
@@ -842,9 +855,12 @@ Effects:
 	"delegation.reason.invalid-value":                   "invalid value",
 	"delegation.reason.unknown-agent":                   "unknown role",
 	"delegation.reason.unknown-pipeline":                "unknown flow",
+	"delegation.reason.unsafe-file":                     "the file or directory is a symbolic link, is not a regular file or directory, or could not be read",
 	"delegation.origin.builtin":                         "built-in",
 	"delegation.origin.global":                          "global",
 	"delegation.origin.workspace":                       "workspace",
+	"delegation.invalid":                                "invalid",
+	"delegation.pending":                                "warning: this workspace has its own flows or roles that are not accepted on this machine and are being ignored; run cerne triage accept to list and accept them\n",
 	"delegation.executor.chat":                          "this chat",
 	"delegation.executor.blocked":                       "this chat; %s is blocked in this workspace",
 	"runtime.usage":                                     "error: invalid argument\nusage: cerne runtime <list|set|unset|add|remove|block|unblock>; see cerne runtime --help\n",
@@ -858,23 +874,26 @@ Effects:
 	"runtime.not-available":                             "warning: %s cannot be run yet; install it or use a runtime listed as available\n",
 	"runtime.limits.unknown":                            "Notice: Cerne cannot limit what %s reads or writes; it only checks the repositories afterwards.\n",
 	"runtime.limit.reads-not-contained":                 "Notice: %s can read files outside the repository and the references.\n",
-	"runtime.limit.shell-writes-not-contained":          "Notice: in stages that write, commands run by %s can write outside the repository.\n",
+	"runtime.limit.shell-writes-not-contained":          "Notice: when %s can run commands, they can write outside the repository.\n",
 	"runtime.list.runtimes":                             "Runtimes:\n",
 	"runtime.list.agents":                               "Roles:\n",
 	"runtime.state.available":                           "available",
 	"runtime.state.unavailable":                         "unavailable",
 	"runtime.state.blocked":                             "blocked in this workspace",
-	"pipeline.usage":                                    "error: invalid argument\nusage: cerne pipeline <list|show <flow>|role <role>>\n",
+	"pipeline.usage":                                    "error: invalid argument\nusage: cerne pipeline <list|show <flow>|role <role>|validate>\n",
 	"pipeline.list.pipelines":                           "Flows:\n",
 	"pipeline.list.agents":                              "Roles:\n",
+	"pipeline.list.invalid":                             "\nThere are invalid definitions; run cerne pipeline validate to see the causes.\n",
 	"pipeline.title":                                    "Flow: %s (%s)\n%s\n\n",
 	"pipeline.stage":                                    "%d. %s: %s, %s, %s\n   %s\n",
 	"pipeline.access.read":                              "reads only",
 	"pipeline.access.write":                             "writes",
 	"pipeline.next":                                     "\nMay propose next: %s\n",
 	"pipeline.role":                                     "Role: %s (%s)\n%s\n\n",
+	"pipeline.validate.valid":                           "Valid definitions. Roles: %d; flows: %d.\n",
+	"pipeline.validate.none":                            "No definitions of your own to check; only the built-in ones are in use.\n",
 	"delegate.usage":                                    "error: invalid argument\nusage: cerne delegate <read|write> --pipeline <flow> --stage <stage> [--authorized <requested|accepted>, required for write] (--task <text> | --task-file <file>); see cerne delegate --help\n",
-	"triage.usage":                                      "error: invalid argument\nusage: cerne triage <install|uninstall> <claude|codex> or cerne triage <on|off|status>\n",
+	"triage.usage":                                      "error: invalid argument\nusage: cerne triage <install|uninstall> <claude|codex> or cerne triage <on|off|accept|status>\n",
 	"triage.install.files":                              "Changing the configuration of %s:\n",
 	"triage.install.changes":                            "Adds a hook for each message, allows cerne delegate read, and asks before cerne delegate write.\n",
 	"triage.install.done":                               "Triage installed in %s.\n",
@@ -885,10 +904,17 @@ Effects:
 	"triage.uninstall.absent":                           "Triage is not installed in %s.\n",
 	"triage.on":                                         "Triage on in %s\n",
 	"triage.off":                                        "Triage off in %s\n",
+	"triage.accept.none":                                "This workspace has no flows or roles of its own; nothing was accepted.\n",
+	"triage.accept.invalid":                             "Invalid, unusable until fixed; run cerne pipeline validate to see the causes:\n",
+	"triage.accept.done":                                "\nAccepted on this machine. Later changes to these files also take effect, because acceptance is per workspace.\n",
+	"triage.accept.unchanged":                           "\nThis workspace was already accepted on this machine; nothing changed.\n",
 	"triage.status.chats":                               "Chats:\n",
 	"triage.status.no-workspace":                        "Workspace: none here; triage does not act\n",
 	"triage.status.on":                                  "Workspace: %s, triage on\n",
 	"triage.status.off":                                 "Workspace: %s, triage off\n",
+	"triage.definitions.accepted":                       "Own flows and roles: accepted on this machine\n",
+	"triage.definitions.pending":                        "Own flows and roles: not accepted; run cerne triage accept\n",
+	"triage.definitions.none":                           "Own flows and roles: none\n",
 	"triage.state.absent":                               "not installed",
 	"triage.state.modified":                             "configuration changed after installation; run cerne triage install %s",
 	"triage.state.seen":                                 "installed; last acted at %s",

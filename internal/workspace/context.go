@@ -39,6 +39,8 @@ type KnowledgeContext struct {
 	SpecsPath     string `json:"specs_path,omitempty"`
 	DecisionsPath string `json:"decisions_path,omitempty"`
 	PoliciesPath  string `json:"policies_path,omitempty"`
+	AgentsPath    string `json:"agents_path,omitempty"`
+	PipelinesPath string `json:"pipelines_path,omitempty"`
 }
 
 type SourceContext struct {
@@ -94,6 +96,12 @@ func ContextWithRepositories(start string, selection []string, resolve WorkflowR
 	validateContextDirectory(report.Knowledge, &report.Problems, knowledge, "decisions", "knowledge.decisions")
 	validateContextDirectory(report.Knowledge, &report.Problems, knowledge, "policies", "knowledge.policies")
 	validateContextDirectory(report.Knowledge, &report.Problems, knowledge, "runs", "knowledge.runs")
+	if path := filepath.Join(knowledge, "agents"); regularDir(path) == nil {
+		report.Knowledge.AgentsPath = canonical(path)
+	}
+	if path := filepath.Join(knowledge, "pipelines"); regularDir(path) == nil {
+		report.Knowledge.PipelinesPath = canonical(path)
+	}
 
 	manifestPath := filepath.Join(knowledge, "cerne.json")
 	info, err := os.Lstat(manifestPath)

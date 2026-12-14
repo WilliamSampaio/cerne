@@ -51,41 +51,68 @@ type Result struct {
 }
 
 type adapter struct {
+	// prepare, opcional, pode recusar ou ajustar o pedido antes de iniciar. A função devolvida é chamada
+	// quando a execução termina.
+	prepare     func(*Request) (func(), error)
 	arguments   func(Request) []string
 	parse       func([]byte) (string, error)
 	readLimits  []string
 	writeLimits []string
 }
 
-var adapters = map[string]adapter{"codex": codex, "claude": claude}
+var adapters = map[string]adapter{"codex": codex, "claude": claude, "gemini": gemini}
+
+// find devolve o adaptador e o executável. command é o comando declarado pelo usuário, ou nil; um nome
+// com suporte pronto nunca o usa.
+func find(name string, command []string) (adapter, string) {
+	if builtin, ok := adapters[name]; ok {
+		return builtin, name
+	}
+	if len(command) == 0 {
+		return adapter{}, ""
+	}
+	return custom(command), command[0]
+}
+
+// locate aceita um nome do PATH ou um caminho absoluto. Um caminho relativo poderia executar um arquivo
+// do repositório.
+func locate(executable string) (string, error) {
+	path, err := exec.LookPath(executable)
+	if err != nil || !filepath.IsAbs(path) {
+		return "", ErrUnavailable
+	}
+	return path, nil
+}
 
 // Available informa se o runtime pode ser executado.
-func Available(name string) bool {
-	_, ok := adapters[name]
-	_, err := exec.LookPath(name)
-	return ok && err == nil
+func Available(name string, command []string) bool {
+	_, executable := find(name, command)
+	_, err := locate(executable)
+	return err == nil
 }
 
 // Limits devolve o que o runtime não garante em uma tarefa que só lê ou que também escreve.
-func Limits(name string, write bool) []string {
+func Limits(name string, command []string, write bool) []string {
+	adapter, _ := find(name, command)
 	if write {
-		return adapters[name].writeLimits
+		return adapter.writeLimits
 	}
-	return adapters[name].readLimits
+	return adapter.readLimits
 }
 
 // Run executa uma tarefa. O cancelamento de ctx encerra o agente e os processos que ele iniciou.
-func Run(ctx context.Context, name string, request Request) (Result, error) {
-	adapter, ok := adapters[name]
-	if !ok {
-		return Result{}, ErrUnavailable
-	}
-	executable, err := exec.LookPath(name)
+func Run(ctx context.Context, name string, declared []string, request Request) (Result, error) {
+	adapter, executable := find(name, declared)
+	executable, err := locate(executable)
 	if err != nil {
-		return Result{}, ErrUnavailable
+		return Result{}, err
 	}
-	if executable, err = filepath.Abs(executable); err != nil {
-		return Result{}, ErrUnavailable
+	if adapter.prepare != nil {
+		finish, err := adapter.prepare(&request)
+		if err != nil {
+			return Result{}, err
+		}
+		defer finish()
 	}
 	stdout, stderr := &limitedBuffer{limit: maxOutput}, &tailBuffer{limit: maxDiagnostic}
 	command := exec.CommandContext(ctx, executable, adapter.arguments(request)...)

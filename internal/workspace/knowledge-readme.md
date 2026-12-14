@@ -58,6 +58,11 @@ verifiable outcomes before planning implementation.
 - `policies/` — project-wide rules that future work must follow;
 - `runs/` — sanitized execution and audit records; do not use it as a general notes directory.
 
+`agents/` and `pipelines/` are optional collections; `cerne init` does not create them.
+`agents/<id>.md` describes a role; `pipelines/<id>.json` describes the steps of a flow used by demand triage.
+Definitions from this repository take effect on each machine only after the user runs `cerne triage accept`.
+Neither definition may name a runtime, model, vendor, tool, or command.
+
 Prefer a few current documents over speculative scaffolding.
 
 ## 5. Version each repository independently

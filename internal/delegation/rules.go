@@ -59,7 +59,8 @@ const Conduct = `How to conduct this flow:
 
 // Rules devolve o texto entregue ao mestre a cada mensagem.
 func Rules(workspace string, definitions Definitions) string {
-	for _, limit := range []int{200, 60, 0} {
+	// Fica o maior limite de descrição que cabe; 0, sem descrições, só quando nenhum outro cabe.
+	for limit := 200; ; limit-- {
 		var flows strings.Builder
 		for _, id := range definitions.PipelineIDs() {
 			if _, err := definitions.Pipeline(id); err != nil {
@@ -75,10 +76,13 @@ func Rules(workspace string, definitions Definitions) string {
 			}
 			fmt.Fprintf(&flows, "- %s%s\n", id, description)
 		}
-		text := fmt.Sprintf(rulesStart, workspace) + flows.String() + rulesEnd
+		pending := ""
+		if definitions.Pending {
+			pending = "This workspace has flows or roles not accepted on this machine, so they are ignored. Tell the user once that `cerne triage accept` lists and accepts them. Do not run it yourself.\n"
+		}
+		text := fmt.Sprintf(rulesStart, workspace) + flows.String() + pending + rulesEnd
 		if len([]rune(text)) <= maxRules || limit == 0 {
 			return text
 		}
 	}
-	return ""
 }

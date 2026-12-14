@@ -7,7 +7,7 @@ var portugueseBrazilMessages = map[messageID]string{
 Uso:
   cerne triage install <claude|codex>
   cerne triage uninstall <claude|codex>
-  cerne triage <on|off|status>
+  cerne triage <on|off|accept|status>
   cerne triage --help
 
 Funcionamento:
@@ -24,6 +24,9 @@ Arquivos alterados por install:
 
 Workspace:
   on e off valem para o workspace atual. Depois de install, a triagem vem ligada.
+  accept lista os fluxos e papéis guardados no knowledge do workspace atual e
+  passa a usá-los nesta máquina. Até lá, eles são ignorados. Mudanças posteriores
+  neles também passam a valer.
 
 Saídas:
   Status 0: feito, sem alteração ou ajuda; 1: falha operacional; 2: uso inválido.
@@ -31,6 +34,7 @@ Saídas:
 Exemplos:
   cerne triage install claude
   cerne triage off
+  cerne triage accept
 `,
 	messagePipelineHelp: `Mostra os fluxos e papéis disponíveis para a triagem.
 
@@ -38,7 +42,14 @@ Uso:
   cerne pipeline list
   cerne pipeline show <fluxo>
   cerne pipeline role <papel>
+  cerne pipeline validate
   cerne pipeline --help
+
+Fluxos e papéis próprios:
+  Os arquivos são pipelines/<fluxo>.json e agents/<papel>.md, no knowledge do
+  workspace ou em ~/.cerne. O workspace prevalece sobre o global, e o global
+  sobre o inicial. Os do workspace só são usados depois de cerne triage accept.
+  validate confere todos, aceitos ou não.
 
 Diferença para workflow:
   workflow é a ferramenta que produz especificações, como o Spec Kit. pipeline é
@@ -75,6 +86,8 @@ Runtimes declarados:
   add registra um comando que recebe a tarefa e termina sem interação. {model},
   {repository} e {task_file} são substituídos nos argumentos. Sem {task_file}, a
   tarefa vai por stdin. O Cerne não consegue limitar o que ele faz.
+  O comando é um nome do PATH ou um caminho absoluto. set exige --model quando
+  o comando usa {model}, e o recusa nos demais casos.
 
 Saídas:
   Status 0: sucesso ou ajuda; 1: falha operacional; 2: uso inválido.
@@ -452,9 +465,12 @@ Efeitos:
 	"delegation.reason.invalid-value":                   "valor inválido",
 	"delegation.reason.unknown-agent":                   "papel inexistente",
 	"delegation.reason.unknown-pipeline":                "fluxo inexistente",
+	"delegation.reason.unsafe-file":                     "o arquivo ou diretório é um link simbólico, não é um arquivo ou diretório comum ou não pôde ser lido",
 	"delegation.origin.builtin":                         "inicial",
 	"delegation.origin.global":                          "global",
 	"delegation.origin.workspace":                       "workspace",
+	"delegation.invalid":                                "inválido",
+	"delegation.pending":                                "aviso: este workspace tem fluxos ou papéis próprios que não foram aceitos nesta máquina e estão sendo ignorados; execute cerne triage accept para listá-los e aceitá-los\n",
 	"delegation.executor.chat":                          "este chat",
 	"delegation.executor.blocked":                       "este chat; %s está impedido neste workspace",
 	"runtime.usage":                                     "erro: argumento inválido\nuso: cerne runtime <list|set|unset|add|remove|block|unblock>; veja cerne runtime --help\n",
@@ -468,23 +484,26 @@ Efeitos:
 	"runtime.not-available":                             "aviso: ainda não é possível executar %s; instale-o ou use um runtime listado como disponível\n",
 	"runtime.limits.unknown":                            "Aviso: o Cerne não consegue limitar o que %s lê ou grava; só verifica os repositórios ao final.\n",
 	"runtime.limit.reads-not-contained":                 "Aviso: %s consegue ler arquivos fora do repositório e das referências.\n",
-	"runtime.limit.shell-writes-not-contained":          "Aviso: em passos que escrevem, comandos executados por %s podem gravar fora do repositório.\n",
+	"runtime.limit.shell-writes-not-contained":          "Aviso: quando %s pode executar comandos, eles podem gravar fora do repositório.\n",
 	"runtime.list.runtimes":                             "Runtimes:\n",
 	"runtime.list.agents":                               "Papéis:\n",
 	"runtime.state.available":                           "disponível",
 	"runtime.state.unavailable":                         "indisponível",
 	"runtime.state.blocked":                             "impedido neste workspace",
-	"pipeline.usage":                                    "erro: argumento inválido\nuso: cerne pipeline <list|show <fluxo>|role <papel>>\n",
+	"pipeline.usage":                                    "erro: argumento inválido\nuso: cerne pipeline <list|show <fluxo>|role <papel>|validate>\n",
 	"pipeline.list.pipelines":                           "Fluxos:\n",
 	"pipeline.list.agents":                              "Papéis:\n",
+	"pipeline.list.invalid":                             "\nHá definições inválidas; execute cerne pipeline validate para ver as causas.\n",
 	"pipeline.title":                                    "Fluxo: %s (%s)\n%s\n\n",
 	"pipeline.stage":                                    "%d. %s: %s, %s, %s\n   %s\n",
 	"pipeline.access.read":                              "só lê",
 	"pipeline.access.write":                             "escreve",
 	"pipeline.next":                                     "\nPode propor em seguida: %s\n",
 	"pipeline.role":                                     "Papel: %s (%s)\n%s\n\n",
+	"pipeline.validate.valid":                           "Definições válidas. Papéis: %d; fluxos: %d.\n",
+	"pipeline.validate.none":                            "Nenhuma definição própria para conferir; somente as iniciais estão em uso.\n",
 	"delegate.usage":                                    "erro: argumento inválido\nuso: cerne delegate <read|write> --pipeline <fluxo> --stage <passo> [--authorized <requested|accepted>, obrigatório em write] (--task <texto> | --task-file <arquivo>); veja cerne delegate --help\n",
-	"triage.usage":                                      "erro: argumento inválido\nuso: cerne triage <install|uninstall> <claude|codex> ou cerne triage <on|off|status>\n",
+	"triage.usage":                                      "erro: argumento inválido\nuso: cerne triage <install|uninstall> <claude|codex> ou cerne triage <on|off|accept|status>\n",
 	"triage.install.files":                              "Alterando a configuração de %s:\n",
 	"triage.install.changes":                            "Acrescenta um hook por mensagem, libera cerne delegate read e pergunta antes de cerne delegate write.\n",
 	"triage.install.done":                               "Triagem instalada em %s.\n",
@@ -495,10 +514,17 @@ Efeitos:
 	"triage.uninstall.absent":                           "A triagem não está instalada em %s.\n",
 	"triage.on":                                         "Triagem ligada em %s\n",
 	"triage.off":                                        "Triagem desligada em %s\n",
+	"triage.accept.none":                                "Este workspace não tem fluxos nem papéis próprios; nada foi aceito.\n",
+	"triage.accept.invalid":                             "Inválidos, sem uso até serem corrigidos; execute cerne pipeline validate para ver as causas:\n",
+	"triage.accept.done":                                "\nAceitos nesta máquina. Mudanças posteriores nesses arquivos também passam a valer, porque o aceite é por workspace.\n",
+	"triage.accept.unchanged":                           "\nEste workspace já estava aceito nesta máquina; nada mudou.\n",
 	"triage.status.chats":                               "Chats:\n",
 	"triage.status.no-workspace":                        "Workspace: nenhum aqui; a triagem não age\n",
 	"triage.status.on":                                  "Workspace: %s, triagem ligada\n",
 	"triage.status.off":                                 "Workspace: %s, triagem desligada\n",
+	"triage.definitions.accepted":                       "Fluxos e papéis próprios: aceitos nesta máquina\n",
+	"triage.definitions.pending":                        "Fluxos e papéis próprios: não aceitos; execute cerne triage accept\n",
+	"triage.definitions.none":                           "Fluxos e papéis próprios: nenhum\n",
 	"triage.state.absent":                               "não instalada",
 	"triage.state.modified":                             "configuração alterada depois da instalação; execute cerne triage install %s",
 	"triage.state.seen":                                 "instalada; agiu pela última vez em %s",

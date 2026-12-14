@@ -23,7 +23,7 @@ func runTriage(args []string, stdout, stderr io.Writer, messages localizer, home
 		return 0
 	}
 	withChat := len(args) == 2 && (args[0] == "install" || args[0] == "uninstall") && slices.Contains(chathook.Chats, args[1])
-	alone := len(args) == 1 && (args[0] == "on" || args[0] == "off" || args[0] == "status")
+	alone := len(args) == 1 && (args[0] == "on" || args[0] == "off" || args[0] == "accept" || args[0] == "status")
 	if !withChat && !alone {
 		fmt.Fprint(stderr, messages.text("triage.usage"))
 		return 2
@@ -37,6 +37,8 @@ func runTriage(args []string, stdout, stderr io.Writer, messages localizer, home
 		return runTriageInstall(args[1], stdout, stderr, messages, home)
 	case "uninstall":
 		return runTriageUninstall(args[1], stdout, stderr, messages, home)
+	case "accept":
+		return runTriageAccept(stdout, stderr, messages, home)
 	case "status":
 		return runTriageStatus(stdout, stderr, messages, home)
 	default:
@@ -147,12 +149,116 @@ func runTriageSwitch(enabled bool, stdout, stderr io.Writer, messages localizer,
 	return 0
 }
 
-func runTriageStatus(stdout, stderr io.Writer, messages localizer, home string) int {
+// runTriageAccept mostra o que passa a valer antes de gravar. Sem definições, nada é gravado: as que
+// chegassem depois estariam aceitas sem ninguém tê-las visto.
+func runTriageAccept(stdout, stderr io.Writer, messages localizer, home string) int {
+	root := optionalWorkspaceRoot()
+	if root == "" {
+		return renderDelegationFailure(stderr, messages, delegation.Failure{Code: "workspace-not-found"})
+	}
+	knowledge, err := workspaceKnowledge(root)
+	if err != nil {
+		return renderDelegationFailure(stderr, messages, err)
+	}
+	own, err := delegation.LoadWorkspace(knowledge)
+	if err != nil {
+		return renderDelegationFailure(stderr, messages, err)
+	}
+	if len(own.Agents)+len(own.Pipelines)+len(own.Invalid()) == 0 {
+		fmt.Fprint(stdout, messages.text("triage.accept.none"))
+		return 0
+	}
 	settings, err := delegation.LoadSettings(home)
 	if err != nil {
 		return renderDelegationFailure(stderr, messages, err)
 	}
-	definitions, err := delegation.Builtin()
+	effective, err := delegation.Load(home, knowledge, true)
+	if err != nil {
+		return renderDelegationFailure(stderr, messages, err)
+	}
+	renderOwnDefinitions(stdout, messages, root, own, effective)
+	if workspaceAccepted(settings, root) {
+		fmt.Fprint(stdout, messages.text("triage.accept.unchanged"))
+		return 0
+	}
+	err = delegation.UpdateSettings(home, func(settings *delegation.Settings) error {
+		settings.ChangeWorkspace(root, func(workspace *delegation.WorkspaceSettings) { workspace.Accepted = true })
+		return nil
+	})
+	if err != nil {
+		return renderDelegationFailure(stderr, messages, err)
+	}
+	fmt.Fprint(stdout, messages.text("triage.accept.done"))
+	return 0
+}
+
+// renderOwnDefinitions lista as definições do workspace. effective inclui as globais e iniciais, para
+// reconhecer um fluxo que cite algo inexistente.
+func renderOwnDefinitions(stdout io.Writer, messages localizer, root string, own, effective delegation.Definitions) {
+	width := columnWidth(append(own.PipelineIDs(), own.AgentIDs()...))
+	relative := func(path string) string {
+		if inside, err := filepath.Rel(root, path); err == nil {
+			path = inside
+		}
+		return printable(path)
+	}
+	if len(own.Pipelines) > 0 {
+		fmt.Fprint(stdout, messages.text("pipeline.list.pipelines"))
+	}
+	for _, id := range own.PipelineIDs() {
+		pipeline, readable := own.Pipelines[id]
+		if !readable {
+			continue
+		}
+		access := delegation.Read
+		if slices.ContainsFunc(pipeline.Stages, func(stage delegation.Stage) bool { return stage.Access == delegation.Write }) {
+			access = delegation.Write
+		}
+		label := messages.text(messageID("pipeline.access." + access))
+		if _, err := effective.Pipeline(id); err != nil {
+			label = messages.text("delegation.invalid") + ", " + label
+		}
+		fmt.Fprintf(stdout, "  %-*s  [%s] %s\n  %-*s  %s\n", width, id, label, pipeline.Description, width, "", relative(pipeline.Path))
+	}
+	if len(own.Agents) > 0 {
+		fmt.Fprint(stdout, messages.text("pipeline.list.agents"))
+	}
+	for _, id := range own.AgentIDs() {
+		if agent, readable := own.Agents[id]; readable {
+			fmt.Fprintf(stdout, "  %-*s  %s\n  %-*s  %s\n", width, id, agent.Description, width, "", relative(agent.Path))
+		}
+	}
+	if invalid := own.Invalid(); len(invalid) > 0 {
+		fmt.Fprint(stdout, messages.text("triage.accept.invalid"))
+		for _, failure := range invalid {
+			fmt.Fprintf(stdout, "  %s\n", relative(failure.Path))
+		}
+	}
+}
+
+// ownDefinitionsState não depende das definições globais, para responder mesmo quando elas falham.
+func ownDefinitionsState(settings delegation.Settings) messageID {
+	root := optionalWorkspaceRoot()
+	knowledge, err := workspaceKnowledge(root)
+	if err != nil || knowledge == "" {
+		return ""
+	}
+	// Carregado como não aceito, Pending diz somente se o workspace tem definições.
+	found, err := delegation.Load("", knowledge, false)
+	switch {
+	case err != nil:
+		return ""
+	case !found.Pending:
+		return "triage.definitions.none"
+	case workspaceAccepted(settings, root):
+		return "triage.definitions.accepted"
+	default:
+		return "triage.definitions.pending"
+	}
+}
+
+func runTriageStatus(stdout, stderr io.Writer, messages localizer, home string) int {
+	settings, err := delegation.LoadSettings(home)
 	if err != nil {
 		return renderDelegationFailure(stderr, messages, err)
 	}
@@ -174,6 +280,18 @@ func runTriageStatus(stdout, stderr io.Writer, messages localizer, home string) 
 	default:
 		fmt.Fprint(stdout, messages.text("triage.status.off", found.Name))
 	}
+	if state := ownDefinitionsState(settings); state != "" {
+		fmt.Fprint(stdout, messages.text(state))
+	}
+	definitions, definitionsErr := loadDefinitions(home, settings)
+	if definitionsErr != nil {
+		// Um knowledge inseguro já foi informado como problema do workspace.
+		if err == nil || definitionsErr.Error() != err.Error() {
+			status = renderDelegationFailure(stderr, messages, definitionsErr)
+		}
+		return status
+	}
+	renderPendingDefinitions(stderr, messages, definitions)
 	fmt.Fprint(stdout, messages.text("runtime.list.agents"))
 	width = columnWidth(definitions.AgentIDs())
 	for _, agent := range definitions.AgentIDs() {
@@ -268,7 +386,7 @@ func triageText(home string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	definitions, err := delegation.Builtin()
+	definitions, err := loadDefinitions(home, settings)
 	if err != nil {
 		return "", err
 	}

@@ -2,6 +2,7 @@ package delegation
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -143,5 +144,45 @@ func TestRuntimeDeclarationAndBlock(t *testing.T) {
 	}
 	if err := settings.Block(root, "claude", false); err != nil || settings.Blocked(root, "claude") {
 		t.Fatalf("desbloqueio = %v", err)
+	}
+}
+
+func TestDeclaredRuntimeExecutable(t *testing.T) {
+	absolute := filepath.Join(t.TempDir(), "tool")
+	for _, executable := range []string{"tool", absolute} {
+		settings := Settings{Version: 1}
+		if err := settings.AddRuntime("mine", []string{executable}); err != nil {
+			t.Errorf("%q: %v", executable, err)
+		}
+	}
+	for _, executable := range []string{"", "./tool", "../tool", "bin/tool", filepath.Join("bin", "tool")} {
+		settings := Settings{Version: 1}
+		expectFailure(t, settings.AddRuntime("mine", []string{executable}), "runtime-invalid", "", "mine")
+	}
+}
+
+func TestDeclaredRuntimeModelRules(t *testing.T) {
+	settings := Settings{Version: 1}
+	for name, command := range map[string][]string{"with": {"tool", "--m={model}"}, "without": {"tool"}, "first": {"{model}"}} {
+		if err := settings.AddRuntime(name, command); err != nil {
+			t.Fatal(err)
+		}
+	}
+	expectFailure(t, settings.Bind("", "analyst", Binding{Runtime: "with"}), "runtime-model-required", "", "with")
+	expectFailure(t, settings.Bind("", "analyst", Binding{Runtime: "without", Model: "m"}), "runtime-model-unsupported", "", "without")
+	// O executável nunca é substituído, então {model} nele não conta.
+	expectFailure(t, settings.Bind(t.TempDir(), "analyst", Binding{Runtime: "first", Model: "m"}), "runtime-model-unsupported", "", "first")
+	if len(settings.Bindings) != 0 || len(settings.Workspaces) != 0 {
+		t.Fatalf("recusa alterou as ligações: %#v", settings)
+	}
+	// Um nome pronto declarado à mão continua sendo o runtime pronto.
+	settings.Runtimes["claude"] = CustomRuntime{Command: []string{"other", "{model}"}}
+	for _, binding := range []Binding{{Runtime: "with", Model: "m"}, {Runtime: "without"}, {Runtime: "claude"}, {Runtime: "gemini", Model: "m"}} {
+		if err := settings.Bind("", "analyst", binding); err != nil {
+			t.Errorf("%#v: %v", binding, err)
+		}
+	}
+	if settings.Command("claude") != nil || settings.Command("absent") != nil || len(settings.Command("with")) != 2 {
+		t.Error("comando declarado inesperado")
 	}
 }

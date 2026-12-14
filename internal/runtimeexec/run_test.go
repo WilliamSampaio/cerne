@@ -35,6 +35,21 @@ func fakeRuntime(mode string) {
 		if os.Getenv("FAKE_CLAUDE") != "" {
 			data, _ = json.Marshal(map[string]any{"is_error": false, "result": string(data)})
 		}
+		if os.Getenv("FAKE_GEMINI") != "" {
+			data, _ = json.Marshal(map[string]any{"response": string(data), "stats": map[string]any{}})
+		}
+		fmt.Println(string(data))
+	case "file":
+		// O último argumento é o arquivo da tarefa.
+		path := os.Args[len(os.Args)-1]
+		content, _ := os.ReadFile(path)
+		modes := []string{}
+		for _, item := range []string{path, filepath.Dir(path)} {
+			if info, err := os.Stat(item); err == nil {
+				modes = append(modes, info.Mode().Perm().String())
+			}
+		}
+		data, _ := json.Marshal(map[string]any{"args": os.Args[1:], "task": string(task), "content": string(content), "modes": modes})
 		fmt.Println(string(data))
 	case "error":
 		fmt.Println(`{"is_error":true,"result":"limite atingido"}`)
@@ -84,8 +99,8 @@ func installFake(t *testing.T, name, mode string) {
 	}
 	t.Setenv("PATH", dir)
 	t.Setenv("FAKE_RUNTIME", mode)
-	if name == "claude" {
-		t.Setenv("FAKE_CLAUDE", "1")
+	if name == "claude" || name == "gemini" {
+		t.Setenv("FAKE_"+strings.ToUpper(name), "1")
 	}
 }
 
@@ -99,7 +114,7 @@ func TestRunPassesTaskModelAndLimits(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			installFake(t, name, "echo")
-			result, err := Run(context.Background(), name, request)
+			result, err := Run(context.Background(), name, nil, request)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -142,7 +157,7 @@ func TestRunLimitsWritesToTheRepository(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			installFake(t, name, "echo")
-			result, err := Run(context.Background(), name, request)
+			result, err := Run(context.Background(), name, nil, request)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -185,8 +200,8 @@ func TestClaudeSandbox(t *testing.T) {
 				}
 			}
 			args := claude.arguments(Request{Repository: repository, Write: test.write})
-			if test.write && !slices.Equal(Limits("claude", true), []string{LimitReads, LimitShellWrites}) {
-				t.Errorf("limites = %v", Limits("claude", true))
+			if test.write && !slices.Equal(Limits("claude", nil, true), []string{LimitReads, LimitShellWrites}) {
+				t.Errorf("limites = %v", Limits("claude", nil, true))
 			}
 			i := slices.Index(args, "--settings")
 			if !test.sandbox {
@@ -222,42 +237,46 @@ func TestLimitsDependOnTheAccess(t *testing.T) {
 		{"codex", true, []string{LimitReads}},
 		{"claude", false, nil},
 		{"claude", true, []string{LimitReads, LimitShellWrites}},
+		{"gemini", false, []string{LimitReads, LimitShellWrites}},
+		{"gemini", true, []string{LimitReads, LimitShellWrites}},
 		{"unknown", true, nil},
 	} {
-		if got := Limits(test.name, test.write); !slices.Equal(got, test.want) {
+		if got := Limits(test.name, nil, test.write); !slices.Equal(got, test.want) {
 			t.Errorf("%s, escrita %v: %v", test.name, test.write, got)
 		}
 	}
 }
 
 func TestRunReportsFailures(t *testing.T) {
-	for _, name := range []string{"codex", "claude"} {
+	for _, name := range []string{"codex", "claude", "gemini"} {
 		installFake(t, name, "error")
-		result, err := Run(context.Background(), name, Request{Repository: t.TempDir()})
+		result, err := Run(context.Background(), name, nil, Request{Repository: t.TempDir()})
 		if err == nil || !strings.HasSuffix(result.Diagnostic, "sem cota") || len(result.Diagnostic) > maxDiagnostic {
 			t.Errorf("%s: erro = %v, diagnóstico = %d bytes", name, err, len(result.Diagnostic))
 		}
 		installFake(t, name, "empty")
-		if _, err := Run(context.Background(), name, Request{Repository: t.TempDir()}); !errors.Is(err, ErrNoResult) {
+		if _, err := Run(context.Background(), name, nil, Request{Repository: t.TempDir()}); !errors.Is(err, ErrNoResult) {
 			t.Errorf("%s vazio: %v", name, err)
 		}
 	}
-	installFake(t, "claude", "invalid")
-	if _, err := Run(context.Background(), "claude", Request{Repository: t.TempDir()}); !errors.Is(err, ErrNoResult) {
-		t.Errorf("claude inválido: %v", err)
+	for _, name := range []string{"claude", "gemini"} {
+		installFake(t, name, "invalid")
+		if _, err := Run(context.Background(), name, nil, Request{Repository: t.TempDir()}); !errors.Is(err, ErrNoResult) {
+			t.Errorf("%s inválido: %v", name, err)
+		}
 	}
 	t.Setenv("PATH", t.TempDir())
-	if _, err := Run(context.Background(), "codex", Request{}); !errors.Is(err, ErrUnavailable) || Available("codex") {
+	if _, err := Run(context.Background(), "codex", nil, Request{}); !errors.Is(err, ErrUnavailable) || Available("codex", nil) {
 		t.Errorf("ausente: %v", err)
 	}
-	if _, err := Run(context.Background(), "unknown", Request{}); !errors.Is(err, ErrUnavailable) {
+	if _, err := Run(context.Background(), "unknown", nil, Request{}); !errors.Is(err, ErrUnavailable) {
 		t.Errorf("desconhecido: %v", err)
 	}
 }
 
 func TestLargeOutputDoesNotBlock(t *testing.T) {
 	installFake(t, "codex", "large")
-	result, err := Run(context.Background(), "codex", Request{Repository: t.TempDir()})
+	result, err := Run(context.Background(), "codex", nil, Request{Repository: t.TempDir()})
 	if err != nil || len(result.Output) != maxOutput {
 		t.Fatalf("saída = %d bytes, %v", len(result.Output), err)
 	}
@@ -281,7 +300,7 @@ func TestCancellationStopsChildProcesses(t *testing.T) {
 			ctx, cancel := stop()
 			defer cancel()
 			started := time.Now()
-			if _, err := Run(ctx, "codex", Request{Repository: t.TempDir()}); !errors.Is(err, ctx.Err()) || err == nil {
+			if _, err := Run(ctx, "codex", nil, Request{Repository: t.TempDir()}); !errors.Is(err, ctx.Err()) || err == nil {
 				t.Fatalf("erro = %v", err)
 			}
 			if time.Since(started) > 20*time.Second {

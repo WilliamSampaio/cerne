@@ -37,7 +37,7 @@ func runDelegate(args []string, stdout, stderr io.Writer, messages localizer, ho
 		}
 		request.Task = string(data)
 	}
-	result, err := delegateStage(request)
+	result, err := delegateStage(request, stderr, messages)
 	if err != nil {
 		renderDelegationFailure(stderr, messages, err)
 	}
@@ -53,26 +53,27 @@ func runDelegate(args []string, stdout, stderr io.Writer, messages localizer, ho
 	return 0
 }
 
-func delegateStage(request delegation.Request) (delegation.StepResult, error) {
+func delegateStage(request delegation.Request, stderr io.Writer, messages localizer) (delegation.StepResult, error) {
 	var err error
 	if request.Workspace, err = currentDelegationWorkspace(); err != nil {
-		return delegation.StepResult{}, err
-	}
-	definitions, err := delegation.Builtin()
-	if err != nil {
 		return delegation.StepResult{}, err
 	}
 	settings, err := delegation.LoadSettings(request.Home)
 	if err != nil {
 		return delegation.StepResult{}, err
 	}
+	definitions, err := loadDefinitions(request.Home, settings)
+	if err != nil {
+		return delegation.StepResult{}, err
+	}
+	renderPendingDefinitions(stderr, messages, definitions)
 	inspect, err := delegationInspector()
 	if err != nil {
 		return delegation.StepResult{}, err
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
-	return delegation.Run(ctx, request, definitions, settings, delegationRuntime(), inspect)
+	return delegation.Run(ctx, request, definitions, settings, delegationRuntime(settings), inspect)
 }
 
 func parseDelegateArgs(args []string) (request delegation.Request, taskFile string, ok bool) {

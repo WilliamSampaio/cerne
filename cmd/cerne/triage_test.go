@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/WilliamSampaio/cerne-cli/internal/delegation"
 )
 
 func (fixture delegationFixture) hook(t *testing.T, directory, chat string, environment ...string) string {
@@ -122,7 +124,7 @@ func TestCLITriageHookActsOnlyInsideAnEnabledWorkspace(t *testing.T) {
 
 func TestCLITriageRefusals(t *testing.T) {
 	fixture := newDelegationFixture(t)
-	for _, args := range [][]string{{}, {"install"}, {"install", "gemini"}, {"on", "x"}, {"x"}, {"accept"}} {
+	for _, args := range [][]string{{}, {"install"}, {"install", "gemini"}, {"on", "x"}, {"x"}, {"accept", "x"}} {
 		if status, stdout, stderr := fixture.run(t, fixture.root, nil, append([]string{"triage"}, args...)...); status != 2 || stdout != "" || stderr == "" {
 			t.Errorf("%v: %d %q", args, status, stdout)
 		}
@@ -135,7 +137,128 @@ func TestCLITriageRefusals(t *testing.T) {
 	if status, _, stderr := fixture.run(t, fixture.root, nil, "triage", "install", "claude"); status != 1 || !strings.Contains(stderr, "chat-config-invalid") || !strings.Contains(stderr, "settings.json") {
 		t.Errorf("configuração inválida: %d %q", status, stderr)
 	}
-	if status, _, stderr := fixture.run(t, t.TempDir(), nil, "triage", "off"); status != 1 || !strings.Contains(stderr, "workspace-not-found") {
-		t.Errorf("off fora do workspace: %d %q", status, stderr)
+	for _, action := range []string{"off", "accept"} {
+		if status, _, stderr := fixture.run(t, t.TempDir(), nil, "triage", action); status != 1 || !strings.Contains(stderr, "workspace-not-found") {
+			t.Errorf("%s fora do workspace: %d %q", action, status, stderr)
+		}
+	}
+}
+
+func TestCLITriageAcceptListsAndRecords(t *testing.T) {
+	fixture := newDelegationFixture(t)
+	fixture.defineGlobal(t, "agents/auditor.md", roleDefinition("Papel global."))
+	fixture.define(t, "agents/releaser.md", roleDefinition("Prepara versões."))
+	fixture.define(t, "agents/broken.md", "sem cabeçalho")
+	fixture.define(t, "pipelines/release.json", releaseFlow)
+	fixture.define(t, "pipelines/explain.json", readFlow("Explica o projeto.", "auditor"))
+	fixture.define(t, "pipelines/lost.json", readFlow("Cita papel inexistente.", "nobody"))
+	fixture.mustRun(t, "runtime", "block", "claude")
+	before := fixture.hook(t, fixture.root, "claude")
+	if strings.Count(before, "cerne triage accept") != 1 || strings.Contains(before, "release") || strings.Contains(before, "Publica") || strings.Contains(before, "explain") {
+		t.Errorf("hook antes do aceite: %q", before)
+	}
+
+	output := fixture.mustRun(t, "triage", "accept")
+	for _, expected := range []string{
+		"  release   [escreve] Publica uma versão.\n", "  explain   [só lê] Explica o projeto.\n", "  lost      [inválido, só lê] Cita papel inexistente.\n",
+		"  releaser  Prepara versões.\n", "\nInválidos", "o aceite é por workspace",
+		filepath.Join("knowledge", "pipelines", "release.json"), filepath.Join("knowledge", "pipelines", "explain.json"),
+		filepath.Join("knowledge", "agents", "releaser.md"), filepath.Join("knowledge", "agents", "broken.md"),
+	} {
+		if !strings.Contains(output, expected) {
+			t.Errorf("aceite sem %q:\n%s", expected, output)
+		}
+	}
+	for _, unexpected := range []string{"auditor", "question", "analyst", fixture.root + string(filepath.Separator) + "knowledge"} {
+		if strings.Contains(output, unexpected) {
+			t.Errorf("aceite com %q:\n%s", unexpected, output)
+		}
+	}
+	settings, err := delegation.LoadSettings(fixture.home)
+	entry := settings.Workspaces[delegation.CanonicalRoot(fixture.root)]
+	if err != nil || len(settings.Workspaces) != 1 || !entry.Accepted || len(entry.Blocked) != 1 {
+		t.Fatalf("gravado = %#v, %v", settings, err)
+	}
+	if after := fixture.hook(t, fixture.root, "claude"); !strings.Contains(after, "- release: Publica uma versão.") || strings.Contains(after, "cerne triage accept") {
+		t.Errorf("hook depois do aceite: %q", after)
+	}
+
+	saved := readTestFile(t, delegation.SettingsPath(fixture.home))
+	if output := fixture.mustRun(t, "triage", "accept"); !strings.Contains(output, "[escreve] Publica uma versão.") || !strings.Contains(output, "nada mudou") {
+		t.Errorf("repetição:\n%s", output)
+	}
+	if _, output, _ := fixture.run(t, fixture.root, []string{"CERNE_LANG=en"}, "triage", "accept"); !strings.Contains(output, "  release   [writes] ") || !strings.Contains(output, "[invalid, reads only]") || !strings.Contains(output, "nothing changed") {
+		t.Errorf("em inglês:\n%s", output)
+	}
+	if readTestFile(t, delegation.SettingsPath(fixture.home)) != saved {
+		t.Error("repetição alterou as configurações")
+	}
+	// Uma mudança posterior também vale, como accept informa.
+	fixture.define(t, "pipelines/later.json", readFlow("Chegou depois.", "analyst"))
+	if status, list, stderr := fixture.run(t, fixture.root, nil, "pipeline", "list"); status != 0 || stderr != "" || !strings.Contains(list, "[workspace] Chegou depois.") {
+		t.Errorf("mudança posterior: %d %q\n%s", status, stderr, list)
+	}
+}
+
+func TestCLITriageAcceptRecordsNothing(t *testing.T) {
+	fixture := newDelegationFixture(t)
+	if output := fixture.mustRun(t, "triage", "accept"); !strings.Contains(output, "não tem fluxos nem papéis próprios") {
+		t.Errorf("sem definições: %q", output)
+	}
+	if _, err := os.Stat(delegation.SettingsPath(fixture.home)); !os.IsNotExist(err) {
+		t.Errorf("sem definições gravou: %v", err)
+	}
+	fixture.mustRun(t, "runtime", "set", "analyst", "codex")
+	saved := readTestFile(t, delegation.SettingsPath(fixture.home))
+	if _, output, _ := fixture.run(t, fixture.root, []string{"CERNE_LANG=en"}, "triage", "accept"); !strings.Contains(output, "has no flows or roles of its own") {
+		t.Errorf("em inglês: %q", output)
+	}
+	// Coleção insegura: um arquivo comum no lugar do diretório.
+	fixture.define(t, "pipelines/release.json", releaseFlow)
+	fixture.define(t, "agents", "não é um diretório")
+	status, stdout, stderr := fixture.run(t, fixture.root, nil, "triage", "accept")
+	if status != 1 || stdout != "" || !strings.Contains(stderr, "definition-invalid") || !strings.Contains(stderr, filepath.Join("knowledge", "agents")) {
+		t.Errorf("coleção insegura: %d %q %q", status, stdout, stderr)
+	}
+	if readTestFile(t, delegation.SettingsPath(fixture.home)) != saved {
+		t.Error("configurações alteradas sem aceite")
+	}
+}
+
+func TestCLITriageStatusShowsAcceptance(t *testing.T) {
+	fixture := newDelegationFixture(t)
+	expect := func(state string) {
+		t.Helper()
+		if output := fixture.mustRun(t, "triage", "status"); !strings.Contains(output, "Fluxos e papéis próprios: "+state) {
+			t.Errorf("estado sem %q:\n%s", state, output)
+		}
+	}
+	if status, output, _ := fixture.run(t, t.TempDir(), nil, "triage", "status"); status != 0 || strings.Contains(output, "próprios") {
+		t.Errorf("fora de um workspace: %d\n%s", status, output)
+	}
+	expect("nenhum\n")
+	fixture.define(t, "agents/releaser.md", roleDefinition("Prepara versões."))
+	expect("não aceitos; execute cerne triage accept\n")
+	fixture.mustRun(t, "triage", "accept")
+	expect("aceitos nesta máquina\n")
+	if output := fixture.mustRun(t, "triage", "status"); !strings.Contains(output, "  releaser     este chat\n") {
+		t.Errorf("papel aceito ausente:\n%s", output)
+	}
+
+	fixture.unsafeGlobal(t)
+	if output := fixture.hook(t, fixture.root, "claude"); !strings.Contains(output, "definition-invalid") || !strings.Contains(output, "cerne triage status") {
+		t.Errorf("hook: %q", output)
+	}
+	status, stdout, stderr := fixture.run(t, fixture.root, nil, "triage", "status")
+	if status != 1 || strings.Count(stderr, "erro: ") != 1 || !strings.Contains(stderr, "definition-invalid") || !strings.Contains(stderr, filepath.Join(".cerne", "agents")) {
+		t.Errorf("causa: %d %q", status, stderr)
+	}
+	for _, expected := range []string{"Chats:\n", "Workspace: example, triagem ligada\n", "aceitos nesta máquina\n"} {
+		if !strings.Contains(stdout, expected) {
+			t.Errorf("diagnóstico sem %q:\n%s", expected, stdout)
+		}
+	}
+	if _, stdout, _ := fixture.run(t, fixture.root, []string{"CERNE_LANG=en"}, "triage", "status"); !strings.Contains(stdout, "Own flows and roles: accepted on this machine\n") {
+		t.Errorf("em inglês:\n%s", stdout)
 	}
 }

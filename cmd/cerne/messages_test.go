@@ -133,6 +133,7 @@ func TestFailureCodesAreTranslatedInBothLanguages(t *testing.T) {
 			"definition-invalid", "definition-not-neutral", "settings-unsafe",
 			"settings-invalid", "settings-write-failed", "runtime-not-found",
 			"runtime-invalid", "runtime-exists", "runtime-in-use",
+			"runtime-model-required", "runtime-model-unsupported",
 			"runtime-unavailable", "runtime-blocked", "role-unbound",
 			"access-mismatch", "nested-delegation", "repository-not-registered",
 			"repository-unreadable", "reference-invalid", "task-invalid",

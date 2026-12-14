@@ -10,6 +10,7 @@ import (
 	"path"
 	"sort"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -58,8 +59,11 @@ type Stage struct {
 }
 
 type Definitions struct {
-	Agents    map[string]Agent
-	Pipelines map[string]Pipeline
+	Agents           map[string]Agent
+	Pipelines        map[string]Pipeline
+	Pending          bool
+	invalidAgents    map[string]Failure
+	invalidPipelines map[string]Failure
 }
 
 // notNeutral são as chaves que ligariam o conhecimento portátil a um executor.
@@ -112,17 +116,26 @@ func Builtin() (Definitions, error) {
 
 // Pipeline devolve um fluxo cujas referências existem.
 func (definitions Definitions) Pipeline(id string) (Pipeline, error) {
+	if failure, ok := definitions.invalidPipelines[id]; ok {
+		return Pipeline{}, failure
+	}
 	pipeline, ok := definitions.Pipelines[id]
 	if !ok {
 		return Pipeline{}, Failure{Code: "pipeline-not-found", Detail: id}
 	}
 	for _, stage := range pipeline.Stages {
+		if failure, ok := definitions.invalidAgents[stage.Agent]; ok {
+			return Pipeline{}, failure
+		}
 		if _, ok := definitions.Agents[stage.Agent]; !ok {
 			return Pipeline{}, invalid(pipeline.Path, "unknown-agent", stage.Agent)
 		}
 	}
 	for _, next := range pipeline.Next {
 		if _, ok := definitions.Pipelines[next]; !ok {
+			if _, invalid := definitions.invalidPipelines[next]; invalid {
+				continue
+			}
 			return Pipeline{}, invalid(pipeline.Path, "unknown-pipeline", next)
 		}
 	}
@@ -130,6 +143,9 @@ func (definitions Definitions) Pipeline(id string) (Pipeline, error) {
 }
 
 func (definitions Definitions) Agent(id string) (Agent, error) {
+	if failure, ok := definitions.invalidAgents[id]; ok {
+		return Agent{}, failure
+	}
 	agent, ok := definitions.Agents[id]
 	if !ok {
 		return Agent{}, Failure{Code: "agent-not-found", Detail: id}
@@ -137,9 +153,48 @@ func (definitions Definitions) Agent(id string) (Agent, error) {
 	return agent, nil
 }
 
-func (definitions Definitions) AgentIDs() []string { return sortedKeys(definitions.Agents) }
+func (definitions Definitions) AgentIDs() []string {
+	ids := map[string]bool{}
+	for id := range definitions.Agents {
+		if validID(id) {
+			ids[id] = true
+		}
+	}
+	for id := range definitions.invalidAgents {
+		if validID(id) {
+			ids[id] = true
+		}
+	}
+	return sortedKeys(ids)
+}
 
-func (definitions Definitions) PipelineIDs() []string { return sortedKeys(definitions.Pipelines) }
+func (definitions Definitions) PipelineIDs() []string {
+	ids := map[string]bool{}
+	for id := range definitions.Pipelines {
+		if validID(id) {
+			ids[id] = true
+		}
+	}
+	for id := range definitions.invalidPipelines {
+		if validID(id) {
+			ids[id] = true
+		}
+	}
+	return sortedKeys(ids)
+}
+
+// Invalid devolve as falhas das definições ilegíveis. Inclui as de nome inválido, que não têm id e por
+// isso não aparecem em AgentIDs e PipelineIDs.
+func (definitions Definitions) Invalid() []Failure {
+	failures := make([]Failure, 0, len(definitions.invalidAgents)+len(definitions.invalidPipelines))
+	for _, id := range sortedKeys(definitions.invalidPipelines) {
+		failures = append(failures, definitions.invalidPipelines[id])
+	}
+	for _, id := range sortedKeys(definitions.invalidAgents) {
+		failures = append(failures, definitions.invalidAgents[id])
+	}
+	return failures
+}
 
 func (pipeline Pipeline) Stage(id string) (Stage, error) {
 	for _, stage := range pipeline.Stages {
@@ -183,12 +238,22 @@ func ParseAgent(id, file string, data []byte) (Agent, error) {
 		case key != "description":
 			return Agent{}, invalid(file, "unknown-field", key)
 		}
-		if agent.Description, ok = simpleValue(value); !ok {
+		if agent.Description, ok = simpleValue(value); !ok || strings.IndexFunc(value, unicode.IsControl) >= 0 {
+			return Agent{}, invalid(file, "invalid-value", key)
+		}
+		if agent.Description == "" {
+			return Agent{}, invalid(file, "missing-field", key)
+		}
+		if !singleLine(agent.Description) {
 			return Agent{}, invalid(file, "invalid-value", key)
 		}
 	}
 	if agent.Description == "" {
 		return Agent{}, invalid(file, "missing-field", "description")
+	}
+	// O corpo aparece no terminal: sequências de escape são recusadas.
+	if strings.ContainsFunc(body, func(r rune) bool { return unicode.IsControl(r) && r != '\n' && r != '\t' }) {
+		return Agent{}, invalid(file, "invalid-value", "instructions")
 	}
 	if agent.Instructions == "" {
 		return Agent{}, invalid(file, "missing-field", "instructions")
@@ -218,8 +283,11 @@ func ParsePipeline(id, file string, data []byte) (Pipeline, error) {
 	if pipeline.Version != 1 {
 		return Pipeline{}, invalid(file, "invalid-value", "version")
 	}
-	if !singleLine(pipeline.Description) {
+	if strings.TrimSpace(pipeline.Description) == "" {
 		return Pipeline{}, invalid(file, "missing-field", "description")
+	}
+	if !singleLine(pipeline.Description) {
+		return Pipeline{}, invalid(file, "invalid-value", "description")
 	}
 	if len(pipeline.Stages) == 0 || len(pipeline.Stages) > maxStages {
 		return Pipeline{}, invalid(file, "invalid-value", "stages")
@@ -234,8 +302,10 @@ func ParsePipeline(id, file string, data []byte) (Pipeline, error) {
 			return Pipeline{}, invalid(file, "invalid-value", field+"agent")
 		case stage.Access != Read && stage.Access != Write:
 			return Pipeline{}, invalid(file, "invalid-value", field+"access")
-		case !singleLine(stage.Goal):
+		case strings.TrimSpace(stage.Goal) == "":
 			return Pipeline{}, invalid(file, "missing-field", field+"goal")
+		case !singleLine(stage.Goal):
+			return Pipeline{}, invalid(file, "invalid-value", field+"goal")
 		}
 		seen[stage.ID] = true
 	}
@@ -314,7 +384,15 @@ func validID(id string) bool {
 }
 
 func singleLine(value string) bool {
-	return strings.TrimSpace(value) != "" && !strings.ContainsAny(value, "\r\n")
+	if strings.TrimSpace(value) == "" {
+		return false
+	}
+	for _, r := range value {
+		if unicode.IsControl(r) {
+			return false
+		}
+	}
+	return true
 }
 
 func invalid(file, reason, detail string) error {

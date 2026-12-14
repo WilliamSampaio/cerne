@@ -185,6 +185,119 @@ func TestCLIDelegateWriteReportsChangesAndViolations(t *testing.T) {
 	}
 }
 
+func TestCLIDelegateThroughDeclaredRuntime(t *testing.T) {
+	fixture := newDelegationFixture(t)
+	fixture.mustRun(t, "runtime", "add", "mine", "--", "codex", "--m={model}", "--in", "{repository}")
+	fixture.mustRun(t, "runtime", "add", "by-file", "--", "codex", "{task_file}")
+	fixture.mustRun(t, "runtime", "set", "analyst", "mine", "--model", "m1")
+	fixture.mustRun(t, "runtime", "set", "implementer", "by-file")
+	read := []string{"delegate", "read", "--pipeline", "question", "--stage", "analyze", "--task", "tarefa $HOME"}
+	write := []string{"delegate", "write", "--pipeline", "fix", "--stage", "implement", "--authorized", "requested", "--task", "x"}
+	expect := func(environment string, args ...string) delegation.StepResult {
+		t.Helper()
+		status, stdout, stderr := fixture.run(t, fixture.root, []string{environment}, args...)
+		var result delegation.StepResult
+		if err := json.Unmarshal([]byte(stdout), &result); err != nil || status != 0 || stderr != "" || result.Status != "completed" {
+			t.Fatalf("%v: %d %q %q", err, status, stdout, stderr)
+		}
+		if strings.Join(result.Limits, " ") != "reads-not-contained shell-writes-not-contained" {
+			t.Errorf("limites = %v", result.Limits)
+		}
+		return result
+	}
+	audit := func(result delegation.StepResult) string {
+		t.Helper()
+		return readTestFile(t, filepath.Join(fixture.home, ".cerne", "audit", "delegation-"+result.ID+".json"))
+	}
+
+	result := expect("FAKE_AGENT=", read...)
+	if result.Runtime != "mine" || result.Model != "m1" || !strings.Contains(result.Result, "tarefa $HOME") {
+		t.Errorf("leitura = %#v", result)
+	}
+	if record := audit(result); !strings.Contains(record, `"runtime": "mine"`) || !strings.Contains(record, `"model": "m1"`) || !strings.Contains(record, `"status": "completed"`) || strings.Contains(record, "tarefa") {
+		t.Errorf("registro = %s", record)
+	}
+	if result := expect("FAKE_AGENT=args", read...); !strings.HasPrefix(result.Result, "[--m=m1 --in ") || !strings.HasSuffix(result.Result, "source]") {
+		t.Errorf("argumentos = %q", result.Result)
+	}
+
+	result = expect("FAKE_AGENT=write", write...)
+	// Com {task_file}, nada é enviado por stdin.
+	if result.Runtime != "by-file" || result.Model != "" || result.Result != "<<>>" || len(result.Changes) != 1 || result.Changes[0].Path != "unexpected.txt" {
+		t.Errorf("escrita = %#v", result)
+	}
+	if record := audit(result); !strings.Contains(record, `"runtime": "by-file"`) || !strings.Contains(record, `"access": "write"`) || !strings.Contains(record, "unexpected.txt") {
+		t.Errorf("registro = %s", record)
+	}
+}
+
+func TestCLIDelegateRefusesUnsafeHandEditedRuntimes(t *testing.T) {
+	fixture := newDelegationFixture(t)
+	read := []string{"delegate", "read", "--pipeline", "question", "--stage", "analyze", "--task", "x"}
+	settings := func(command, model string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Join(fixture.home, ".cerne"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		writeTestFile(t, delegation.SettingsPath(fixture.home), `{"version":1,"bindings":{"analyst":{"runtime":"mine"`+model+`}},"runtimes":{"mine":{"command":[`+command+`]}}}`)
+	}
+	// O executável existe no repositório, mas um caminho relativo não pode alcançá-lo.
+	agent := "codex"
+	if runtime.GOOS == "windows" {
+		agent += ".exe"
+	}
+	data, err := os.ReadFile(filepath.Join(filepath.Dir(fixture.binary), agent))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(fixture.root, "source", agent), data, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	settings(`"./`+agent+`"`, "")
+	if status, stdout, stderr := fixture.run(t, filepath.Join(fixture.root, "source"), nil, read...); status != 1 || stdout != "" || !strings.Contains(stderr, "runtime-unavailable") {
+		t.Errorf("relativo: %d %q %q", status, stdout, stderr)
+	}
+	for _, test := range []struct{ command, model, code string }{
+		{`"codex","{model}"`, "", "runtime-model-required"},
+		{`"codex"`, `,"model":"m"`, "runtime-model-unsupported"},
+	} {
+		settings(test.command, test.model)
+		status, stdout, _ := fixture.run(t, fixture.root, []string{"FAKE_AGENT=write"}, read...)
+		var result delegation.StepResult
+		if err := json.Unmarshal([]byte(stdout), &result); err != nil || status != 1 || result.Status != "failed" || result.Error != test.code || len(result.Changes) != 0 {
+			t.Errorf("%s: %v, %d %q", test.code, err, status, stdout)
+		}
+	}
+}
+
+func TestCLIDelegateUsesWorkspaceFlowAfterAccept(t *testing.T) {
+	fixture := newDelegationFixture(t)
+	fixture.define(t, "agents/releaser.md", roleDefinition("Prepara versões."))
+	fixture.define(t, "pipelines/release.json", releaseFlow)
+	fixture.mustRun(t, "runtime", "set", "analyst", "codex")
+	decode := func(stdout string) (result delegation.StepResult) {
+		t.Helper()
+		if err := json.Unmarshal([]byte(stdout), &result); err != nil {
+			t.Fatalf("saída não é somente JSON: %v: %q", err, stdout)
+		}
+		return result
+	}
+	status, stdout, stderr := fixture.run(t, fixture.root, nil, "delegate", "read", "--pipeline", "question", "--stage", "analyze", "--task", "x")
+	if result := decode(stdout); status != 0 || result.Status != "completed" || strings.Count(stderr, pendingNotice) != 1 || strings.Count(stderr, "\n") != 1 {
+		t.Fatalf("com aviso: %d %q %q", status, stdout, stderr)
+	}
+	release := []string{"delegate", "read", "--pipeline", "release", "--stage", "prepare", "--task", "x"}
+	if status, stdout, stderr := fixture.run(t, fixture.root, nil, release...); status != 1 || stdout != "" || !strings.Contains(stderr, "pipeline-not-found") {
+		t.Fatalf("antes do aceite: %d %q %q", status, stdout, stderr)
+	}
+	fixture.mustRun(t, "triage", "accept")
+	fixture.mustRun(t, "runtime", "set", "releaser", "codex")
+	status, stdout, stderr = fixture.run(t, fixture.root, nil, release...)
+	if result := decode(stdout); status != 0 || stderr != "" || result.Pipeline != "release" || result.Agent != "releaser" || result.Status != "completed" || !strings.Contains(result.Result, "Corpo do papel.") {
+		t.Fatalf("depois do aceite: %d %q %q", status, stdout, stderr)
+	}
+}
+
 func TestParseDelegateArgsAcceptsTaskStartingWithDash(t *testing.T) {
 	request, _, ok := parseDelegateArgs([]string{"read", "--pipeline", "p", "--stage", "s", "--task", "- item", "--ref", "a", "--ref", "b", "--timeout", "5", "--repo", "api"})
 	if !ok || request.Task != "- item" || len(request.References) != 2 || request.Timeout.Minutes() != 5 || request.Repository != "api" {

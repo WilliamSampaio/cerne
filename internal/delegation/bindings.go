@@ -1,6 +1,10 @@
 package delegation
 
-import "slices"
+import (
+	"path/filepath"
+	"slices"
+	"strings"
+)
 
 const (
 	DefaultTimeoutMinutes = 30
@@ -42,10 +46,29 @@ func (settings Settings) KnownRuntime(name string) bool {
 	return custom || slices.Contains(BuiltinRuntimes, name)
 }
 
+// Command devolve o comando de um runtime declarado, ou nil. Um nome com suporte pronto nunca usa um
+// comando, mesmo que o arquivo editado à mão declare um.
+func (settings Settings) Command(name string) []string {
+	if slices.Contains(BuiltinRuntimes, name) {
+		return nil
+	}
+	return settings.Runtimes[name].Command
+}
+
 // Bind liga agent globalmente ou, com root, em um workspace.
 func (settings *Settings) Bind(root, agent string, binding Binding) error {
 	if !settings.KnownRuntime(binding.Runtime) {
 		return Failure{Code: "runtime-not-found", Detail: binding.Runtime}
+	}
+	if command := settings.Command(binding.Runtime); command != nil {
+		// Um modelo que o comando não recebe seria ignorado, mas apareceria no resultado e na auditoria.
+		usesModel := slices.ContainsFunc(command[1:], func(argument string) bool { return strings.Contains(argument, "{model}") })
+		if usesModel && binding.Model == "" {
+			return Failure{Code: "runtime-model-required", Detail: binding.Runtime}
+		}
+		if !usesModel && binding.Model != "" {
+			return Failure{Code: "runtime-model-unsupported", Detail: binding.Runtime}
+		}
 	}
 	if root == "" {
 		if settings.Bindings == nil {
@@ -72,7 +95,7 @@ func (settings *Settings) Unbind(root, agent string) {
 }
 
 func (settings *Settings) AddRuntime(name string, command []string) error {
-	if !validID(name) || len(command) == 0 || command[0] == "" {
+	if !validID(name) || len(command) == 0 || !validExecutable(command[0]) {
 		return Failure{Code: "runtime-invalid", Detail: name}
 	}
 	if settings.KnownRuntime(name) {
@@ -83,6 +106,12 @@ func (settings *Settings) AddRuntime(name string, command []string) error {
 	}
 	settings.Runtimes[name] = CustomRuntime{Command: command}
 	return nil
+}
+
+// validExecutable aceita um nome, procurado no PATH, ou um caminho absoluto. Um caminho relativo poderia
+// executar um arquivo do repositório.
+func validExecutable(path string) bool {
+	return path != "" && (filepath.IsAbs(path) || filepath.Base(path) == path)
 }
 
 func (settings *Settings) RemoveRuntime(name string) error {

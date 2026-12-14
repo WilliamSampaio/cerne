@@ -168,6 +168,21 @@ func TestRunRefusalsNeverStartTheAgent(t *testing.T) {
 	}
 }
 
+func TestRunRefusesInvalidWorkspaceDefinitionBeforeAudit(t *testing.T) {
+	fixture := newRunFixture(t)
+	file := writeDefinition(t, fixture.request.Workspace.Knowledge, "pipelines", "question.json", "bad")
+	definitions, err := Load(fixture.request.Home, fixture.request.Workspace.Knowledge, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fixture.definitions = definitions
+	_, err = fixture.run()
+	failureAt(t, err, "syntax", file)
+	if fixture.calls != 0 || len(fixture.audits(t)) != 0 {
+		t.Fatalf("chamadas = %d, registros = %v", fixture.calls, fixture.audits(t))
+	}
+}
+
 func TestReferencesStayInsideKnowledgeAndRepository(t *testing.T) {
 	fixture := newRunFixture(t)
 	workspace := fixture.request.Workspace

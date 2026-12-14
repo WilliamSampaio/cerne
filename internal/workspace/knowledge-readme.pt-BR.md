@@ -61,6 +61,11 @@ valor para o usuário, limites e resultados verificáveis antes de planejar a im
 - `policies/` — regras gerais do projeto que trabalhos futuros devem seguir;
 - `runs/` — registros sanitizados de execução e auditoria; não use como diretório geral de notas.
 
+`agents/` e `pipelines/` são coleções opcionais; `cerne init` não as cria.
+`agents/<id>.md` descreve um papel; `pipelines/<id>.json` descreve as etapas de um fluxo usado na triagem de demandas.
+As definições deste repositório só passam a valer em cada máquina após o usuário executar `cerne triage accept`.
+Nenhuma definição pode indicar runtime, modelo, fornecedor, ferramenta ou comando.
+
 Prefira poucos documentos atuais a uma estrutura especulativa.
 
 ## 5. Versione cada repositório de forma independente

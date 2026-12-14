@@ -1,6 +1,7 @@
 package delegation
 
 import (
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -93,17 +94,18 @@ func TestParseAgent(t *testing.T) {
 		t.Fatalf("papel = %#v, %v", agent, err)
 	}
 	for name, test := range map[string]struct{ content, code, reason, detail string }{
-		"sem frontmatter":    {"Do it.", "definition-invalid", "syntax", ""},
-		"sem fechamento":     {"---\ndescription: d\nDo it.", "definition-invalid", "syntax", ""},
-		"sem descrição":      {"---\n\n---\nDo it.", "definition-invalid", "missing-field", "description"},
-		"sem corpo":          {"---\ndescription: d\n---\n", "definition-invalid", "missing-field", "instructions"},
-		"chave desconhecida": {"---\ndescription: d\ncolor: red\n---\nx", "definition-invalid", "unknown-field", "color"},
-		"chave repetida":     {"---\ndescription: d\ndescription: e\n---\nx", "definition-invalid", "syntax", ""},
-		"chave aninhada":     {"---\ndescription: d\n  more: e\n---\nx", "definition-invalid", "syntax", ""},
-		"yaml composto":      {"---\ndescription: |\n---\nx", "definition-invalid", "invalid-value", "description"},
-		"output":             {"---\ndescription: d\noutput: a.json\n---\nx", "definition-invalid", "unsupported-field", "output"},
-		"modelo":             {"---\ndescription: d\nModel: x\n---\nx", "definition-not-neutral", "", "Model"},
-		"ferramentas":        {"---\ntools: x\n---\nx", "definition-not-neutral", "", "tools"},
+		"sem frontmatter":     {"Do it.", "definition-invalid", "syntax", ""},
+		"sem fechamento":      {"---\ndescription: d\nDo it.", "definition-invalid", "syntax", ""},
+		"sem descrição":       {"---\n\n---\nDo it.", "definition-invalid", "missing-field", "description"},
+		"descrição em branco": {"---\ndescription:   \n---\nDo it.", "definition-invalid", "missing-field", "description"},
+		"sem corpo":           {"---\ndescription: d\n---\n", "definition-invalid", "missing-field", "instructions"},
+		"chave desconhecida":  {"---\ndescription: d\ncolor: red\n---\nx", "definition-invalid", "unknown-field", "color"},
+		"chave repetida":      {"---\ndescription: d\ndescription: e\n---\nx", "definition-invalid", "syntax", ""},
+		"chave aninhada":      {"---\ndescription: d\n  more: e\n---\nx", "definition-invalid", "syntax", ""},
+		"yaml composto":       {"---\ndescription: |\n---\nx", "definition-invalid", "invalid-value", "description"},
+		"output":              {"---\ndescription: d\noutput: a.json\n---\nx", "definition-invalid", "unsupported-field", "output"},
+		"modelo":              {"---\ndescription: d\nModel: x\n---\nx", "definition-not-neutral", "", "Model"},
+		"ferramentas":         {"---\ntools: x\n---\nx", "definition-not-neutral", "", "tools"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := ParseAgent("qa", "qa.md", []byte(test.content))
@@ -132,6 +134,7 @@ func TestParsePipeline(t *testing.T) {
 		"passo repetido":     {replace(stage, stage+","+stage), "definition-invalid", "invalid-value", "stages[1].id"},
 		"acesso":             {replace(`"read"`, `"admin"`), "definition-invalid", "invalid-value", "stages[0].access"},
 		"sem objetivo":       {replace(`"goal":"g"`, `"goal":""`), "definition-invalid", "missing-field", "stages[0].goal"},
+		"objetivo em branco": {replace(`"goal":"g"`, `"goal":"  "`), "definition-invalid", "missing-field", "stages[0].goal"},
 		"chave desconhecida": {replace(`"goal":"g"`, `"goal":"g","color":"x"`), "definition-invalid", "syntax", ""},
 		"runtime no passo":   {replace(`"goal":"g"`, `"goal":"g","runtime":"x"`), "definition-not-neutral", "", "runtime"},
 		"comando no topo":    {replace(`"version":1`, `"version":1,"command":["x"]`), "definition-not-neutral", "", "command"},
@@ -156,4 +159,42 @@ func TestPipelineReferencesMustExist(t *testing.T) {
 	expectFailure(t, err, "definition-invalid", "unknown-pipeline", "q")
 	_, err = definitions.Pipeline("missing")
 	expectFailure(t, err, "pipeline-not-found", "", "missing")
+}
+
+func TestVisibleTextRejectsControls(t *testing.T) {
+	for _, value := range []string{"\t", "\u001b", "\u007f", "\u0085"} {
+		_, err := ParseAgent("a", "a.md", []byte("---\ndescription: before"+value+"after\n---\nbody"))
+		expectFailure(t, err, "definition-invalid", "invalid-value", "description")
+		for _, field := range []string{"description", "goal"} {
+			encoded, _ := json.Marshal("before" + value + "after")
+			content := strings.Replace(validPipeline, `"`+field+`":"`+map[string]string{"description": "d", "goal": "g"}[field]+`"`, `"`+field+`":`+string(encoded), 1)
+			_, err := ParsePipeline("p", "p.json", []byte(content))
+			if field == "description" {
+				expectFailure(t, err, "definition-invalid", "invalid-value", field)
+			} else {
+				expectFailure(t, err, "definition-invalid", "invalid-value", "stages[0].goal")
+			}
+		}
+	}
+	for _, field := range []string{"description", "goal"} {
+		encoded, _ := json.Marshal("before\nafter")
+		content := strings.Replace(validPipeline, `"`+field+`":"`+map[string]string{"description": "d", "goal": "g"}[field]+`"`, `"`+field+`":`+string(encoded), 1)
+		_, err := ParsePipeline("p", "p.json", []byte(content))
+		if field == "description" {
+			expectFailure(t, err, "definition-invalid", "invalid-value", field)
+		} else {
+			expectFailure(t, err, "definition-invalid", "invalid-value", "stages[0].goal")
+		}
+	}
+}
+
+func TestParseAgentBodyControls(t *testing.T) {
+	for _, body := range []string{"a\u001b[31mb", "a\u0085b", "a\rb", "a\u0085", "\u001b"} {
+		_, err := ParseAgent("a", "a.md", []byte("---\ndescription: d\n---\n"+body))
+		expectFailure(t, err, "definition-invalid", "invalid-value", "instructions")
+	}
+	agent, err := ParseAgent("a", "a.md", []byte("---\r\ndescription: d\r\n---\r\nOne:\r\n\ttwo\n\nthree\r\n"))
+	if err != nil || agent.Instructions != "One:\n\ttwo\n\nthree" {
+		t.Fatalf("papel = %#v, %v", agent, err)
+	}
 }

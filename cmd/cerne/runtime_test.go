@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/WilliamSampaio/cerne-cli/internal/delegation"
+	"github.com/WilliamSampaio/cerne-cli/internal/localization"
 )
 
 func TestCLIRuntimeBindingsByScope(t *testing.T) {
@@ -68,5 +69,87 @@ func TestCLIRuntimeRefusals(t *testing.T) {
 		if status, stdout, stderr := fixture.run(t, fixture.root, nil, append([]string{"runtime"}, args...)...); status != 2 || stdout != "" || stderr == "" {
 			t.Errorf("%v: %d %q", args, status, stdout)
 		}
+	}
+}
+
+func TestCLIRuntimeUsesAcceptedRolesOnlyWhenNeeded(t *testing.T) {
+	fixture := newDelegationFixture(t)
+	fixture.define(t, "agents/releaser.md", roleDefinition("Prepara versões."))
+	fixture.mustRun(t, "triage", "accept")
+	fixture.mustRun(t, "runtime", "set", "releaser", "codex", "--workspace")
+	if list := fixture.mustRun(t, "runtime", "list"); !strings.Contains(list, "releaser     codex (gpt-6-sol), workspace") {
+		t.Errorf("papel do workspace:\n%s", list)
+	}
+	if status, _, stderr := fixture.run(t, t.TempDir(), nil, "runtime", "set", "releaser", "codex"); status != 1 || !strings.Contains(stderr, "agent-not-found") {
+		t.Errorf("fora do workspace: %d %q", status, stderr)
+	}
+
+	// Sem definições utilizáveis, ainda é possível desfazer escolhas e impedir um runtime.
+	fixture.unsafeGlobal(t)
+	for _, args := range [][]string{{"unset", "releaser", "--workspace"}, {"block", "codex"}, {"unblock", "codex"}, {"add", "mine", "--", "tool"}, {"remove", "mine"}} {
+		if status, _, stderr := fixture.run(t, fixture.root, nil, append([]string{"runtime"}, args...)...); status != 0 || stderr != "" {
+			t.Errorf("%v: %d %q", args, status, stderr)
+		}
+	}
+	for _, args := range [][]string{{"list"}, {"set", "analyst", "codex"}} {
+		if status, stdout, stderr := fixture.run(t, fixture.root, nil, append([]string{"runtime"}, args...)...); status != 1 || stdout != "" || !strings.Contains(stderr, "definition-invalid") {
+			t.Errorf("%v: %d %q %q", args, status, stdout, stderr)
+		}
+	}
+}
+
+func TestCLIRuntimeDeclaredAvailabilityAndNotices(t *testing.T) {
+	fixture := newDelegationFixture(t)
+	// O agente simulado se chama codex; aqui ele é o executável de um runtime declarado.
+	fixture.mustRun(t, "runtime", "add", "mine", "--", "codex", "{model}")
+	fixture.mustRun(t, "runtime", "add", "missing", "--", "cerne-absent-tool")
+	lines := func() map[string]string {
+		states := map[string]string{}
+		for _, line := range strings.Split(fixture.mustRun(t, "runtime", "list"), "\n") {
+			if name, state, ok := strings.Cut(strings.TrimSpace(line), " "); ok {
+				if _, repeated := states[name]; repeated {
+					t.Errorf("%s repetido na lista", name)
+				}
+				states[name] = strings.TrimSpace(state)
+			}
+		}
+		return states
+	}
+	if states := lines(); states["mine"] != "disponível" || states["missing"] == "disponível" || states["missing"] == "" {
+		t.Errorf("estados = %v", states)
+	}
+
+	for _, test := range []struct{ language, unknown, limit, unavailable string }{
+		{"pt-BR", "não consegue limitar o que mine", "podem gravar fora do repositório", "ainda não é possível executar missing"},
+		{"en", "cannot limit what mine", "can write outside the repository", "missing cannot be run yet"},
+	} {
+		environment := []string{"CERNE_LANG=" + test.language}
+		status, stdout, stderr := fixture.run(t, fixture.root, environment, "runtime", "set", "analyst", "mine", "--model", "m")
+		if status != 0 || stderr != "" || !strings.Contains(stdout, test.unknown) || strings.Contains(stdout, test.limit) {
+			t.Errorf("%s declarado: %d %q %q", test.language, status, stdout, stderr)
+		}
+		if status, _, stderr := fixture.run(t, fixture.root, environment, "runtime", "set", "analyst", "missing"); status != 0 || !strings.Contains(stderr, test.unavailable) {
+			t.Errorf("%s ausente: %d %q", test.language, status, stderr)
+		}
+		if _, stdout, _ := fixture.run(t, fixture.root, environment, "runtime", "set", "analyst", "gemini"); !strings.Contains(stdout, test.limit) {
+			t.Errorf("%s gemini: %q", test.language, stdout)
+		}
+		for code, args := range map[string][]string{
+			"runtime-model-required":    {"set", "analyst", "mine"},
+			"runtime-model-unsupported": {"set", "analyst", "missing", "--model", "m"},
+			"runtime-invalid":           {"add", "other", "--", "./tool"},
+		} {
+			messages := localizer{language: localization.Language(test.language)}
+			text := localizedFailure(messages, "delegation", code, code, "").Cause
+			if status, stdout, stderr := fixture.run(t, fixture.root, environment, append([]string{"runtime"}, args...)...); status != 1 || stdout != "" || !strings.Contains(stderr, code) || !strings.Contains(stderr, text) {
+				t.Errorf("%s %s: %d %q %q", test.language, code, status, stdout, stderr)
+			}
+		}
+	}
+
+	// Editado à mão, um nome pronto não muda de comando nem aparece duas vezes.
+	writeTestFile(t, delegation.SettingsPath(fixture.home), `{"version":1,"runtimes":{"codex":{"command":["cerne-absent-tool"]}}}`)
+	if states := lines(); states["codex"] != "disponível" {
+		t.Errorf("estados = %v", states)
 	}
 }
