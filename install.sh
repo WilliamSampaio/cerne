@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-official_repo_url="https://github.com/WilliamSampaio/cerne-cli/releases"
+official_repo_url="https://github.com/WilliamSampaio/cerne/releases"
 repo_url=$official_repo_url
 version=""
 runtime=""

@@ -68,9 +68,9 @@ the repository you intend to change. Cerne does not create commits, pushes, merg
 
 ## Documentation on GitHub
 
-- [Getting started](https://github.com/WilliamSampaio/cerne-cli/blob/master/docs/en/getting-started.md)
-- [Command reference](https://github.com/WilliamSampaio/cerne-cli/blob/master/docs/en/commands.md)
-- [Git inspection and workflow guidance](https://github.com/WilliamSampaio/cerne-cli/blob/master/docs/en/commands.md#cerne-git-inspect)
-- [Troubleshooting](https://github.com/WilliamSampaio/cerne-cli/blob/master/docs/en/troubleshooting.md)
+- [Getting started](https://github.com/WilliamSampaio/cerne/blob/master/docs/en/getting-started.md)
+- [Command reference](https://github.com/WilliamSampaio/cerne/blob/master/docs/en/commands.md)
+- [Git inspection and workflow guidance](https://github.com/WilliamSampaio/cerne/blob/master/docs/en/commands.md#cerne-git-inspect)
+- [Troubleshooting](https://github.com/WilliamSampaio/cerne/blob/master/docs/en/troubleshooting.md)
 
 Do not store secrets or credentials in knowledge or source.

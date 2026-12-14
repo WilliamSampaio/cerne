@@ -19,7 +19,7 @@ profile files.
 
 ```sh
 curl --proto '=https' --tlsv1.2 -fsSL \
-  https://github.com/WilliamSampaio/cerne-cli/releases/latest/download/install.sh | sh
+  https://github.com/WilliamSampaio/cerne/releases/latest/download/install.sh | sh
 ```
 
 ## Global options

@@ -20,7 +20,7 @@ No Linux e macOS, instale o binário standalone estável mais recente sem Go:
 
 ```sh
 curl --proto '=https' --tlsv1.2 -fsSL \
-  https://github.com/WilliamSampaio/cerne-cli/releases/latest/download/install.sh | sh
+  https://github.com/WilliamSampaio/cerne/releases/latest/download/install.sh | sh
 ~/.local/bin/cerne --version
 ```
 
@@ -28,14 +28,14 @@ Para inspecionar o instalador antes:
 
 ```sh
 curl --proto '=https' --tlsv1.2 -fsSL \
-  https://github.com/WilliamSampaio/cerne-cli/releases/latest/download/install.sh
+  https://github.com/WilliamSampaio/cerne/releases/latest/download/install.sh
 ```
 
 Instale uma versão fixa:
 
 ```sh
 curl --proto '=https' --tlsv1.2 -fsSL \
-  https://github.com/WilliamSampaio/cerne-cli/releases/download/vX.Y.Z/install.sh |
+  https://github.com/WilliamSampaio/cerne/releases/download/vX.Y.Z/install.sh |
   sh -s -- --version vX.Y.Z
 ```
 
@@ -126,7 +126,7 @@ Para instalar também as skills opcionais do Cerne para um agente, use o instala
 
 ```sh
 curl --proto '=https' --tlsv1.2 -fsSL \
-  https://github.com/WilliamSampaio/cerne-cli/releases/latest/download/install.sh |
+  https://github.com/WilliamSampaio/cerne/releases/latest/download/install.sh |
   sh -s -- --runtime codex
 ```
 
