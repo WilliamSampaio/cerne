@@ -51,6 +51,7 @@ const Conduct = `How to conduct this flow:
 - If a stage is refused or fails, tell the user the cause. Never switch executors silently; you may offer to do the stage yourself.
 - On a violation, stop and report it. Do not revert anything on your own.
 - If the review finds problems, return the work to implementation once at most. If they remain, stop and present the situation.
+- For an idea, present one recommendation. If specify, require fresh explicit authorization before starting a specification; the idea or prior consent does not count. Stop if declined or unanswered.
 - If an improvement needs scope decisions or changes public behavior, propose a specification before implementing.
 - Moving to another flow that writes requires the user's confirmation. Never commit or push as part of a flow.
 - At the end, report the result, who executed each stage, what changed, what was verified and what is pending. Do not present as verified what nobody verified.

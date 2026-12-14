@@ -40,6 +40,53 @@ func TestBuiltinDefinitionsAreValid(t *testing.T) {
 	}
 }
 
+func TestBuiltinIdeaUsesReadOnlyAdvisor(t *testing.T) {
+	definitions, err := Builtin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pipeline, err := definitions.Pipeline("idea")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pipeline.Stages) != 1 {
+		t.Fatalf("passos da ideia = %d; quero 1", len(pipeline.Stages))
+	}
+	for _, stage := range pipeline.Stages {
+		if stage.ID != "assess" || stage.Agent != "advisor" || stage.Access != Read {
+			t.Errorf("passo da ideia = %#v; quero assess/advisor/read", stage)
+		}
+	}
+	if got := strings.Join(pipeline.Next, " "); got != "improvement" {
+		t.Errorf("próximo fluxo da ideia = %q; quero improvement", got)
+	}
+}
+
+func TestBuiltinAdvisorRecommendations(t *testing.T) {
+	definitions, err := Builtin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	advisor, err := definitions.Agent("advisor")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(advisor.Instructions, "exactly one recommendation") {
+		t.Error("papel advisor não exige uma única recomendação")
+	}
+	var identifiers []string
+	for _, line := range strings.Split(advisor.Instructions, "\n") {
+		if rest, ok := strings.CutPrefix(line, "- `"); ok {
+			if id, _, ok := strings.Cut(rest, "`:"); ok {
+				identifiers = append(identifiers, id)
+			}
+		}
+	}
+	if got := strings.Join(identifiers, " "); got != "explore reshape park drop specify" {
+		t.Errorf("recomendações do advisor = %q", got)
+	}
+}
+
 func TestParseAgent(t *testing.T) {
 	agent, err := ParseAgent("qa", "qa.md", []byte("---\r\ndescription: 'Checks: results'\r\n---\r\n\r\nDo it.\r\n"))
 	if err != nil || agent.Description != "Checks: results" || agent.Instructions != "Do it." {

@@ -89,3 +89,21 @@ func TestConductEscalatesCodexWrites(t *testing.T) {
 	}
 	t.Fatal("condução sem instrução de execução do comando")
 }
+
+func TestConductRequiresFreshAuthorizationForIdeaSpecification(t *testing.T) {
+	for _, line := range strings.Split(Conduct, "\n") {
+		if !strings.Contains(line, "For an idea") {
+			continue
+		}
+		for _, expected := range []string{
+			"one recommendation", "specify", "fresh explicit authorization",
+			"before starting a specification", "prior consent", "declined or unanswered",
+		} {
+			if !strings.Contains(line, expected) {
+				t.Errorf("regra da ideia sem %q", expected)
+			}
+		}
+		return
+	}
+	t.Fatal("condução sem regra para a ideia")
+}
