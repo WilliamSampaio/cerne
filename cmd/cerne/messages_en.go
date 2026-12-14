@@ -219,10 +219,11 @@ Declared origins:
   cerne origin set. Shows each repository's name, origin, and destination and
   asks for confirmation before cloning. Answer y or yes (s or sim) to authorize;
   any other answer cancels and rolls back the restore.
-  --use-declared-origins authorizes these origins in advance, without a prompt,
-  and is required when the input is not a terminal. With --clone or --source, the
-  given choice applies to source, and the flag authorizes only the other
-  repositories. Repositories that were not obtained are listed at the end.
+  --use-declared-origins authorizes these origins in advance, without a prompt.
+  Without --clone or --source, the flag is required when the input is not a
+  terminal. With --clone or --source, the given choice applies to source, and
+  the flag authorizes only the other repositories. Repositories that were not
+  obtained are listed at the end.
 
 Safety:
   The destination must be absent and is never replaced. Restore uses private
@@ -231,7 +232,8 @@ Safety:
 
 Output:
   Success and help use stdout. Failures, plan, and prompt use stderr.
-  Status 0: success or help; 1: operational failure; 2: invalid usage or origin.
+  Status 0: success or help; 1: operational failure, including an invalid origin
+  in the manifest; 2: invalid usage or an invalid origin in the arguments.
 
 Effects:
   Does not push, merge, perform an additional fetch, install, deploy, or run a

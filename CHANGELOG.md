@@ -9,6 +9,13 @@ All notable changes to Cerne are documented in this file. This project follows
 
 - Bash and zsh completion now suggest `source` after `cerne origin set` and `cerne origin unset`.
 
+### Fixed
+
+- `cerne restore --help` now states that `--use-declared-origins` is required without a terminal only
+  when neither `--clone` nor `--source` is given.
+- `cerne restore --help` and the command reference now state that an invalid origin exits with status `2`
+  when given as an argument and with status `1` when declared in the manifest.
+
 ## 0.16.0 - 2026-12-14
 
 ### Changed

@@ -86,8 +86,9 @@ Cada tentativa válida inicia antes do Git um registro privado e sanitizado em `
 Origens, credenciais, saída Git, argumentos, ambiente e paths absolutos dos repositórios são
 excluídos. Autenticação e redirects continuam sob responsabilidade do Git externo. Falhas revertem
 somente artefatos cuja identidade ainda pertença à tentativa; repetir o comando é a retomada
-suportada, sem `--resume`. Sucesso/ajuda usam stdout e status `0`, falhas operacionais stderr/status
-`1` e uso/origem inválida stderr/status `2`. Restore autoriza somente os
+suportada, sem `--resume`. Sucesso/ajuda usam stdout e status `0`, falhas operacionais, inclusive
+origem inválida no manifesto, stderr/status `1`, e uso inválido ou origem inválida nos argumentos
+stderr/status `2`. Restore autoriza somente os
 clones informados ou confirmados e não autoriza workflow, agente, push, merge,
 fetch extra, submódulo, instalação, publicação ou deploy.
 

@@ -35,10 +35,11 @@ Origens declaradas:
   cerne origin set. Mostra nome, origem e destino de cada repositório e pede
   confirmação antes de cloná-los. Responda s ou sim (y ou yes) para autorizar;
   qualquer outra resposta cancela e desfaz a restauração.
-  --use-declared-origins autoriza previamente essas origens, sem pergunta, e é
-  obrigatório quando a entrada não é um terminal. Com --clone ou --source, a
-  escolha informada vale para o source, e a flag autoriza somente os demais
-  repositórios. Os que não forem obtidos são listados ao final.
+  --use-declared-origins autoriza previamente essas origens, sem pergunta.
+  Sem --clone nem --source, a flag é obrigatória quando a entrada não é um
+  terminal. Com --clone ou --source, a escolha informada vale para o source,
+  e a flag autoriza somente os demais repositórios. Os que não forem obtidos
+  são listados ao final.
 
 Segurança:
   O destino deve estar ausente e nunca é substituído. A restauração usa staging
@@ -47,7 +48,8 @@ Segurança:
 
 Saídas:
   Sucesso e ajuda usam stdout. Falhas, plano e pergunta usam stderr.
-  Status 0: sucesso ou ajuda; 1: falha operacional; 2: uso ou origem inválida.
+  Status 0: sucesso ou ajuda; 1: falha operacional, inclusive origem inválida no
+  manifesto; 2: uso inválido ou origem inválida nos argumentos.
 
 Efeitos:
   Não faz push, merge, fetch adicional, instalação, deploy ou execução de

@@ -88,8 +88,9 @@ Cada intento válido inicia antes de Git un registro privado y saneado en `~/.ce
 excluyen orígenes, credenciales, salida Git, argumentos, entorno y rutas absolutas de repositorios.
 La autenticación y los redirects siguen siendo comportamiento del Git externo. Los fallos revierten
 solo artefactos cuya identidad aún pertenece al intento; repetir el comando es la recuperación
-soportada, sin `--resume`. Éxito/ayuda usan stdout y estado `0`, fallos operativos stderr/`1`, y uso
-u origen inválido stderr/`2`. Restore autoriza solo los clones indicados o
+soportada, sin `--resume`. Éxito/ayuda usan stdout y estado `0`, fallos operativos, incluido
+un origen inválido en el manifiesto, stderr/`1`, y uso inválido u origen inválido en los argumentos
+stderr/`2`. Restore autoriza solo los clones indicados o
 confirmados y no autoriza workflow, agente, push, merge, fetch extra,
 submódulos, instalación, publicación ni deploy.
 

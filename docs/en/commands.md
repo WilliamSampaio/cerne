@@ -85,8 +85,9 @@ Each valid attempt starts one private, redacted record in `~/.cerne/audit` befor
 credentials, Git output, arguments, environment, and absolute repository paths are excluded. Clone
 authentication and redirects remain external Git behavior. Failure rolls back only artifacts whose
 identity still belongs to the attempt; retrying the command is the supported recovery—there is no
-resume mode. Success/help use stdout and status `0`, operational failures use stderr/status `1`, and
-invalid usage or origins use stderr/status `2`. Restore authorizes only the stated or confirmed clone(s)
+resume mode. Success/help use stdout and status `0`, operational failures, including
+an invalid origin in the manifest, use stderr/status `1`, and invalid usage or an invalid origin in the
+arguments uses stderr/status `2`. Restore authorizes only the stated or confirmed clone(s)
 or local inspection: no workflow setup, agent, push, merge, extra fetch, submodule, install, publish, or deploy.
 
 ```sh

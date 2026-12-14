@@ -123,6 +123,24 @@ func TestRestoreDeclaredRequiresAuthorizationWithoutTerminal(t *testing.T) {
 	}
 }
 
+func TestRestoreInvalidOriginStatusDependsOnWhereItWasGiven(t *testing.T) {
+	const invalid = "http://example.invalid/shop/api.git"
+	fixture := newDeclaredRestore(t, "", false)
+	if status, _, stderr := fixture.run("--clone", invalid); status != 2 || !strings.Contains(stderr, "uso: ") {
+		t.Fatalf("argumento: status = %d\nstderr = %q", status, stderr)
+	}
+	fixture.knowledge = createRestoreGitRepository(t, map[string]string{
+		"cerne.json": `{"name":"shop","version":2,"repositories":[` +
+			`{"name":"source","path":"../shop/api","primary":true,"origin":"` + invalid + `"}]}`,
+		"product/.gitkeep": "", "specs/.gitkeep": "", "decisions/.gitkeep": "",
+		"policies/.gitkeep": "", "runs/.gitkeep": "",
+	})
+	status, _, stderr := fixture.run("--use-declared-origins")
+	if status != 1 || !strings.Contains(stderr, "origem declarada não é permitida") || len(fixture.cloned) != 0 {
+		t.Fatalf("manifesto: status = %d\nstderr = %q\nclones = %v", status, stderr, fixture.cloned)
+	}
+}
+
 func TestRestoreDeclaredFlagSkipsPrompt(t *testing.T) {
 	fixture := newDeclaredRestore(t, "", false)
 	restoreInput = failingReader{t}
