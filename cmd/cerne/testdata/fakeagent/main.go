@@ -12,6 +12,9 @@ import (
 func main() {
 	task, _ := io.ReadAll(os.Stdin)
 	switch os.Getenv("FAKE_AGENT") {
+	case "args":
+		fmt.Print(os.Args[1:])
+		return
 	case "fail":
 		fmt.Fprintln(os.Stderr, "sem cota")
 		os.Exit(1)

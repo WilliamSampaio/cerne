@@ -92,6 +92,26 @@ func TestCLIDelegateReadReturnsResultWithoutStoringIt(t *testing.T) {
 	}
 }
 
+func TestCLIDelegatePassesDefaultCodexModel(t *testing.T) {
+	fixture := newDelegationFixture(t)
+	fixture.mustRun(t, "runtime", "set", "analyst", "codex")
+	if list := fixture.mustRun(t, "runtime", "list"); !strings.Contains(list, "codex (gpt-6-sol), global") {
+		t.Fatalf("runtime list sem modelo padrão:\n%s", list)
+	}
+	status, stdout, stderr := fixture.run(t, fixture.root, []string{"FAKE_AGENT=args"}, "delegate", "read", "--pipeline", "question", "--stage", "analyze", "--task", "x")
+	var result delegation.StepResult
+	if err := json.Unmarshal([]byte(stdout), &result); err != nil || status != 0 || stderr != "" {
+		t.Fatalf("delegação: %v, %d, %q, %q", err, status, stdout, stderr)
+	}
+	if result.Model != delegation.DefaultCodexModel || !strings.Contains(result.Result, "-m gpt-6-sol") {
+		t.Fatalf("modelo no resultado ou argumentos do runtime: %s", stdout)
+	}
+	entries := auditEntries(t, fixture.home)
+	if len(entries) != 1 || !strings.Contains(readTestFile(t, filepath.Join(fixture.home, ".cerne", "audit", entries[0].Name())), `"model": "gpt-6-sol"`) {
+		t.Fatal("registro sem modelo padrão")
+	}
+}
+
 func TestCLIDelegateFailures(t *testing.T) {
 	fixture := newDelegationFixture(t)
 	fixture.mustRun(t, "runtime", "set", "analyst", "codex")

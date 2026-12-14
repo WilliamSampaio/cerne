@@ -120,6 +120,7 @@ Scope:
   --workspace applies to the current workspace and takes precedence. block and
   unblock always apply to the current workspace. A role without a runtime is
   performed by the chat itself.
+  Without --model, Codex uses gpt-6-sol; others use their own defaults.
 
 Privacy:
   The task and the files an agent reads may be sent to its vendor.

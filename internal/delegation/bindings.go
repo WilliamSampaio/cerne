@@ -5,6 +5,7 @@ import "slices"
 const (
 	DefaultTimeoutMinutes = 30
 	MaxTimeoutMinutes     = 240
+	DefaultCodexModel     = "gpt-6-sol"
 )
 
 // BuiltinRuntimes são os runtimes com suporte pronto.
@@ -19,13 +20,17 @@ type ResolvedBinding struct {
 // Resolve devolve quem executa agent em root. Sem ligação, quem cumpre o papel é o próprio chat.
 // root vazio considera somente as ligações globais.
 func (settings Settings) Resolve(root, agent string) (ResolvedBinding, bool) {
+	binding, ok := settings.Bindings[agent]
+	origin := OriginGlobal
 	if root != "" {
-		if binding, ok := settings.Workspaces[CanonicalRoot(root)].Bindings[agent]; ok {
-			return ResolvedBinding{Binding: binding, Origin: OriginWorkspace}, true
+		if workspaceBinding, found := settings.Workspaces[CanonicalRoot(root)].Bindings[agent]; found {
+			binding, ok, origin = workspaceBinding, true, OriginWorkspace
 		}
 	}
-	binding, ok := settings.Bindings[agent]
-	return ResolvedBinding{Binding: binding, Origin: OriginGlobal}, ok
+	if ok && binding.Runtime == "codex" && binding.Model == "" {
+		binding.Model = DefaultCodexModel
+	}
+	return ResolvedBinding{Binding: binding, Origin: origin}, ok
 }
 
 func (settings Settings) Blocked(root, runtime string) bool {

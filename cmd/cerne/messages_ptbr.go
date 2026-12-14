@@ -66,6 +66,7 @@ Alcance:
   --workspace vale para o workspace atual e prevalece. block e unblock valem
   sempre para o workspace atual. Um papel sem runtime é cumprido pelo próprio
   chat.
+  Sem --model, o Codex usa gpt-6-sol; os demais usam o próprio padrão.
 
 Privacidade:
   A tarefa e os arquivos que um agente lê podem ser enviados ao fornecedor dele.
