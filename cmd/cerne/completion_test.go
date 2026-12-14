@@ -119,6 +119,8 @@ func TestBashCompletionSuggestsThirdAndFourthLevelValues(t *testing.T) {
 		{"cerne config set", 3, []string{"language"}},
 		{"cerne config get", 3, []string{"language"}},
 		{"cerne config unset", 3, []string{"language"}},
+		{"cerne origin set", 3, []string{"source"}},
+		{"cerne origin unset", 3, []string{"source"}},
 		{"cerne skill install", 3, []string{"claude", "codex", "gemini"}},
 		{"cerne skill install codex", 4, []string{"cerne-context", "cerne-git-workflow", "cerne-product-discovery", "repo-polish"}},
 		{"cerne skill install claude", 4, []string{"cerne-context", "cerne-git-workflow", "cerne-product-discovery", "repo-polish"}},
@@ -151,6 +153,23 @@ func TestBashCompletionSuggestsThirdAndFourthLevelValues(t *testing.T) {
 				t.Fatalf("%s <TAB> = %v, want no suggestions", c.compWords, got)
 			}
 		})
+	}
+}
+
+func TestZshCompletionSuggestsOriginSource(t *testing.T) {
+	for language, description := range map[localization.Language]string{
+		localization.English:          "Main repository",
+		localization.PortugueseBrazil: "Repositório principal",
+	} {
+		script := zshCompletionScriptText(localizer{language: language})
+		_, third, _ := strings.Cut(script, "CURRENT == 4")
+		third, _, _ = strings.Cut(third, "CURRENT == 5")
+		want := `"origin set"|"origin unset") values=(
+      'source:` + description + `'
+      ) ;;`
+		if !strings.Contains(third, want) {
+			t.Errorf("%s: missing third-level completion %q", language, want)
+		}
 	}
 }
 

@@ -54,6 +54,9 @@ var secondLevelCompletionItems = []struct {
 // argument "language" (config manages no other key).
 var configLanguageCompletionItems = []completionItem{{"language", "completion.desc.config.language"}}
 
+// Only the main repository name is known without reading the manifest.
+var originSourceCompletionItems = []completionItem{{"source", "completion.desc.origin.source"}}
+
 // Third level after "skill install", and the value accepted by "--runtime" wherever it appears
 // (workflow setup, git inspect).
 var agentCompletionItems = []completionItem{
@@ -99,6 +102,7 @@ const bashCompletionTemplate = `_cerne_completions() {
   if [ "$COMP_CWORD" -eq 3 ]; then
     case "${COMP_WORDS[1]} ${COMP_WORDS[2]}" in
       "config set"|"config get"|"config unset") COMPREPLY=( $(compgen -W "%s" -- "${COMP_WORDS[3]}") ) ;;
+      "origin set"|"origin unset") COMPREPLY=( $(compgen -W "%s" -- "${COMP_WORDS[3]}") ) ;;
       "skill install") COMPREPLY=( $(compgen -W "%s" -- "${COMP_WORDS[3]}") ) ;;
     esac
     return
@@ -128,6 +132,7 @@ func bashCompletionScriptText() string {
 		completionSubcommands,
 		strings.TrimSuffix(cases.String(), "\n"),
 		completionNames(configLanguageCompletionItems),
+		completionNames(originSourceCompletionItems),
 		agentNames,
 		agentNames,
 		completionNames(geminiSkillNameCompletionItems),
@@ -158,6 +163,9 @@ _cerne() {
     local -a values
     case "${words[2]} ${words[3]}" in
       "config set"|"config get"|"config unset") values=(
+%s
+      ) ;;
+      "origin set"|"origin unset") values=(
 %s
       ) ;;
       "skill install") values=(
@@ -228,6 +236,7 @@ func zshCompletionScriptText(messages localizer) string {
 		subcommands.String(),
 		strings.TrimSuffix(cases.String(), "\n"),
 		zshDescribeBlock(configLanguageCompletionItems, messages),
+		zshDescribeBlock(originSourceCompletionItems, messages),
 		agentBlock,
 		agentBlock,
 		zshDescribeBlock(geminiSkillNameCompletionItems, messages),
