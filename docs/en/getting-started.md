@@ -3,6 +3,8 @@
 **English** · [Português (Brasil)](../pt-BR/getting-started.md) ·
 [Español](../es/getting-started.md)
 
+For Cerne v0.16.0 (manifest v2). [Suggest a correction](https://github.com/WilliamSampaio/cerne/issues/new).
+
 Cerne manages a software workspace containing two independent Git repositories:
 
 - `knowledge` stores product context, decisions, policies, and execution records. It is normally

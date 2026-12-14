@@ -31,7 +31,15 @@ O Cerne segue algumas regras duradouras:
 - segredos e credenciais nunca devem ser armazenados nos repositórios administrados.
 
 A versão atual é deliberadamente local. Ela não chama agentes de IA, administra serviços de
-hospedagem, publica ou realiza deploy. Só acessa uma origem Git com `init --clone` explícito.
+hospedagem, publica ou realiza deploy. Somente operações explícitas de `init --clone`,
+`restore` e `skill install` podem acessar uma origem remota.
+
+A primeira linha da saída confirma que o Cerne criou o workspace.
+
+```console
+$ cerne --lang pt-BR init example
+Workspace "example" criado.
+```
 
 ## Requisitos
 
@@ -389,12 +397,14 @@ Contribuições são bem-vindas:
 2. Crie uma branch focada e mantenha as regras de domínio fora da impressão do terminal.
 3. Adicione ou atualize um teste que falhe sem a mudança proposta.
 4. Execute `gofmt`, `go vet ./...` e `go test -count=1 ./...`.
-5. Abra um pull request explicando o objetivo, a issue ou artefato em `specs/`, os comandos de
+5. Abra um pull request explicando o objetivo, a issue, os comandos de
    validação e qualquer impacto de compatibilidade no CLI.
 
 Use assuntos curtos no estilo Conventional Commits, como `feat: add command` ou
-`fix: preserve manifest`. Consulte [AGENTS.md](AGENTS.md) para regras de contribuição e a
-[constituição do projeto](.specify/memory/constitution.md) para governança e compatibilidade.
+`fix: preserve manifest`.
+
+Para dúvidas e relatos de erros, [abra uma issue](https://github.com/WilliamSampaio/cerne/issues/new).
+
 O histórico de versões está documentado em [CHANGELOG.md](CHANGELOG.md).
 
 ## Roadmap e escopo
@@ -406,7 +416,7 @@ implementação, validação e manutenção, sem depender de modelos, agentes ou
 específicos.
 
 Administração de hospedagem remota, commits automáticos, push, pull request, merge, publicação,
-deploy, interface gráfica, saída JSON e execução de IA não fazem parte do CLI atual.
+deploy, interface gráfica e execução de IA não fazem parte do CLI atual.
 
 ## Licença
 

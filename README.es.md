@@ -32,7 +32,15 @@ Cerne sigue algunas reglas duraderas:
 - los secretos y credenciales nunca deben almacenarse en los repositorios administrados.
 
 La versión actual es deliberadamente local. No llama agentes de IA, administra servicios de
-alojamiento, publica ni despliega. Solo accede a un origen Git con `init --clone` explícito.
+alojamiento, publica ni despliega. Solo las operaciones explícitas de `init --clone`,
+`restore` y `skill install` pueden acceder a un origen remoto.
+
+La primera línea de la salida en inglés confirma que Cerne creó el espacio de trabajo.
+
+```console
+$ cerne --lang en init example
+Created workspace "example".
+```
 
 ## Requisitos
 
@@ -398,12 +406,14 @@ Las contribuciones son bienvenidas:
 2. Crea una branch enfocada y mantén las reglas de dominio fuera de la impresión del terminal.
 3. Añade o actualiza una prueba que falle sin el cambio propuesto.
 4. Ejecuta `gofmt`, `go vet ./...` y `go test -count=1 ./...`.
-5. Abre un pull request explicando el objetivo, el issue o artefacto en `specs/`, los comandos de
+5. Abre un pull request explicando el objetivo, el issue, los comandos de
    validación y cualquier impacto de compatibilidad en la CLI.
 
 Usa asuntos cortos al estilo Conventional Commits, como `feat: add command` o
-`fix: preserve manifest`. Consulta [AGENTS.md](AGENTS.md) para las reglas de contribución y la
-[constitución del proyecto](.specify/memory/constitution.md) para gobernanza y compatibilidad.
+`fix: preserve manifest`.
+
+Para preguntas e informes de errores, [abre una incidencia](https://github.com/WilliamSampaio/cerne/issues/new).
+
 El historial de versiones está documentado en [CHANGELOG.md](CHANGELOG.md).
 
 ## Roadmap y alcance
@@ -415,8 +425,7 @@ documentación, implementación, validación y mantenimiento, sin depender de mo
 proveedores específicos.
 
 La administración de alojamiento remoto, commits automáticos, push, pull requests, merge,
-publicación, despliegue, interfaz gráfica, salida JSON y ejecución de IA no forman parte de la CLI
-actual.
+publicación, despliegue, interfaz gráfica y ejecución de IA no forman parte de la CLI actual.
 
 ## Licencia
 

@@ -31,7 +31,15 @@ Cerne is built on a few durable rules:
 - secrets and credentials must never be stored in managed repositories.
 
 The current version is intentionally local. It does not call AI agents, manage hosting services,
-publish, or deploy. It contacts a Git origin only for an explicit `init --clone`.
+publish, or deploy. Only explicit `init --clone`, `restore`, and
+`skill install` operations may contact a remote origin.
+
+The first line of output confirms that Cerne created the workspace.
+
+```console
+$ cerne --lang en init example
+Created workspace "example".
+```
 
 ## Requirements
 
@@ -390,12 +398,13 @@ Contributions are welcome:
 2. Create a focused branch and keep domain rules out of terminal rendering.
 3. Add or update a test that fails without the behavior change.
 4. Run `gofmt`, `go vet ./...`, and `go test -count=1 ./...`.
-5. Open a pull request describing the intent, linked issue or `specs/` artifact, validation
+5. Open a pull request describing the intent, linked issue, validation
    commands, and any CLI compatibility impact.
 
 Use short Conventional Commit-style subjects such as `feat: add command` or `fix: preserve manifest`.
-See [AGENTS.md](AGENTS.md) for repository-specific contributor rules and
-[the project constitution](.specify/memory/constitution.md) for governance and compatibility rules.
+
+For questions and bug reports, [open an issue](https://github.com/WilliamSampaio/cerne/issues/new).
+
 Release history is documented in [CHANGELOG.md](CHANGELOG.md).
 
 ## Roadmap and scope
@@ -407,7 +416,7 @@ validation, and maintenance while remaining independent of specific AI models, a
 providers.
 
 Remote hosting management, automatic commits, push, pull requests, merge, publication,
-deployment, GUI, JSON output, and AI execution are not part of the current CLI.
+deployment, GUI, and AI execution are not part of the current CLI.
 
 ## License
 
