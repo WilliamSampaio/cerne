@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"slices"
 	"strings"
@@ -148,6 +149,64 @@ func TestRunLimitsWritesToTheRepository(t *testing.T) {
 			var got struct{ Args []string }
 			if err := json.Unmarshal([]byte(result.Output), &got); err != nil || !check(got.Args) {
 				t.Fatalf("argumentos = %v, %v", got.Args, err)
+			}
+		})
+	}
+}
+
+func TestClaudeSandbox(t *testing.T) {
+	repository := t.TempDir()
+	originalOS := claudeOS
+	t.Cleanup(func() { claudeOS = originalOS })
+	for _, test := range []struct {
+		name, system, missing string
+		write, sandbox        bool
+	}{
+		{"escrita", "linux", "", true, true},
+		{"sem bwrap", "linux", "bwrap", true, false},
+		{"sem socat", "linux", "socat", true, false},
+		{"macOS", "darwin", "", true, false},
+		{"Windows", "windows", "", true, false},
+		{"leitura", "linux", "", false, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			claudeOS = test.system
+			dir := t.TempDir()
+			t.Setenv("PATH", dir)
+			for _, name := range []string{"bwrap", "socat"} {
+				if name == test.missing {
+					continue
+				}
+				if runtime.GOOS == "windows" {
+					name += ".exe"
+				}
+				if err := os.WriteFile(filepath.Join(dir, name), nil, 0o700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			args := claude.arguments(Request{Repository: repository, Write: test.write})
+			if test.write && !slices.Equal(Limits("claude", true), []string{LimitReads, LimitShellWrites}) {
+				t.Errorf("limites = %v", Limits("claude", true))
+			}
+			i := slices.Index(args, "--settings")
+			if !test.sandbox {
+				if i >= 0 {
+					t.Fatalf("sandbox inesperado: %v", args)
+				}
+				return
+			}
+			if i < 0 || i+1 >= slices.Index(args, "--allowedTools") || slices.Index(args, "--allowedTools") >= slices.Index(args, "--disallowedTools") {
+				t.Fatalf("argumentos = %v", args)
+			}
+			want := map[string]any{"sandbox": map[string]any{
+				"enabled": true, "failIfUnavailable": true, "autoAllowBashIfSandboxed": true,
+				"allowUnsandboxedCommands": false,
+				"network":                  map[string]any{"allowAllUnixSockets": true},
+				"filesystem":               map[string]any{"denyWrite": []any{filepath.Join(repository, ".git")}},
+			}}
+			var got map[string]any
+			if err := json.Unmarshal([]byte(args[i+1]), &got); err != nil || !reflect.DeepEqual(got, want) {
+				t.Fatalf("settings = %s, %v", args[i+1], err)
 			}
 		})
 	}

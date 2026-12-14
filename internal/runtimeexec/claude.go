@@ -4,9 +4,13 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
+
+var claudeOS = runtime.GOOS
 
 // claude, para ler, recebe somente ferramentas de leitura e alcança o repositório e as referências. Para
 // escrever, edita só o repositório, mas um comando de shell ainda alcança outros arquivos.
@@ -22,6 +26,20 @@ var claude = adapter{
 		arguments := []string{
 			"-p", "--no-session-persistence", "--strict-mcp-config",
 			"--permission-mode", "dontAsk", "--tools", tools,
+		}
+		if request.Write && claudeSandboxAvailable() {
+			git, err := filepath.Abs(filepath.Join(request.Repository, ".git"))
+			if err == nil {
+				settings, _ := json.Marshal(map[string]any{"sandbox": map[string]any{
+					"enabled":                  true,
+					"failIfUnavailable":        true,
+					"autoAllowBashIfSandboxed": true,
+					"allowUnsandboxedCommands": false,
+					"network":                  map[string]bool{"allowAllUnixSockets": true},
+					"filesystem":               map[string][]string{"denyWrite": {git}},
+				}})
+				arguments = append(arguments, "--settings", string(settings))
+			}
 		}
 		if len(allowed) > 0 {
 			arguments = append(append(arguments, "--allowedTools"), allowed...)
@@ -50,7 +68,17 @@ var claude = adapter{
 		}
 		return response.Result, nil
 	},
+	// Mesmo com sandbox, o shell pode agir fora dele pelos sockets do usuário.
 	writeLimits: []string{LimitReads, LimitShellWrites},
+}
+
+func claudeSandboxAvailable() bool {
+	if claudeOS != "linux" {
+		return false
+	}
+	_, bwrapErr := exec.LookPath("bwrap")
+	_, socatErr := exec.LookPath("socat")
+	return bwrapErr == nil && socatErr == nil
 }
 
 // claudeDeniedGit são os comandos Git que alteram o repositório ou o remoto. "-*" cobre opções antes do

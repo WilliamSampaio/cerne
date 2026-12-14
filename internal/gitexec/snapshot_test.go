@@ -59,6 +59,9 @@ func TestSnapshotRevealsEachKindOfChange(t *testing.T) {
 		"hook":                  {func(t *testing.T, d string) { snapshotWrite(t, filepath.Join(d, ".git", "hooks", "pre-commit"), "x") }, []string{"Hooks"}},
 		"diretório de hooks":    {func(t *testing.T, d string) { snapshotGit(t, d, "config", "core.hooksPath", "hooks") }, []string{"Config", "Hooks"}},
 		"somente data alterada": {func(t *testing.T, d string) { snapshotWrite(t, filepath.Join(d, "b.txt"), "b") }, nil},
+		"config.worktree": {func(t *testing.T, d string) {
+			snapshotWrite(t, filepath.Join(d, ".git", "config.worktree"), "[alias]\n x = y\n")
+		}, []string{"Config"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			directory := prepare(t)
@@ -85,6 +88,47 @@ func TestSnapshotRevealsEachKindOfChange(t *testing.T) {
 				t.Fatalf("campos = %v; quero %v", fields, test.fields)
 			}
 		})
+	}
+}
+
+func TestSnapshotIgnoresEmptyWorktreeConfigAndHooksDirectory(t *testing.T) {
+	read, err := FindSnapshotReader()
+	if err != nil {
+		t.Skip("Git não está disponível")
+	}
+	directory := t.TempDir()
+	snapshotGit(t, directory, "init", "-q", "-b", "main", "--template=")
+	before, err := read(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	config := filepath.Join(directory, ".git", "config.worktree")
+	hooks := filepath.Join(directory, ".git", "hooks")
+	snapshotWrite(t, config, "")
+	if err := os.Mkdir(hooks, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	empty, err := read(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if empty.Config != before.Config {
+		t.Error("config.worktree vazio alterou Config")
+	}
+	if empty.Hooks != before.Hooks {
+		t.Error("diretório de hooks vazio alterou Hooks")
+	}
+	snapshotWrite(t, config, "[alias]\n x = y\n")
+	snapshotWrite(t, filepath.Join(hooks, "config.worktree"), "")
+	after, err := read(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.Config == empty.Config {
+		t.Error("conteúdo de config.worktree não alterou Config")
+	}
+	if after.Hooks == empty.Hooks {
+		t.Error("arquivo vazio em hooks não alterou Hooks")
 	}
 }
 

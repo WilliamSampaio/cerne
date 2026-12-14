@@ -73,7 +73,17 @@ func readSnapshot(git, directory string) (Snapshot, error) {
 	if err != nil {
 		return Snapshot{}, err
 	}
-	config, err := digestFiles(filepath.Join(commonDir, "config"), filepath.Join(gitDir, "config.worktree"))
+	configPaths := []string{filepath.Join(commonDir, "config")}
+	worktreeConfig := filepath.Join(gitDir, "config.worktree")
+	info, err := os.Lstat(worktreeConfig)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return Snapshot{}, err
+	}
+	// O sandbox do Claude Code cria config.worktree vazio sem alterar a configuração do Git.
+	if info != nil && (!info.Mode().IsRegular() || info.Size() != 0) {
+		configPaths = append(configPaths, worktreeConfig)
+	}
+	config, err := digestFiles(configPaths...)
 	if err != nil {
 		return Snapshot{}, err
 	}
