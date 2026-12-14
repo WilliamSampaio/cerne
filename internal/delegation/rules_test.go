@@ -62,3 +62,30 @@ func TestRulesStayShortWithManyFlowsAndReportInvalidOnes(t *testing.T) {
 		t.Fatal(rules)
 	}
 }
+
+func TestConductEscalatesCodexWrites(t *testing.T) {
+	lines := strings.Split(Conduct, "\n")
+	for index, line := range lines {
+		if !strings.Contains(line, "Run the command exactly as shown") {
+			continue
+		}
+		if index+1 >= len(lines) {
+			t.Fatal("condução sem orientação após o comando")
+		}
+		guidance := lines[index+1]
+		for _, expected := range []string{
+			"Codex chats only", "cerne delegate write", "outside the sandbox", "first attempt",
+			`sandbox_permissions: "require_escalated"`, "audit", "agent network",
+			"User approval is still required", "approval cannot be shown", "stop", "codex -a on-request",
+		} {
+			if !strings.Contains(guidance, expected) {
+				t.Errorf("orientação sem %q", expected)
+			}
+		}
+		if strings.Contains(guidance, "cerne delegate read") {
+			t.Error("orientação de escrita também menciona leitura")
+		}
+		return
+	}
+	t.Fatal("condução sem instrução de execução do comando")
+}
