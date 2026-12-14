@@ -202,6 +202,7 @@ Efeitos:
 	"completion.desc.origin":                            "Declara ou remove a origem Git de um repositório",
 	"completion.desc.origin.set":                        "Declara a origem a partir do remoto origin",
 	"completion.desc.origin.unset":                      "Remove a origem declarada",
+	"completion.desc.origin.source":                     "Repositório principal",
 	"completion.desc.migrate":                           "Converte o manifesto para o formato atual",
 	"restore.invalid-argument":                          "erro: argumento inválido\n",
 	"restore.invalid-knowledge-origin":                  "erro: origem do knowledge inválida\n",

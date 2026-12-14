@@ -293,7 +293,8 @@ Status 0: converted, unchanged, or help. Status 1: operational failure. Status 2
 
 Prints a shell completion script to stdout that completes `cerne`'s subcommand names, plus the
 second word of `config` (`set`/`get`/`unset`), `skill` (`install`), `workflow` (`setup`), `git`
-(`inspect`), and `origin` (`set`/`unset`). It also completes a third and, where applicable, fourth level at the remaining
+(`inspect`), and `origin` (`set`/`unset`). After `origin set` or `origin unset`, it suggests only
+`source` (the main repository). It also completes a third and, where applicable, fourth level at the remaining
 closed-vocabulary points: `language` after `config set|get|unset`; the runtime
 (`codex`/`claude`/`gemini`) after `skill install`, and the skill name after that (depending on the
 chosen runtime — `cerne-context`, `cerne-product-discovery`, `cerne-git-workflow`, and `repo-polish`

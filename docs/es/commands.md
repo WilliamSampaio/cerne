@@ -301,7 +301,8 @@ Estado 0: convertido, sin cambios o ayuda. Estado 1: fallo operativo. Estado 2: 
 
 Imprime en stdout un script de completion de shell que completa los nombres de subcomando de
 `cerne`, además de la segunda palabra de `config` (`set`/`get`/`unset`), `skill` (`install`),
-`workflow` (`setup`), `git` (`inspect`) y `origin` (`set`/`unset`). También completa un tercer y, cuando aplica, un cuarto
+`workflow` (`setup`), `git` (`inspect`) y `origin` (`set`/`unset`). Después de `origin set` u `origin unset`, sugiere
+solo `source` (el repositorio principal). También completa un tercer y, cuando aplica, un cuarto
 nivel en los demás puntos de vocabulario cerrado: `language` después de `config set|get|unset`; el
 runtime (`codex`/`claude`/`gemini`) después de `skill install`, y el nombre de la skill después de
 eso (según el runtime elegido — `cerne-context`, `cerne-product-discovery`, `cerne-git-workflow` y

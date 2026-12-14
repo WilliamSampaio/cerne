@@ -590,6 +590,7 @@ Effects:
 	"completion.desc.origin":                            "Declares or removes a repository's Git origin",
 	"completion.desc.origin.set":                        "Declares the origin from the origin remote",
 	"completion.desc.origin.unset":                      "Removes the declared origin",
+	"completion.desc.origin.source":                     "Main repository",
 	"completion.desc.migrate":                           "Converts the manifest to the current format",
 	"restore.invalid-argument":                          "error: invalid argument\n",
 	"restore.invalid-knowledge-origin":                  "error: invalid knowledge origin\n",
