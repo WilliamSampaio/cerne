@@ -48,7 +48,7 @@ Required semantics:
 - `workflow.declared` tells whether the manifest declares a workflow.
 - `workflow.provider` is present when declared and supported by the report.
 - `workflow.state` is `not-declared`, `pending`, `ready`, `invalid`, or `unknown-provider`.
-- `problems` contains public diagnostic objects with `code`, `severity`, and `component`.
+- `problems` contains public diagnostic objects with `code`, `severity`, and `component`. The code `manifest-outdated` means that the manifest uses the previous format: tell the user to run `cerne migrate`, and do not convert `cerne.json` by hand.
 
 Process semantics:
 

@@ -58,7 +58,8 @@ Repositórios adicionais:
 Substituição:
   Se outro source já estiver configurado, a troca exige --replace. Mesmo com
   --replace, o Cerne atualiza somente knowledge/cerne.json e não altera o
-  source anterior nem o novo.
+  source anterior nem o novo. Trocar por outro repositório remove a origem
+  declarada do anterior.
 
 Validações:
   Workspace, manifesto, versão, caminho informado, Git local, repositório
@@ -129,6 +130,9 @@ func runLinkRepository(current, name, source string, replace bool, stdout, stder
 		fmt.Fprint(stdout, messages.text("repository.previous", result.PreviousPath))
 	}
 	fmt.Fprint(stdout, messages.text("repository.new", result.Name, result.NewPath))
+	if result.OriginRemoved {
+		fmt.Fprint(stdout, messages.text("link.origin-removed"))
+	}
 	fmt.Fprint(stdout, messages.text("link.updated"))
 	return 0
 }
@@ -214,5 +218,8 @@ func renderLink(stdout io.Writer, result workspace.LinkResult, messages localize
 		fmt.Fprint(stdout, messages.text("link.previous", result.PreviousSource))
 	}
 	fmt.Fprint(stdout, messages.text("link.new", result.NewSource))
+	if result.OriginRemoved {
+		fmt.Fprint(stdout, messages.text("link.origin-removed"))
+	}
 	fmt.Fprint(stdout, messages.text("link.updated"))
 }

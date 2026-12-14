@@ -112,6 +112,9 @@ func InspectGit(start string, request GitInspectRequest, inspect gitexec.Workflo
 		return invalidGitSnapshot(err), nil
 	}
 	data, err := readManifest(manifestPath)
+	if errors.Is(err, errManifestOutdated) {
+		return invalidGitSnapshot(statusFailure("manifest-outdated", manifestOutdatedCause, manifestPath, manifestOutdatedCorrection)), nil
+	}
 	if err != nil || data.VersionErr != nil || data.WorkflowErr != nil {
 		return invalidGitSnapshot(statusFailure("manifest-invalid", "manifesto ausente ou inválido", manifestPath, "corrija knowledge/cerne.json")), nil
 	}

@@ -11,7 +11,7 @@ import (
 func TestRestoreFailureRollsBackOnlyOwnedStagingAndKeepsAudit(t *testing.T) {
 	parent, home := t.TempDir(), t.TempDir()
 	knowledge := restoreRepository(t, "knowledge", map[string]string{
-		"cerne.json":       `{"name":"example","source":"../source"}`,
+		"cerne.json":       `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true}]}`,
 		"product/.gitkeep": "", "specs/.gitkeep": "", "decisions/.gitkeep": "",
 		"policies/.gitkeep": "", "runs/.gitkeep": "",
 	})
@@ -27,6 +27,7 @@ func TestRestoreFailureRollsBackOnlyOwnedStagingAndKeepsAudit(t *testing.T) {
 	if err == nil || pathExists(filepath.Join(parent, "example")) {
 		t.Fatalf("falha deveria reverter workspace: %v", err)
 	}
+	assertNoRestoreStaging(t, parent)
 	entries, readErr := os.ReadDir(filepath.Join(home, ".cerne", "audit"))
 	if readErr != nil || len(entries) != 1 {
 		t.Fatalf("audit ausente: %v, %d", readErr, len(entries))
@@ -48,7 +49,7 @@ func TestRestorePreservesExistingDestination(t *testing.T) {
 		t.Fatal(err)
 	}
 	knowledge := restoreRepository(t, "knowledge", map[string]string{
-		"cerne.json":       `{"name":"example","source":"../source"}`,
+		"cerne.json":       `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true}]}`,
 		"product/.gitkeep": "", "specs/.gitkeep": "", "decisions/.gitkeep": "",
 		"policies/.gitkeep": "", "runs/.gitkeep": "",
 	})
@@ -59,6 +60,11 @@ func TestRestorePreservesExistingDestination(t *testing.T) {
 	if data, err := os.ReadFile(marker); err != nil || string(data) != "keep" {
 		t.Fatalf("destino existente foi alterado: %q, %v", data, err)
 	}
+	var failure RestoreFailure
+	if !errors.As(err, &failure) || failure.Code != "destination-exists" {
+		t.Fatalf("falha = %#v", err)
+	}
+	assertNoRestoreStaging(t, parent)
 }
 
 func TestCleanupOwnedRestoreRejectsReplacedIdentity(t *testing.T) {
@@ -92,7 +98,7 @@ func TestCleanupOwnedRestoreRejectsReplacedIdentity(t *testing.T) {
 func TestRestoreRollsBackPromotionWhenFinalAuditCannotPersist(t *testing.T) {
 	parent, home := t.TempDir(), t.TempDir()
 	knowledge := restoreRepository(t, "knowledge", map[string]string{
-		"cerne.json":       `{"name":"example","source":"../source"}`,
+		"cerne.json":       `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true}]}`,
 		"product/.gitkeep": "", "specs/.gitkeep": "", "decisions/.gitkeep": "",
 		"policies/.gitkeep": "", "runs/.gitkeep": "",
 	})
@@ -118,5 +124,13 @@ func TestRestoreRollsBackPromotionWhenFinalAuditCannotPersist(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join(home, ".cerne", "audit", entries[0].Name()))
 	if err != nil || !strings.Contains(string(data), `"status": "started"`) {
 		t.Fatalf("audit deveria preservar último estado durável: %s, %v", data, err)
+	}
+}
+
+func assertNoRestoreStaging(t *testing.T, parent string) {
+	t.Helper()
+	matches, err := filepath.Glob(filepath.Join(parent, ".cerne-restore-*"))
+	if err != nil || len(matches) != 0 {
+		t.Fatalf("staging restante: %v, %v", matches, err)
 	}
 }

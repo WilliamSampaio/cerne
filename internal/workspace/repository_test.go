@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -327,7 +328,7 @@ func TestRemoveRepository(t *testing.T) {
 			t.Fatal(err)
 		}
 		content := readFileForWorkspaceTest(t, filepath.Join(root, "knowledge", "cerne.json"))
-		if strings.Contains(content, "repositories") {
+		if strings.Count(content, `"name"`) != 2 {
 			t.Fatalf("campo vazio mantido no manifesto:\n%s", content)
 		}
 	})
@@ -432,4 +433,46 @@ func TestRepositoryWriteFailurePreservesManifest(t *testing.T) {
 	if _, err := readManifest(manifestPath); err != nil {
 		t.Fatalf("manifesto ficou inutilizável: %v", err)
 	}
+}
+
+// TestRepositoryChangesPreserveUnknownEntryFields é a regressão do contrato da spec 020: campos
+// desconhecidos dentro das entradas sobrevivem a registro, troca e remoção.
+func TestRepositoryChangesPreserveUnknownEntryFields(t *testing.T) {
+	root, parent := newRepoWorkspace(t)
+	manifestPath := filepath.Join(root, "knowledge", "cerne.json")
+	content := readFileForWorkspaceTest(t, manifestPath)
+	var raw map[string]any
+	if err := json.Unmarshal([]byte(content), &raw); err != nil {
+		t.Fatal(err)
+	}
+	entries, _ := raw["repositories"].([]any)
+	raw["repositories"] = append(entries, map[string]any{"name": "infra", "path": "../../infra", "owner": map[string]any{"team": "ops"}})
+	raw["topo"] = "mantido"
+	encoded, err := json.Marshal(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeManifest(t, root, string(encoded))
+	check := func(step string) {
+		t.Helper()
+		got := readFileForWorkspaceTest(t, manifestPath)
+		if !strings.Contains(got, `"team": "ops"`) || !strings.Contains(got, `"topo": "mantido"`) {
+			t.Fatalf("%s perdeu campo desconhecido:\n%s", step, got)
+		}
+	}
+	for _, name := range []string{"frontend", "frontend-novo"} {
+		path := mkRepo(t, parent, name)
+		if _, err := AddRepository(root, AddRepositoryRequest{Name: "frontend", PathInput: path, Replace: true}, fakeLinkInspect(nil, nil)); err != nil {
+			t.Fatal(err)
+		}
+		check("registro")
+	}
+	if _, err := AddRepository(root, AddRepositoryRequest{Name: "infra", PathInput: mkRepo(t, parent, "infra-nova"), Replace: true}, fakeLinkInspect(nil, nil)); err != nil {
+		t.Fatal(err)
+	}
+	check("troca")
+	if _, err := RemoveRepository(root, "frontend"); err != nil {
+		t.Fatal(err)
+	}
+	check("remoção")
 }

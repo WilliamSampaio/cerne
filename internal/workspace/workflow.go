@@ -122,6 +122,9 @@ func SetupWorkflowWithRuntime(start string, resolve WorkflowResolver, agent stri
 		return WorkflowResult{}, workflowFailure("workspace-not-found", "workspace Cerne não localizado", "crie um workspace com cerne init <nome-do-projeto> ou restaure um com cerne restore <origem-knowledge> --clone <origem-source>")
 	}
 	data, err := readManifest(manifestPath)
+	if errors.Is(err, errManifestOutdated) {
+		return WorkflowResult{}, workflowFailure("manifest-outdated", manifestOutdatedCause, manifestOutdatedCorrection)
+	}
 	if err != nil || data.VersionErr != nil || data.WorkflowErr != nil {
 		return WorkflowResult{}, workflowFailure("manifest-invalid", "manifesto ausente ou inválido", "corrija ou restaure knowledge/cerne.json")
 	}

@@ -5,25 +5,28 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
-func TestDoctorHealthyLegacyAndExplicitVersion(t *testing.T) {
+func TestDoctorHealthyAndOutdatedManifest(t *testing.T) {
+	t.Run("criado por init", func(t *testing.T) {
+		got := Doctor(newDoctorWorkspace(t, "example"), fakeInspect(nil), allowAccess)
+		if got.Status != Healthy || len(got.Checks) != 10 {
+			t.Fatalf("diagnóstico = %#v", got)
+		}
+		assertCheck(t, got, "manifest", Pass)
+		assertCheck(t, got, "manifest-version", Pass)
+	})
 	for _, version := range []string{"", `,"version":1`} {
-		t.Run(version, func(t *testing.T) {
+		t.Run("formato anterior"+version, func(t *testing.T) {
 			root := newDoctorWorkspace(t, "example")
-			if version != "" {
-				writeManifest(t, root, `{"name":"example","source":"../source"`+version+`}`)
-			}
-
+			writeManifest(t, root, `{"name":"example","source":"../source"`+version+`}`)
 			got := Doctor(root, fakeInspect(nil), allowAccess)
-			if got.Status != Healthy || len(got.Checks) != 10 {
-				t.Fatalf("diagnóstico = %#v", got)
-			}
-			assertCheck(t, got, "manifest", Pass)
-			assertCheck(t, got, "manifest-version", Pass)
-			if version == "" && byID(got, "manifest-version").Detail != "versão 1 implícita e suportada" {
-				t.Fatalf("versão implícita = %#v", byID(got, "manifest-version"))
+			for _, id := range []string{"manifest", "manifest-version", "manifest-paths"} {
+				if check := byID(got, id); check.Severity != Error || !strings.Contains(check.Correction, "cerne migrate") {
+					t.Fatalf("%s = %#v", id, check)
+				}
 			}
 		})
 	}
@@ -35,7 +38,7 @@ func TestDoctorHealthyLegacyAndExplicitVersion(t *testing.T) {
 			t.Fatal(err)
 		}
 		source := filepath.ToSlash(mustRel(t, filepath.Join(root, "knowledge"), external))
-		writeManifest(t, root, fmt.Sprintf(`{"name":"example","source":%q}`, source))
+		writeManifest(t, root, fmt.Sprintf(`{"name":"example","version":2,"repositories":[{"name":"source","path":%q,"primary":true}]}`, source))
 		got := Doctor(root, fakeInspect(nil), allowAccess)
 		if got.Status != Healthy {
 			t.Fatalf("diagnóstico = %#v", got)
@@ -56,11 +59,11 @@ func TestDoctorBlockingFailures(t *testing.T) {
 			return fakeInspect(nil), allowAccess
 		},
 		"extra manifest content": func(t *testing.T, root string) (GitInspect, AccessCheck) {
-			writeManifest(t, root, `{"name":"example","source":"../source"} {"extra":true}`)
+			writeManifest(t, root, `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true}]} {"extra":true}`)
 			return fakeInspect(nil), allowAccess
 		},
 		"invalid name": func(t *testing.T, root string) (GitInspect, AccessCheck) {
-			writeManifest(t, root, `{"name":"bad/name","source":"../source"}`)
+			writeManifest(t, root, `{"name":"bad/name","version":2,"repositories":[{"name":"source","path":"../source","primary":true}]}`)
 			return fakeInspect(nil), allowAccess
 		},
 		"source symlink": func(t *testing.T, root string) (GitInspect, AccessCheck) {
@@ -128,10 +131,10 @@ func TestSamePathUsesFilesystemIdentity(t *testing.T) {
 }
 
 func TestDoctorRejectsInvalidManifestVersions(t *testing.T) {
-	for _, version := range []string{`"1"`, `1.0`, `null`, `2`} {
+	for _, version := range []string{`"2"`, `2.0`, `null`, `3`} {
 		t.Run(version, func(t *testing.T) {
 			root := newDoctorWorkspace(t, "example")
-			writeManifest(t, root, `{"name":"example","source":"../source","version":`+version+`}`)
+			writeManifest(t, root, `{"name":"example","repositories":[{"name":"source","path":"../source","primary":true}],"version":`+version+`}`)
 			got := Doctor(root, fakeInspect(nil), allowAccess)
 			assertCheck(t, got, "manifest-version", Error)
 			if got.Status != Invalid {
@@ -144,7 +147,7 @@ func TestDoctorRejectsInvalidManifestVersions(t *testing.T) {
 func TestDoctorWarningsAndPrecedence(t *testing.T) {
 	t.Run("name differs", func(t *testing.T) {
 		root := newDoctorWorkspace(t, "example")
-		writeManifest(t, root, `{"name":"other","source":"../source"}`)
+		writeManifest(t, root, `{"name":"other","version":2,"repositories":[{"name":"source","path":"../source","primary":true}]}`)
 		got := Doctor(root, fakeInspect(nil), allowAccess)
 		assertCheck(t, got, "manifest", Warning)
 		if got.Status != Warnings {
@@ -165,7 +168,7 @@ func TestDoctorWarningsAndPrecedence(t *testing.T) {
 
 	t.Run("error beats warning", func(t *testing.T) {
 		root := newDoctorWorkspace(t, "example")
-		writeManifest(t, root, `{"name":"other","source":"../missing"}`)
+		writeManifest(t, root, `{"name":"other","version":2,"repositories":[{"name":"source","path":"../missing","primary":true}]}`)
 		got := Doctor(root, fakeInspect(nil), allowAccess)
 		assertCheck(t, got, "manifest", Warning)
 		assertCheck(t, got, "manifest-paths", Error)
@@ -177,7 +180,7 @@ func TestDoctorWarningsAndPrecedence(t *testing.T) {
 
 func TestDoctorWorkflowStates(t *testing.T) {
 	root := newDoctorWorkspace(t, "example")
-	writeManifest(t, root, `{"name":"example","source":"../source","workflow":{"provider":"alpha"}}`)
+	writeManifest(t, root, `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true}],"workflow":{"provider":"alpha"}}`)
 	definition := readyDefinition("alpha", "specs", ".alpha", ".alpha/options.json")
 	resolve := func(string) (WorkflowDefinition, error) { return definition, nil }
 
@@ -250,7 +253,7 @@ func TestDoctorRejectsMalformedUnknownPartialAndNestedGitWorkflow(t *testing.T) 
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			root := newDoctorWorkspace(t, "example")
-			writeManifest(t, root, `{"name":"example","source":"../source","workflow":`+test.workflow+`}`)
+			writeManifest(t, root, `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true}],"workflow":`+test.workflow+`}`)
 			if test.prepare != nil {
 				test.prepare(t, filepath.Join(root, "knowledge"))
 			}
@@ -338,28 +341,42 @@ func TestReadManifestRepositoriesField(t *testing.T) {
 		want    []RepositoryEntry
 		invalid bool
 	}{
-		{name: "ausente", content: `{"name":"example","source":"../source"}`},
-		{name: "vazio", content: `{"name":"example","source":"../source","repositories":[]}`, want: []RepositoryEntry{}},
+		{name: "ausente", content: `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true}]}`},
+		{name: "sem version", content: `{"name":"example","repositories":[{"name":"source","path":"../source","primary":true}]}`, invalid: true},
 		{
 			name:    "ordem preservada",
-			content: `{"name":"example","source":"../source","repositories":[{"name":"zeta","path":"../z"},{"name":"alfa","path":"../a"}]}`,
+			content: `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true},{"name":"zeta","path":"../z"},{"name":"alfa","path":"../a"}]}`,
 			want:    []RepositoryEntry{{Name: "zeta", Path: "../z"}, {Name: "alfa", Path: "../a"}},
 		},
 		{
 			name:    "caminho inexistente continua valido",
-			content: `{"name":"example","source":"../source","repositories":[{"name":"sumido","path":"../nao-existe"}]}`,
+			content: `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true},{"name":"sumido","path":"../nao-existe"}]}`,
 			want:    []RepositoryEntry{{Name: "sumido", Path: "../nao-existe"}},
 		},
-		{name: "nao array", content: `{"name":"example","source":"../source","repositories":{"a":"../a"}}`, invalid: true},
-		{name: "entrada nao objeto", content: `{"name":"example","source":"../source","repositories":["../a"]}`, invalid: true},
-		{name: "name ausente", content: `{"name":"example","source":"../source","repositories":[{"path":"../a"}]}`, invalid: true},
-		{name: "name vazio", content: `{"name":"example","source":"../source","repositories":[{"name":"","path":"../a"}]}`, invalid: true},
-		{name: "name invalido", content: `{"name":"example","source":"../source","repositories":[{"name":"com espaco","path":"../a"}]}`, invalid: true},
-		{name: "name duplicado", content: `{"name":"example","source":"../source","repositories":[{"name":"a","path":"../a"},{"name":"a","path":"../b"}]}`, invalid: true},
-		{name: "name reservado source", content: `{"name":"example","source":"../source","repositories":[{"name":"source","path":"../a"}]}`, invalid: true},
-		{name: "name reservado knowledge", content: `{"name":"example","source":"../source","repositories":[{"name":"knowledge","path":"../a"}]}`, invalid: true},
-		{name: "path ausente", content: `{"name":"example","source":"../source","repositories":[{"name":"a"}]}`, invalid: true},
-		{name: "path vazio", content: `{"name":"example","source":"../source","repositories":[{"name":"a","path":""}]}`, invalid: true},
+		{name: "nao array", content: `{"name":"example","version":2,"repositories":{"a":"../a"}}`, invalid: true},
+		{name: "entrada nao objeto", content: `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true},"../a"]}`, invalid: true},
+		{name: "name ausente", content: `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true},{"path":"../a"}]}`, invalid: true},
+		{name: "name vazio", content: `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true},{"name":"","path":"../a"}]}`, invalid: true},
+		{name: "name invalido", content: `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true},{"name":"com espaco","path":"../a"}]}`, invalid: true},
+		{name: "name duplicado", content: `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true},{"name":"a","path":"../a"},{"name":"a","path":"../b"}]}`, invalid: true},
+		{name: "name reservado source", content: `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true},{"name":"source","path":"../a"}]}`, invalid: true},
+		{name: "name reservado knowledge", content: `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true},{"name":"knowledge","path":"../a"}]}`, invalid: true},
+		{name: "path ausente", content: `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true},{"name":"a"}]}`, invalid: true},
+		{name: "path vazio", content: `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true},{"name":"a","path":""}]}`, invalid: true},
+		{name: "origem declarada", content: `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true},{"name":"a","path":"../a","origin":"https://example.com/a.git"}]}`, want: []RepositoryEntry{{Name: "a", Path: "../a", Origin: "https://example.com/a.git"}}},
+		{name: "origem reprovada continua legivel", content: `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true,"origin":"ext::sh"}]}`},
+		{name: "principal false e adicional", content: `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true},{"name":"a","path":"../a","primary":false}]}`, want: []RepositoryEntry{{Name: "a", Path: "../a"}}},
+		{name: "source no topo", content: `{"name":"example","version":2,"source":"../source","repositories":[{"name":"source","path":"../source","primary":true}]}`, invalid: true},
+		{name: "sem lista", content: `{"name":"example","version":2}`, invalid: true},
+		{name: "lista vazia", content: `{"name":"example","version":2,"repositories":[]}`, invalid: true},
+		{name: "sem principal", content: `{"name":"example","version":2,"repositories":[{"name":"a","path":"../a"}]}`, invalid: true},
+		{name: "dois principais", content: `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true},{"name":"source","path":"../b","primary":true}]}`, invalid: true},
+		{name: "principal com outro nome", content: `{"name":"example","version":2,"repositories":[{"name":"app","path":"../source","primary":true}]}`, invalid: true},
+		{name: "primary nao booleano", content: `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":"true"}]}`, invalid: true},
+		{name: "primary null", content: `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true},{"name":"a","path":"../a","primary":null}]}`, invalid: true},
+		{name: "origin nao textual", content: `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true,"origin":1}]}`, invalid: true},
+		{name: "origin null", content: `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true,"origin":null}]}`, invalid: true},
+		{name: "entrada null", content: `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true},null]}`, invalid: true},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {

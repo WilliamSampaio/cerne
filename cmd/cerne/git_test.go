@@ -237,7 +237,7 @@ func newCLIGitWorkspace(t *testing.T) string {
 	if err := os.MkdirAll(source, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(knowledge, "cerne.json"), []byte(`{"name":"example","source":"../source"}`+"\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(knowledge, "cerne.json"), []byte(`{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true}]}`+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	initCLIGitRepo(t, knowledge)

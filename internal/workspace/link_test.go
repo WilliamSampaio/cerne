@@ -17,7 +17,7 @@ func TestLinkUpdatesManifestAfterValidations(t *testing.T) {
 	if err := os.Mkdir(source, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	writeManifest(t, root, `{"name":"example","source":"../source","kept":true}`)
+	writeManifest(t, root, `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true}],"kept":true}`)
 	manifestPath := filepath.Join(root, "knowledge", "cerne.json")
 	if runtime.GOOS != "windows" {
 		if err := os.Chmod(manifestPath, 0o640); err != nil {
@@ -38,7 +38,7 @@ func TestLinkUpdatesManifestAfterValidations(t *testing.T) {
 		t.Fatalf("resultado = %#v", got)
 	}
 	raw := readManifestJSON(t, root)
-	if string(raw["source"]) != `"`+wantSource+`"` || string(raw["kept"]) != "true" {
+	if primaryPath(t, raw) != wantSource || string(raw["kept"]) != "true" {
 		t.Fatalf("manifesto = %#v", raw)
 	}
 	if runtime.GOOS != "windows" {
@@ -58,7 +58,7 @@ func TestLinkPreservesOpaqueWorkflow(t *testing.T) {
 	if err := os.Mkdir(source, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	writeManifest(t, root, `{"name":"example","source":"../source","workflow":{"provider":"future"}}`)
+	writeManifest(t, root, `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true}],"workflow":{"provider":"future"}}`)
 	if _, err := Link(root, LinkRequest{SourceInput: source, Replace: true}, fakeLinkInspect(nil, nil)); err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +83,7 @@ func TestLinkHandlesAbsoluteCanonicalAliasAndRejectsSubdirectory(t *testing.T) {
 		t.Fatalf("absoluto = %#v, erro = %#v", got, err)
 	}
 
-	writeManifest(t, root, `{"name":"example","source":"../source"}`)
+	writeManifest(t, root, `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true}]}`)
 	_, err = Link(root, LinkRequest{SourceInput: child, Replace: true}, fakeLinkInspect(map[string]LinkRepositoryFacts{
 		child: {WorktreeRoot: source, CommonDir: filepath.Join(source, ".git"), HasWorktree: true},
 	}, nil))
@@ -129,7 +129,7 @@ func TestLinkInvalidCurrentSourceStillRequiresReplace(t *testing.T) {
 	if err := os.Mkdir(source, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	writeManifest(t, root, `{"name":"example","source":"../missing"}`)
+	writeManifest(t, root, `{"name":"example","version":2,"repositories":[{"name":"source","path":"../missing","primary":true}]}`)
 
 	_, err := Link(root, LinkRequest{SourceInput: source}, fakeLinkInspect(nil, nil))
 	assertLinkFailure(t, err, "outro source já está configurado")
@@ -163,7 +163,7 @@ func TestLinkBlockingFailures(t *testing.T) {
 	}{
 		"workspace not found": {start: t.TempDir(), input: source, cause: "workspace Cerne não localizado"},
 		"malformed manifest":  {start: root, input: source, manifest: `{`, cause: "manifesto ausente ou inválido"},
-		"unsupported version": {start: root, input: source, manifest: `{"name":"example","source":"../source","version":2}`, cause: "versão do manifesto não suportada"},
+		"unsupported version": {start: root, input: source, manifest: `{"name":"example","repositories":[{"name":"source","path":"../source","primary":true}],"version":3}`, cause: "versão do manifesto não suportada"},
 		"missing path":        {start: root, input: filepath.Join(filepath.Dir(root), "missing"), cause: "caminho source inexistente"},
 		"file path":           {start: root, input: file, cause: "caminho source não é diretório"},
 		"invalid git":         {start: root, input: source, failures: map[string]error{source: errors.New("not git")}, cause: "repositório Git válido"},
@@ -177,7 +177,9 @@ func TestLinkBlockingFailures(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			if tc.manifest != "" {
 				writeManifest(t, root, tc.manifest)
-				t.Cleanup(func() { writeManifest(t, root, `{"name":"example","source":"../source"}`) })
+				t.Cleanup(func() {
+					writeManifest(t, root, `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true}]}`)
+				})
 			}
 			_, err := Link(tc.start, LinkRequest{SourceInput: tc.input, Replace: true}, fakeLinkInspect(tc.overrides, tc.failures))
 			assertLinkFailure(t, err, tc.cause)
@@ -237,6 +239,24 @@ func assertLinkFailure(t *testing.T, err error, cause string) {
 	if !errors.As(err, &failure) || !strings.Contains(failure.Cause, cause) || failure.Correction == "" {
 		t.Fatalf("erro = %#v", err)
 	}
+}
+
+func primaryPath(t *testing.T, raw map[string]json.RawMessage) string {
+	t.Helper()
+	var entries []struct {
+		Path    string
+		Primary bool
+	}
+	if err := json.Unmarshal(raw["repositories"], &entries); err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if entry.Primary {
+			return entry.Path
+		}
+	}
+	t.Fatalf("manifesto sem repositório principal: %s", raw["repositories"])
+	return ""
 }
 
 func readManifestJSON(t *testing.T, root string) map[string]json.RawMessage {

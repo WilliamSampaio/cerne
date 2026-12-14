@@ -274,18 +274,27 @@ Si Cerne ya está instalado, ejecuta
 
 ## Manifiesto
 
-El archivo `knowledge/cerne.json` identifica el proyecto y localiza el repositorio source:
+El archivo `knowledge/cerne.json` identifica el proyecto y localiza sus repositorios de código:
 
 ```json
 {
   "name": "mi-proyecto",
-  "source": "../source"
+  "version": 2,
+  "repositories": [
+    { "name": "source", "path": "../source", "primary": true }
+  ]
 }
 ```
 
-La ausencia de `version` representa la versión 1 del manifiesto. Cuando está presente, el único
-valor admitido actualmente es el entero JSON `1`. Cerne almacena una ruta source relativa y
-normalizada siempre que las plataformas y ubicaciones lo permitan.
+`"primary": true` marca el repositorio principal, siempre llamado `source`; los repositorios
+adicionales son entradas de la misma lista. Cerne almacena una ruta relativa y normalizada siempre
+que las plataformas y ubicaciones lo permitan. Los manifiestos sin `version`, o con la versión 1,
+usan el formato anterior: ejecuta [`cerne migrate`](docs/es/commands.md#cerne-migrate) una vez para
+convertirlos.
+
+Una entrada también puede declarar un `origin`, guardado solo por un `cerne origin set <nombre>`
+explícito, para que `cerne restore` obtenga los repositorios en otra máquina. Es visible para quien
+tenga acceso al repositorio knowledge.
 
 Con un workflow seleccionado, el manifiesto también contiene `"workflow":{"provider":"speckit"}`
 o `"workflow":{"provider":"openspec"}`. El estado de instalación, la versión y la elección local de
@@ -325,11 +334,14 @@ idéntica a una versión sin este acabado.
 - El setup usa argumentos fijos, sin shell, recibe un entorno mínimo y desactiva la telemetría de
   OpenSpec. No recibe credenciales ni la ruta source y no registra la salida bruta del provider.
 - El clon usa argumentos Git fijos sin shell, una lista de protocolos permitidos, staging privado y
-  promoción sin reemplazo. El origen y la salida Git bruta no aparecen en la salida de Cerne, el
-  manifiesto ni la auditoría; la autenticación sigue siendo externa y Git conserva el origen como
+  promoción sin reemplazo. El origen y la salida Git bruta no aparecen en la salida de Cerne ni en
+  la auditoría, y clonar nunca guarda el origen en el manifiesto; la autenticación sigue siendo externa y Git conserva el origen como
   remoto `origin`.
 - `restore` mantiene su auditoría privada en `~/.cerne/audit`, valida ambos límites Git y usa
-  rollback por identidad con promoción sin reemplazo.
+  rollback por identidad con promoción sin reemplazo. Los orígenes declarados en el manifiesto se
+  muestran y solo se usan tras confirmación o con `--use-declared-origins`.
+- `origin set` es el único comando que guarda un origen en el manifiesto. Solo acepta `https` y `ssh`
+  sin credenciales, query ni fragmento, y nunca muestra la URL.
 - `skill install` escribe solo en el perfil del agente autorizado, valida el paquete oficial
   incorporado antes de copiar y rechaza contenido desconocido en el destino. La skill de terceros `repo-polish`
   se descarga sin credenciales y solo se instala si coincide con el contenido fijado.

@@ -87,6 +87,7 @@ func TestBashCompletionSuggestsSecondLevelActions(t *testing.T) {
 		"cerne skill":    {"install"},
 		"cerne workflow": {"setup"},
 		"cerne git":      {"inspect"},
+		"cerne origin":   {"set", "unset"},
 	}
 	for compWords, want := range cases {
 		sort.Strings(want)
@@ -99,7 +100,7 @@ func TestBashCompletionSuggestsSecondLevelActions(t *testing.T) {
 	}
 
 	// Commands without a fixed second-level vocabulary (free-form arguments) suggest nothing.
-	for _, compWords := range []string{"cerne doctor", "cerne status", "cerne init", "cerne link"} {
+	for _, compWords := range []string{"cerne doctor", "cerne status", "cerne init", "cerne link", "cerne migrate"} {
 		t.Run(compWords+" (no action)", func(t *testing.T) {
 			got := runBashCompletionAt(t, compWords, 2)
 			if len(got) != 0 {

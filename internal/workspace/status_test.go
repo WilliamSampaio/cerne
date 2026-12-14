@@ -70,7 +70,7 @@ func TestCurrentStatusAcceptsExternalSource(t *testing.T) {
 		filepath.ToSlash(mustRel(t, filepath.Join(root, "knowledge"), external)),
 		filepath.ToSlash(canonical(external)),
 	} {
-		writeManifest(t, root, fmt.Sprintf(`{"name":"example","source":%q}`, source))
+		writeManifest(t, root, fmt.Sprintf(`{"name":"example","version":2,"repositories":[{"name":"source","path":%q,"primary":true}]}`, source))
 		got, err := CurrentStatus(root, fakeGitStatus(nil, nil))
 		if err != nil {
 			t.Fatalf("source %q: %v", source, err)
@@ -83,11 +83,11 @@ func TestCurrentStatusAcceptsExternalSource(t *testing.T) {
 
 func TestCurrentStatusAcceptsOpaqueWorkflowAndRejectsMalformedWorkflow(t *testing.T) {
 	root := newDoctorWorkspace(t, "example")
-	writeManifest(t, root, `{"name":"example","source":"../source","workflow":{"provider":"future"}}`)
+	writeManifest(t, root, `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true}],"workflow":{"provider":"future"}}`)
 	if _, err := CurrentStatus(root, fakeGitStatus(nil, nil)); err != nil {
 		t.Fatal(err)
 	}
-	writeManifest(t, root, `{"name":"example","source":"../source","workflow":{"provider":""}}`)
+	writeManifest(t, root, `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true}],"workflow":{"provider":""}}`)
 	if _, err := CurrentStatus(root, fakeGitStatus(nil, nil)); err == nil {
 		t.Fatal("workflow malformado aceito")
 	}
@@ -112,7 +112,7 @@ func TestCurrentStatusFailures(t *testing.T) {
 		},
 		"missing source": func(t *testing.T) (string, GitStatus, string) {
 			root := newDoctorWorkspace(t, "example")
-			writeManifest(t, root, `{"name":"example","source":"../missing"}`)
+			writeManifest(t, root, `{"name":"example","version":2,"repositories":[{"name":"source","path":"../missing","primary":true}]}`)
 			return root, fakeGitStatus(nil, nil), "caminho source inválido"
 		},
 		"invalid git repository": func(t *testing.T) (string, GitStatus, string) {
@@ -175,11 +175,15 @@ func fakeGitStatus(overrides map[string]GitRepositoryStatus, failures map[string
 
 func registerRepos(t *testing.T, root string, entries ...RepositoryEntry) {
 	t.Helper()
-	encoded, err := json.Marshal(entries)
+	list := []map[string]any{{"name": "source", "path": "../source", "primary": true}}
+	for _, entry := range entries {
+		list = append(list, map[string]any{"name": entry.Name, "path": entry.Path})
+	}
+	encoded, err := json.Marshal(list)
 	if err != nil {
 		t.Fatal(err)
 	}
-	writeManifest(t, root, `{"name":"example","source":"../source","repositories":`+string(encoded)+`}`)
+	writeManifest(t, root, `{"name":"example","version":2,"repositories":`+string(encoded)+`}`)
 }
 
 func TestCurrentStatusReportsRegisteredRepositories(t *testing.T) {

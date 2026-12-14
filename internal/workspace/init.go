@@ -232,17 +232,22 @@ func initWorkspaceMode(parent, name string, definition WorkflowDefinition, langu
 	created = append(created, ownedManifest)
 	encoder := json.NewEncoder(manifest)
 	encoder.SetIndent("", "  ")
+	type primaryEntry struct {
+		Name    string `json:"name"`
+		Path    string `json:"path"`
+		Primary bool   `json:"primary"`
+	}
+	type workflowEntry struct {
+		Provider string `json:"provider"`
+	}
 	manifestData := struct {
-		Name     string `json:"name"`
-		Source   string `json:"source"`
-		Workflow *struct {
-			Provider string `json:"provider"`
-		} `json:"workflow,omitempty"`
-	}{Name: name, Source: manifestSource}
+		Name         string         `json:"name"`
+		Repositories []primaryEntry `json:"repositories"`
+		Version      int            `json:"version"`
+		Workflow     *workflowEntry `json:"workflow,omitempty"`
+	}{Name: name, Repositories: []primaryEntry{{Name: primaryRepositoryName, Path: manifestSource, Primary: true}}, Version: 2}
 	if definition.Provider != "" {
-		manifestData.Workflow = &struct {
-			Provider string `json:"provider"`
-		}{Provider: definition.Provider}
+		manifestData.Workflow = &workflowEntry{Provider: definition.Provider}
 	}
 	writeErr := encoder.Encode(manifestData)
 	closeErr := manifest.Close()

@@ -73,7 +73,7 @@ rolls back the attempt. A later failure preserves knowledge and the audit, remov
 private staging, and reports an incomplete workspace. Promotion never replaces a concurrent source;
 if final audit writing fails after promotion, the valid source remains.
 
-## `cerne restore <knowledge-origin> (--source <path> | --clone <source-origin>)`
+## `cerne restore <knowledge-origin> [--source <path> | --clone <source-origin>] [--use-declared-origins]`
 
 Clones knowledge, reads the workspace name from `cerne.json`, then either clones source to the
 manifest's portable path or links an existing local non-bare Git root without modifying it. The
@@ -86,13 +86,33 @@ credentials, Git output, arguments, environment, and absolute repository paths a
 authentication and redirects remain external Git behavior. Failure rolls back only artifacts whose
 identity still belongs to the attempt; retrying the command is the supported recovery—there is no
 resume mode. Success/help use stdout and status `0`, operational failures use stderr/status `1`, and
-invalid usage or origins use stderr/status `2`. Restore authorizes only the stated clone(s) or local
-inspection: no workflow setup, agent, push, merge, extra fetch, submodule, install, publish, or deploy.
+invalid usage or origins use stderr/status `2`. Restore authorizes only the stated or confirmed clone(s)
+or local inspection: no workflow setup, agent, push, merge, extra fetch, submodule, install, publish, or deploy.
 
 ```sh
+cerne restore git@host:org/knowledge.git
+cerne restore git@host:org/knowledge.git --use-declared-origins
 cerne restore ../knowledge.git --clone ../source.git
 cerne restore git@host:org/knowledge.git --source ../existing-source
 ```
+
+Without `--source` or `--clone`, restore uses the origins declared in the manifest with
+[`cerne origin set`](#cerne-origin-setunset-name). Before the first clone of code it prints each
+repository's name, origin, and destination on stderr and asks for confirmation. Only `y`, `yes`, `s`,
+or `sim` authorizes it; any other answer, end of input, or interruption at the prompt cancels and rolls back.
+
+| Options | `source` | Additional repositories with an origin |
+| --- | --- | --- |
+| None, in a terminal | Declared origin, after confirmation | Cloned after the same confirmation |
+| None, without a terminal | Invalid usage, status `2` | Not accessed |
+| `--use-declared-origins` | Declared origin, no prompt | Cloned |
+| `--source` or `--clone` | The given choice | Not cloned |
+| `--source` or `--clone`, with `--use-declared-origins` | The given choice | Cloned |
+
+Declared origins must be `https` or `ssh` without credentials, query, or fragment. If any clone fails,
+the whole restore is rolled back. Additional repositories that were not obtained are listed at the end
+with the `cerne link` command that registers them again. Knowledge whose manifest still uses the
+previous format is refused; see [troubleshooting](troubleshooting.md#the-manifest-uses-the-previous-format).
 
 ## `cerne skill install <codex|claude|gemini> [cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish]`
 
@@ -211,6 +231,8 @@ Links a local non-bare Git repository with a worktree as `source`. Relative and 
 accepted, including valid Git worktrees. Knowledge and source must be distinct and must not be
 dangerously nested. Replacing a different configured source requires `--replace`; linking the same
 source succeeds without rewriting the manifest. Manifest replacement is atomic.
+Switching the source, or an additional repository, to another repository removes the declared origin of
+the previous one.
 
 
 With `--as <name>`, the repository is registered as an **additional repository** of the workspace,
@@ -231,17 +253,47 @@ Removes an additional repository from the workspace manifest. It changes only
 `knowledge/cerne.json`: it does not delete, move or modify the repository on disk, and does not
 access remotes. It also works on a broken link — that is how a registration whose directory is gone
 gets cleaned up. `source` and `knowledge` are refused, being workspace-owned repositories; use
-`cerne link` to change the source. Removing the last entry drops the `repositories` field from the
-manifest.
+`cerne link` to change the source.
 
 Status 0: removed or help. Status 1: unregistered name, reserved name, or write failure.
 Status 2: invalid usage.
 
+## `cerne origin <set|unset> <name>`
+
+Declares or removes the Git origin of a registered repository in `knowledge/cerne.json`, so that
+`cerne restore` can clone it on another machine. Use `source` for the main repository or the name of an
+additional one. `set` reads the URL of the `origin` remote from the repository's local Git
+configuration; it must be a single `https` or `ssh` URL without credentials, query, or fragment, and
+local paths are refused. `unset` does not require the repository to exist on disk.
+
+The origin is visible to anyone with access to the knowledge repository and, once committed, stays in
+its Git history even after `unset`. The command never prints the URL, accesses the network, changes the
+repository, or creates a commit.
+
+```sh
+cerne origin set source
+cerne origin unset frontend
+```
+
+Status 0: updated, unchanged, or help. Status 1: operational failure. Status 2: invalid usage.
+
+## `cerne migrate`
+
+Converts the manifest of the current workspace from the previous format, with a separate `source`
+field, to format 2, where every code repository is an entry of `repositories`. It changes only
+`knowledge/cerne.json`, atomically, preserving paths, order, and unknown fields. The code repositories
+do not need to exist on disk, and Git and the network are not used. Running it again changes nothing.
+Review and commit the result in the knowledge repository. Cerne 0.15.1 and earlier cannot read format 2.
+
+Every other command that reads the manifest refuses the previous format and points to `cerne migrate`.
+
+Status 0: converted, unchanged, or help. Status 1: operational failure. Status 2: invalid usage.
+
 ## `cerne completion <bash|zsh>`
 
 Prints a shell completion script to stdout that completes `cerne`'s subcommand names, plus the
-second word of `config` (`set`/`get`/`unset`), `skill` (`install`), `workflow` (`setup`), and `git`
-(`inspect`). It also completes a third and, where applicable, fourth level at the remaining
+second word of `config` (`set`/`get`/`unset`), `skill` (`install`), `workflow` (`setup`), `git`
+(`inspect`), and `origin` (`set`/`unset`). It also completes a third and, where applicable, fourth level at the remaining
 closed-vocabulary points: `language` after `config set|get|unset`; the runtime
 (`codex`/`claude`/`gemini`) after `skill install`, and the skill name after that (depending on the
 chosen runtime — `cerne-context`, `cerne-product-discovery`, `cerne-git-workflow`, and `repo-polish`

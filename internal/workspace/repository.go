@@ -2,42 +2,23 @@ package workspace
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"path/filepath"
 )
 
-// RepositoryEntry é um repositório de código adicional registrado no manifesto, além do source.
+// RepositoryEntry é um repositório de código registrado no manifesto. Origin é opcional e só existe
+// quando o usuário a declarou.
 type RepositoryEntry struct {
-	Name string `json:"name"`
-	Path string `json:"path"`
+	Name   string `json:"name"`
+	Path   string `json:"path"`
+	Origin string `json:"origin,omitempty"`
 }
+
+// primaryRepositoryName é o nome fixo da entrada principal do manifesto.
+const primaryRepositoryName = "source"
 
 // reservedRepositoryNames são os identificadores que o workspace já usa para repositórios próprios.
-var reservedRepositoryNames = []string{"source", "knowledge"}
-
-func decodeRepositories(raw map[string]json.RawMessage, target *[]RepositoryEntry) error {
-	value, ok := raw["repositories"]
-	if !ok {
-		return nil
-	}
-	var entries []RepositoryEntry
-	if err := json.Unmarshal(value, &entries); err != nil {
-		return errors.New("campo repositories inválido")
-	}
-	seen := make([]RepositoryEntry, 0, len(entries))
-	for index, entry := range entries {
-		if err := validateRepositoryName(entry.Name, seen); err != nil {
-			return fmt.Errorf("repositories[%d]: %w", index, err)
-		}
-		if entry.Path == "" {
-			return fmt.Errorf("repositories[%d]: campo path inválido", index)
-		}
-		seen = append(seen, entry)
-	}
-	*target = entries
-	return nil
-}
+var reservedRepositoryNames = []string{primaryRepositoryName, "knowledge"}
 
 func validateRepositoryName(name string, existing []RepositoryEntry) error {
 	if err := ValidateName(name); err != nil {
@@ -70,22 +51,17 @@ type AddRepositoryResult struct {
 	PreviousPath string
 	NewPath      string
 	Changed      bool
+	// OriginRemoved informa que a troca descartou a origem declarada do repositório anterior.
+	OriginRemoved bool
 }
 
 // AddRepository registra um repositório Git local adicional no manifesto. Reaproveita integralmente
 // o pipeline de validação de Link: localizar workspace, ler manifesto, resolver caminho, validar o
 // repositório e verificar a separação contra todo o conjunto já associado ao workspace.
 func AddRepository(start string, request AddRepositoryRequest, inspect LinkGitInspect) (AddRepositoryResult, error) {
-	root, manifestPath, err := locateLinkWorkspace(start)
+	root, manifestPath, data, err := openEditableWorkspace(start)
 	if err != nil {
 		return AddRepositoryResult{}, err
-	}
-	data, err := readLinkManifest(manifestPath)
-	if err != nil {
-		return AddRepositoryResult{}, linkFailure("manifest-invalid", "manifesto ausente ou inválido", manifestPath, "corrija ou restaure knowledge/cerne.json")
-	}
-	if data.VersionErr != nil {
-		return AddRepositoryResult{}, linkFailure("manifest-version-unsupported", "versão do manifesto não suportada", manifestPath, "use version como inteiro JSON 1 ou remova o campo")
 	}
 	if data.WorkflowErr != nil {
 		return AddRepositoryResult{}, linkFailure("workflow-invalid", "workflow inválido no manifesto", manifestPath, "corrija o objeto workflow.provider")
@@ -136,13 +112,15 @@ func AddRepository(start string, request AddRepositoryRequest, inspect LinkGitIn
 	}
 
 	newPath := manifestLinkSource(knowledge, candidate)
-	entries := append([]RepositoryEntry(nil), data.Repositories...)
-	if existingIndex >= 0 {
-		entries[existingIndex].Path = newPath
+	if entry := data.entry(request.Name); entry != nil {
+		entry["path"] = rawString(newPath)
+		// A origem declarada pertence ao repositório anterior.
+		_, result.OriginRemoved = entry["origin"]
+		delete(entry, "origin")
 	} else {
-		entries = append(entries, RepositoryEntry{Name: request.Name, Path: newPath})
+		data.entries = append(data.entries, map[string]json.RawMessage{"name": rawString(request.Name), "path": rawString(newPath)})
 	}
-	if err := writeRepositories(manifestPath, data, entries); err != nil {
+	if err := data.save(manifestPath); err != nil {
 		return AddRepositoryResult{}, err
 	}
 	result.NewPath, result.Changed = newPath, true
@@ -183,28 +161,6 @@ func validateNewRepositoryName(name string, entries []RepositoryEntry, skipIndex
 	return nil
 }
 
-// writeRepositories grava a lista no manifesto preservando todos os demais campos, inclusive os
-// desconhecidos, e mantém a gravação atômica.
-func writeRepositories(manifestPath string, data linkManifest, entries []RepositoryEntry) error {
-	if len(entries) == 0 {
-		delete(data.raw, "repositories")
-	} else {
-		encoded, err := json.Marshal(entries)
-		if err != nil {
-			return linkFailure("manifest-update-unsafe", "manifesto não pode ser atualizado com segurança", manifestPath, "verifique o manifesto e tente novamente")
-		}
-		data.raw["repositories"] = encoded
-	}
-	content, err := json.MarshalIndent(data.raw, "", "  ")
-	if err != nil {
-		return linkFailure("manifest-update-unsafe", "manifesto não pode ser atualizado com segurança", manifestPath, "verifique o manifesto e tente novamente")
-	}
-	if err := writeManifestAtomically(manifestPath, append(content, '\n')); err != nil {
-		return linkFailure("manifest-update-failed", "manifesto não pode ser atualizado com segurança", manifestPath, "verifique permissões e tente novamente")
-	}
-	return nil
-}
-
 // RemoveRepositoryResult descreve a remoção comunicada ao usuário.
 type RemoveRepositoryResult struct {
 	ProjectName string
@@ -216,16 +172,9 @@ type RemoveRepositoryResult struct {
 // o repositório no disco: é o caminho suportado para limpar um vínculo quebrado sem editar o
 // manifesto à mão.
 func RemoveRepository(start string, name string) (RemoveRepositoryResult, error) {
-	_, manifestPath, err := locateLinkWorkspace(start)
+	_, manifestPath, data, err := openEditableWorkspace(start)
 	if err != nil {
 		return RemoveRepositoryResult{}, err
-	}
-	data, err := readLinkManifest(manifestPath)
-	if err != nil {
-		return RemoveRepositoryResult{}, linkFailure("manifest-invalid", "manifesto ausente ou inválido", manifestPath, "corrija ou restaure knowledge/cerne.json")
-	}
-	if data.VersionErr != nil {
-		return RemoveRepositoryResult{}, linkFailure("manifest-version-unsupported", "versão do manifesto não suportada", manifestPath, "use version como inteiro JSON 1 ou remova o campo")
 	}
 	for _, reserved := range reservedRepositoryNames {
 		if name == reserved {
@@ -237,8 +186,8 @@ func RemoveRepository(start string, name string) (RemoveRepositoryResult, error)
 		return RemoveRepositoryResult{}, linkFailure("repository-not-registered", "repositório não registrado no workspace", name, "use um nome listado por cerne status")
 	}
 	removed := data.Repositories[index]
-	entries := append(append([]RepositoryEntry(nil), data.Repositories[:index]...), data.Repositories[index+1:]...)
-	if err := writeRepositories(manifestPath, data, entries); err != nil {
+	data.remove(name)
+	if err := data.save(manifestPath); err != nil {
 		return RemoveRepositoryResult{}, err
 	}
 	return RemoveRepositoryResult{ProjectName: data.Name, Name: name, RemovedPath: removed.Path}, nil

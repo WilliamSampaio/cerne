@@ -16,6 +16,9 @@ type RestoreRequest struct {
 	KnowledgeOrigin string
 	SourceMode      SourceMode
 	SourceInput     string
+	// Declared habilita as origens do manifesto: obrigatório com SourceDeclared e opcional nos demais
+	// modos, em que autoriza somente os repositórios adicionais.
+	Declared *DeclaredOrigins
 }
 
 type RestoreResult struct {
@@ -25,12 +28,16 @@ type RestoreResult struct {
 	SourceMode      SourceMode
 	ManifestChanged bool
 	AuditPath       string
+	Repositories    []RestoredRepository
+	Missing         []RepositoryEntry
 }
 
 type RestoreFailure struct {
 	Code       string
 	Cause      string
 	Correction string
+	// Repository nomeia o repositório afetado quando a falha é específica de um deles.
+	Repository string
 }
 
 func (failure RestoreFailure) Error() string { return failure.Cause }
@@ -59,14 +66,22 @@ type restoreAttempt struct {
 type restorePhases struct {
 	Knowledge restorePhase `json:"knowledge"`
 	Source    restorePhase `json:"source"`
+	// Repositories registra cada adicional clonado, sem sua origem.
+	Repositories []restoreRepositoryPhase `json:"repositories,omitempty"`
+}
+
+type restoreRepositoryPhase struct {
+	Name string `json:"name"`
+	restorePhase
 }
 
 var replaceRestoreAudit = atomicReplaceFile
 
 func Restore(parent, home string, request RestoreRequest, inspect LinkGitInspect, clone CloneSource, resolve WorkflowResolver) (result RestoreResult, err error) {
 	parent = canonical(parent)
-	if request.KnowledgeOrigin == "" || request.SourceInput == "" || clone == nil || inspect == nil ||
-		request.SourceMode != SourceClone && request.SourceMode != SourceLocal {
+	validMode := request.SourceInput != "" && (request.SourceMode == SourceClone || request.SourceMode == SourceLocal) ||
+		request.SourceMode == SourceDeclared && request.Declared != nil
+	if request.KnowledgeOrigin == "" || !validMode || request.Declared != nil && !request.Declared.ready() || clone == nil || inspect == nil {
 		return result, restoreFailure("restore-unavailable", "restauração indisponível", "instale o Git e informe uma origem e um source válidos")
 	}
 	if err := regularDir(parent); err != nil {
@@ -81,7 +96,7 @@ func Restore(parent, home string, request RestoreRequest, inspect LinkGitInspect
 		}
 	}
 
-	audit, attempt, err := startRestoreAudit(home, request.SourceMode)
+	audit, attempt, err := startRestoreAudit(home, request.SourceMode, request.Declared)
 	if err != nil {
 		return result, restoreFailure("audit-start-failed", "não foi possível registrar a tentativa de restauração", "verifique a segurança e as permissões de ~/.cerne/audit")
 	}
@@ -93,16 +108,15 @@ func Restore(parent, home string, request RestoreRequest, inspect LinkGitInspect
 	fail := func(category, cause, correction string) (RestoreResult, error) {
 		auditWritable := category != "audit-failed" && category != "audit-finalization-failed"
 		cleanupFailed := false
-		if finalRoot != "" && stagingInfo != nil {
-			if cleanupOwnedRestore(finalRoot, filepath.Dir(finalRoot), filepath.Base(finalRoot), stagingInfo) != nil {
-				category = "cleanup-failed"
-				cleanupFailed = true
-			}
-		} else if staging != "" && stagingInfo != nil {
-			if cleanupOwnedRestore(staging, parent, ".cerne-restore-", stagingInfo) != nil {
-				category = "cleanup-failed"
-				cleanupFailed = true
-			}
+		// Enquanto não há promoção, o único artefato da tentativa é o staging; finalRoot só passa a
+		// pertencer a ela depois de staging ser esvaziado.
+		target, owner, prefix := staging, parent, ".cerne-restore-"
+		if target == "" && finalRoot != "" {
+			target, owner, prefix = finalRoot, filepath.Dir(finalRoot), filepath.Base(finalRoot)
+		}
+		if target != "" && stagingInfo != nil && cleanupOwnedRestore(target, owner, prefix, stagingInfo) != nil {
+			category = "cleanup-failed"
+			cleanupFailed = true
 		}
 		attempt.Status = "failed"
 		attempt.FinishedAt = restoreTimestamp()
@@ -140,6 +154,10 @@ func Restore(parent, home string, request RestoreRequest, inspect LinkGitInspect
 	}
 	manifestPath := filepath.Join(knowledge, "cerne.json")
 	data, err := validateRestoreKnowledge(knowledge, manifestPath, inspect, resolve)
+	if errors.Is(err, errManifestOutdated) {
+		attempt.Phases.Knowledge.Failure = "manifest-outdated"
+		return fail("manifest-outdated", "knowledge usa o formato anterior do manifesto", "clone o knowledge em um diretório chamado knowledge, execute cerne migrate, faça commit e push e restaure novamente")
+	}
 	if err != nil {
 		attempt.Phases.Knowledge.Failure = "invalid-result"
 		return fail("knowledge-invalid", "knowledge restaurado é inválido", "corrija o repositório de knowledge e tente novamente")
@@ -152,41 +170,75 @@ func Restore(parent, home string, request RestoreRequest, inspect LinkGitInspect
 		return fail("destination-exists", "destino do workspace já existe", "escolha outro diretório ou remova manualmente o destino existente")
 	}
 	finalKnowledge := filepath.Join(finalRoot, "knowledge")
+
+	relative := ""
+	if request.SourceMode != SourceLocal {
+		var relativeErr error
+		relative, relativeErr = portableRestoreSource(data.Source)
+		if relativeErr != nil {
+			relative = "../source"
+		}
+		if relativePathsOverlap("knowledge", workspaceRelative(relative)) {
+			return fail("source-path-invalid", "caminho source do manifesto é inseguro", "use um diretório irmão de knowledge dentro do workspace")
+		}
+	}
+	var clones []PlannedClone
+	if request.Declared != nil {
+		clones, err = planDeclaredClones(data, request.SourceMode, workspaceRelative(relative), request.Declared)
+		if err != nil {
+			var failure RestoreFailure
+			errors.As(err, &failure)
+			failed, err := fail(failure.Code, failure.Cause, failure.Correction)
+			return failed, withRepository(err, failure.Repository)
+		}
+	}
+	if len(clones) > 0 {
+		if !request.Declared.Authorize(RestorePlan{WorkspaceName: data.Name, Clones: clones}) {
+			attempt.Authorization = "declined"
+			return fail("restore-declined", "restauração não autorizada", "execute novamente e confirme o plano, ou informe --clone ou --source")
+		}
+		if !request.Declared.Preauthorized {
+			attempt.Authorization = "interactive-confirmation"
+		}
+	}
+	sourceInput := request.SourceInput
+	if request.SourceMode == SourceDeclared {
+		sourceInput, clones = clones[0].Origin, clones[1:]
+	}
+	for _, planned := range clones {
+		attempt.Phases.Repositories = append(attempt.Phases.Repositories, restoreRepositoryPhase{
+			Name: planned.Name, restorePhase: restorePhase{Operation: "clone", Status: "pending"},
+		})
+	}
+
 	var source string
-	startRestorePhase(&attempt.Phases.Source, map[SourceMode]string{SourceClone: "clone", SourceLocal: "link"}[request.SourceMode])
+	startRestorePhase(&attempt.Phases.Source, restoreSourceOperation(request.SourceMode))
 	if err := audit.write(attempt); err != nil {
 		return fail("audit-failed", "não foi possível atualizar a auditoria", "verifique ~/.cerne/audit")
 	}
 
-	if request.SourceMode == SourceClone {
-		relative, relativeErr := portableRestoreSource(data.Source)
-		if relativeErr != nil {
-			relative = "../source"
+	if request.SourceMode != SourceLocal {
+		if relative != data.Source {
 			if updateRestoreManifestSource(manifestPath, relative) != nil {
 				return fail("manifest-update-failed", "manifesto não pode ser atualizado com segurança", "corrija knowledge/cerne.json")
 			}
 			result.ManifestChanged = true
 		}
-		source = filepath.Clean(filepath.Join(knowledge, filepath.FromSlash(relative)))
-		if !containsPath(staging, source) || containsPath(knowledge, source) || samePath(staging, source) {
-			return fail("source-path-invalid", "caminho source do manifesto é inseguro", "use um diretório irmão de knowledge dentro do workspace")
-		}
+		source = stagedPath(staging, workspaceRelative(relative))
 		if _, err := os.Lstat(source); !errors.Is(err, os.ErrNotExist) {
 			return fail("source-destination-exists", "destino do source já existe", "remova o artefato do repositório knowledge")
 		}
 		if err := os.MkdirAll(filepath.Dir(source), 0o700); err != nil {
 			return fail("source-staging-failed", "não foi possível preparar o source", "verifique o manifesto e as permissões")
 		}
-		if err := clone(request.SourceInput, source); err != nil {
+		if err := clone(sourceInput, source); err != nil {
 			attempt.Phases.Source.Failure = "clone-failed"
 			return fail("source-clone-failed", "não foi possível clonar source", "verifique acesso à origem e tente novamente")
 		}
-		sourceFacts, sourceErr := validLinkRepository(inspect, source)
-		knowledgeFacts, knowledgeErr := validLinkRepository(inspect, knowledge)
-		if sourceErr != nil || knowledgeErr != nil || validateLinkSeparation(knowledge, source, knowledgeFacts, sourceFacts) != nil {
+		if validateRestoredSet(inspect, knowledge, source, nil) != nil {
 			return fail("source-invalid", "source restaurado é inválido", "use repositórios Git independentes")
 		}
-		result.SourcePath = filepath.Join(finalRoot, strings.TrimPrefix(filepath.ToSlash(relative), "../"))
+		result.SourcePath = stagedPath(finalRoot, workspaceRelative(relative))
 	} else {
 		before, sourceErr := validLinkRepository(inspect, localSource)
 		knowledgeFacts, knowledgeErr := validLinkRepository(inspect, knowledge)
@@ -208,6 +260,34 @@ func Restore(parent, home string, request RestoreRequest, inspect LinkGitInspect
 	}
 	finishRestorePhase(&attempt.Phases.Source)
 
+	for index, planned := range clones {
+		phase := &attempt.Phases.Repositories[index].restorePhase
+		failRepository := func(category, cause, correction string) (RestoreResult, error) {
+			failed, err := fail(category, cause, correction)
+			return failed, withRepository(err, planned.Name)
+		}
+		startRestorePhase(phase, "clone")
+		if err := audit.write(attempt); err != nil {
+			return fail("audit-failed", "não foi possível atualizar a auditoria", "verifique ~/.cerne/audit")
+		}
+		destination := stagedPath(staging, planned.Destination)
+		if _, err := os.Lstat(destination); !errors.Is(err, os.ErrNotExist) {
+			return failRepository("restore-destinations-conflict", "destinos dos repositórios coincidem ou se sobrepõem", "corrija os caminhos dos repositórios no manifesto")
+		}
+		if err := os.MkdirAll(filepath.Dir(destination), 0o700); err != nil {
+			return fail("staging-failed", "não foi possível preparar a restauração", "verifique as permissões do diretório atual")
+		}
+		if err := clone(planned.Origin, destination); err != nil {
+			phase.Failure = "clone-failed"
+			return failRepository("repository-clone-failed", "não foi possível clonar o repositório", "verifique o acesso à origem declarada e tente novamente")
+		}
+		if _, err := validLinkRepository(inspect, destination); err != nil {
+			return failRepository("repository-invalid", "repositório restaurado é inválido", "verifique o repositório de origem e tente novamente")
+		}
+		finishRestorePhase(phase)
+		result.Repositories = append(result.Repositories, RestoredRepository{Name: planned.Name, Path: stagedPath(finalRoot, planned.Destination)})
+	}
+
 	if err := promoteDirectoryNoReplace(staging, finalRoot); err != nil {
 		finalRoot = ""
 		return fail("promotion-failed", "não foi possível promover o workspace", "verifique se o destino foi criado concorrentemente")
@@ -226,11 +306,10 @@ func Restore(parent, home string, request RestoreRequest, inspect LinkGitInspect
 		return fail("post-validation-failed", "workspace promovido falhou na validação", "inspecione o sistema de arquivos e tente novamente")
 	}
 	result.SourcePath = resolvedSource
-	knowledgeFacts, knowledgeErr := validLinkRepository(inspect, finalKnowledge)
-	sourceFacts, sourceErr := validLinkRepository(inspect, result.SourcePath)
-	if knowledgeErr != nil || sourceErr != nil || validateLinkSeparation(finalKnowledge, result.SourcePath, knowledgeFacts, sourceFacts) != nil {
+	if validateRestoredSet(inspect, finalKnowledge, result.SourcePath, result.Repositories) != nil {
 		return fail("post-validation-failed", "workspace promovido falhou na validação", "inspecione o sistema de arquivos e tente novamente")
 	}
+	result.Missing = missingRepositories(inspect, finalKnowledge, finalManifest)
 	attempt.Status, attempt.FinishedAt = "succeeded", restoreTimestamp()
 	if err := audit.write(attempt); err != nil {
 		return fail("audit-finalization-failed", "não foi possível finalizar a auditoria", "verifique ~/.cerne/audit antes de tentar novamente")
@@ -245,6 +324,9 @@ func validateRestoreKnowledge(knowledge, manifestPath string, inspect LinkGitIns
 		return manifest{}, errors.New("manifesto irregular")
 	}
 	data, err := readManifest(manifestPath)
+	if errors.Is(err, errManifestOutdated) {
+		return manifest{}, err
+	}
 	if err != nil || data.VersionErr != nil || data.WorkflowErr != nil {
 		return manifest{}, errors.New("manifesto inválido")
 	}
@@ -281,20 +363,12 @@ func validateRestoreKnowledge(knowledge, manifestPath string, inspect LinkGitIns
 }
 
 func updateRestoreManifestSource(manifestPath, source string) error {
-	manifest, err := readLinkManifest(manifestPath)
+	data, err := readEditableManifest(manifestPath)
 	if err != nil {
 		return err
 	}
-	encoded, err := json.Marshal(source)
-	if err != nil {
-		return err
-	}
-	manifest.raw["source"] = encoded
-	content, err := json.MarshalIndent(manifest.raw, "", "  ")
-	if err != nil {
-		return err
-	}
-	return writeManifestAtomically(manifestPath, append(content, '\n'))
+	data.entry(primaryRepositoryName)["path"] = rawString(source)
+	return data.save(manifestPath)
 }
 
 func portableRestoreSource(source string) (string, error) {
@@ -333,7 +407,29 @@ type restoreAudit struct {
 	path string
 }
 
-func startRestoreAudit(home string, mode SourceMode) (restoreAudit, restoreAttempt, error) {
+func restoreSourceOperation(mode SourceMode) string {
+	if mode == SourceLocal {
+		return "link"
+	}
+	return "clone"
+}
+
+// restoreAuthorization descreve a autorização dada na invocação, sem valores.
+func restoreAuthorization(mode SourceMode, declared *DeclaredOrigins) string {
+	authorization := "restore"
+	if mode != SourceDeclared {
+		authorization += " --" + string(mode)
+	}
+	if declared != nil && declared.Preauthorized {
+		return authorization + " --use-declared-origins"
+	}
+	if mode == SourceDeclared {
+		return "pending-confirmation"
+	}
+	return authorization
+}
+
+func startRestoreAudit(home string, mode SourceMode, declared *DeclaredOrigins) (restoreAudit, restoreAttempt, error) {
 	home = canonical(home)
 	root, err := os.OpenRoot(home)
 	if err != nil {
@@ -378,11 +474,11 @@ func startRestoreAudit(home string, mode SourceMode) (restoreAudit, restoreAttem
 	audit := restoreAudit{root: root, home: home, path: filepath.Join(home, filepath.FromSlash(rel))}
 	attempt := restoreAttempt{
 		Kind: "workspace-restore", Executor: "cerne", Operation: "restore",
-		Authorization: "restore --" + string(mode), SourceMode: mode,
+		Authorization: restoreAuthorization(mode, declared), SourceMode: mode,
 		Status: "started", StartedAt: restoreTimestamp(),
 		Phases: restorePhases{
 			Knowledge: restorePhase{Operation: "clone", Status: "pending"},
-			Source:    restorePhase{Operation: map[SourceMode]string{SourceClone: "clone", SourceLocal: "link"}[mode], Status: "pending"},
+			Source:    restorePhase{Operation: restoreSourceOperation(mode), Status: "pending"},
 		},
 	}
 	if err := audit.write(attempt); err != nil {
@@ -444,7 +540,11 @@ func finishRestorePhase(phase *restorePhase) {
 }
 
 func finishRestorePhases(attempt *restoreAttempt, category string) {
-	for _, phase := range []*restorePhase{&attempt.Phases.Knowledge, &attempt.Phases.Source} {
+	phases := []*restorePhase{&attempt.Phases.Knowledge, &attempt.Phases.Source}
+	for index := range attempt.Phases.Repositories {
+		phases = append(phases, &attempt.Phases.Repositories[index].restorePhase)
+	}
+	for _, phase := range phases {
 		if phase.Status == "started" {
 			phase.Status, phase.FinishedAt = "failed", restoreTimestamp()
 			if phase.Failure == "" {
@@ -480,4 +580,13 @@ func restorePathIdentity(path string) (os.FileInfo, error) {
 
 func restoreFailure(code, cause, correction string) RestoreFailure {
 	return RestoreFailure{Code: code, Cause: cause, Correction: correction}
+}
+
+func withRepository(err error, name string) error {
+	var failure RestoreFailure
+	if name == "" || !errors.As(err, &failure) || failure.Code == "cleanup-failed" {
+		return err
+	}
+	failure.Repository = name
+	return failure
 }

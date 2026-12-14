@@ -87,10 +87,34 @@ knowledge/runs/source-clone.json
 Depois, associe um source local válido ou remova manualmente o workspace incompleto após confirmar
 que ele não contém nada necessário. O `init` não possui modo de retomada.
 
+## O manifesto usa o formato anterior
+
+Comandos que informam `manifesto usa o formato anterior` exigem que o manifesto seja convertido uma
+vez. Execute dentro do workspace e depois revise e faça commit de `cerne.json` no repositório knowledge:
+
+```sh
+cerne migrate
+```
+
+O `cerne restore` também recusa um knowledge nesse formato. Converta-o em um clone temporário, que deve
+ficar em um diretório chamado `knowledge`, e restaure de novo após o push:
+
+```sh
+git clone git@host:org/knowledge.git knowledge
+cd knowledge
+cerne migrate
+git add cerne.json
+git commit -m "chore: convert Cerne manifest to format 2"
+git push
+```
+
 ## O `restore` falha
 
 O destino derivado do manifesto restaurado não pode existir. Autenticação e acesso remoto são
 responsabilidade do Git; confirme que as origens funcionam com sua configuração normal do Git.
+
+Se o manifesto não declara a origem do source, informe `--clone` ou `--source`. Sem um terminal, como em
+um script, informe também um deles ou `--use-declared-origins`.
 
 O restore não possui modo de retomada. Leia a correção exibida e o registro privado em
 `~/.cerne/audit`, corrija a causa e tente novamente. O Cerne não substitui um destino existente

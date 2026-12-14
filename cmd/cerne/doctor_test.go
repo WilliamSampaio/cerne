@@ -35,7 +35,7 @@ func TestCLIDoctorHealthyWarningAndInvalidReports(t *testing.T) {
 	t.Run("warning name differs", func(t *testing.T) {
 		root := initWorkspaceWithCLI(t, binary, t.TempDir(), "example")
 		if err := os.WriteFile(filepath.Join(root, "knowledge", "cerne.json"),
-			[]byte(`{"name":"other","source":"../source"}`+"\n"), 0o644); err != nil {
+			[]byte(`{"name":"other","version":2,"repositories":[{"name":"source","path":"../source","primary":true}]}`+"\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		status, stdout, stderr := executeCLI(t, binary, root, nil, "doctor")
@@ -51,7 +51,7 @@ func TestCLIDoctorHealthyWarningAndInvalidReports(t *testing.T) {
 			t.Fatal(err)
 		}
 		if err := os.WriteFile(filepath.Join(root, "knowledge", "cerne.json"),
-			[]byte(`{"name":"example","source":"../source","secret":"nao-vazar"}`+"\n"), 0o644); err != nil {
+			[]byte(`{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true}],"secret":"nao-vazar"}`+"\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		status, stdout, stderr := executeCLI(t, binary, root, nil, "doctor")
@@ -121,7 +121,7 @@ func TestDoctorDirectoryChecksAreTranslatedToEnglish(t *testing.T) {
 		}
 	}
 	if err := os.WriteFile(filepath.Join(populated, "knowledge", "cerne.json"),
-		[]byte(`{"name":"example","source":"../source"}`+"\n"), 0o644); err != nil {
+		[]byte(`{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true}]}`+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -204,6 +204,6 @@ const expectedDoctorHealthy = `✓ Manifesto: legível
 ✓ Diretórios obrigatórios: product, specs, decisions, policies e runs encontrados
 ✓ Git: disponível
 ✓ Permissões: leitura e escrita confirmadas
-✓ Versão do manifesto: versão 1 implícita e suportada
+✓ Versão do manifesto: versão 2 suportada
 Workspace saudável
 `
