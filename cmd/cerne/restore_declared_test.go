@@ -85,7 +85,8 @@ func TestRestoreDeclaredShowsPlanAndAcceptsConfirmation(t *testing.T) {
 				!strings.Contains(stdout, "cerne link <caminho> --as docs --replace") || strings.Contains(stdout, "example.invalid") {
 				t.Fatalf("stdout = %q", stdout)
 			}
-			if readFile(t, filepath.Join(fixture.parent, "shop", "shop", "web", "README.md")) != "web\n" {
+			// O Git no Windows pode converter o fim de linha no checkout.
+			if strings.TrimSpace(readFile(t, filepath.Join(fixture.parent, "shop", "shop", "web", "README.md"))) != "web" {
 				t.Fatal("frontend não restaurado")
 			}
 		})
