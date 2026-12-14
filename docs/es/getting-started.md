@@ -3,6 +3,8 @@
 [English](../en/getting-started.md) · [Português (Brasil)](../pt-BR/getting-started.md) ·
 **Español**
 
+Para Cerne v0.16.0 (manifiesto v2). [Sugiere una corrección](https://github.com/WilliamSampaio/cerne/issues/new).
+
 Cerne administra un espacio de trabajo de software con dos repositorios Git independientes:
 
 - `knowledge` guarda contexto del producto, decisiones, políticas y registros de ejecución.
