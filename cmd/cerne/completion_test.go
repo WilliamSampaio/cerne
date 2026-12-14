@@ -211,6 +211,15 @@ func TestZshCompletionContainsSubcommandsAndIsValidSyntax(t *testing.T) {
 	}
 }
 
+// Não depende de zsh instalado: um apóstrofo sem escape na descrição fecha a string do script.
+func TestZshDescriptionsEscapeApostrophes(t *testing.T) {
+	got := zshDescribeEntry(completionItem{"origin", "completion.desc.origin"}, localizer{language: localization.English})
+	want := `      'origin:Declares or removes a repository'\''s Git origin'`
+	if got != want {
+		t.Fatalf("zshDescribeEntry = %q, want %q", got, want)
+	}
+}
+
 func TestZshCompletionLoadsWithoutPriorCompinit(t *testing.T) {
 	if _, err := exec.LookPath("zsh"); err != nil {
 		t.Skip("zsh não está disponível")

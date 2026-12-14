@@ -191,7 +191,8 @@ compdef _cerne cerne
 // zshDescribeEntry renders a single _describe candidate as 'word:description', the format zsh
 // uses to show the description of the item currently selected/highlighted in the completion menu.
 func zshDescribeEntry(item completionItem, messages localizer) string {
-	return "      '" + item.name + ":" + messages.text(item.desc) + "'"
+	description := strings.ReplaceAll(messages.text(item.desc), "'", `'\''`)
+	return "      '" + item.name + ":" + description + "'"
 }
 
 // zshDescribeBlock renders each item on its own line, for embedding inside a "name=( ... )" array.
