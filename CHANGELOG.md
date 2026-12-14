@@ -3,7 +3,7 @@
 All notable changes to Cerne are documented in this file. This project follows
 [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 0.16.0 - 2026-12-14
 
 ### Changed
 
