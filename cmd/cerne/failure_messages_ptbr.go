@@ -161,4 +161,5 @@ var portugueseFailureMessages = map[string]failureMessage{
 	"delegation.chat-config-invalid":              {"a configuração do chat não está no formato esperado", "corrija o arquivo e tente novamente"},
 	"delegation.chat-config-modified":             {"o trecho acrescentado pelo Cerne foi editado", "restaure ou remova esse trecho manualmente e tente novamente"},
 	"delegation.chat-config-write-failed":         {"não foi possível alterar a configuração do chat", "verifique permissões e tente novamente"},
+	"delegation.chat-installed-elsewhere":         {"a triagem já está instalada em outro diretório deste chat", "execute antes cerne triage uninstall <chat> e tente novamente"},
 }

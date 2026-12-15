@@ -3,11 +3,13 @@ package main
 import (
 	"os"
 	"os/exec"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/WilliamSampaio/cerne-cli/internal/delegation"
 	"github.com/WilliamSampaio/cerne-cli/internal/localization"
 )
 
@@ -75,9 +77,14 @@ func TestBashCompletionSuggestsSubcommands(t *testing.T) {
 		}
 	}
 
-	gotPrefix := runBashCompletion(t, "cerne d")
+	gotPrefix := runBashCompletion(t, "cerne do")
 	if len(gotPrefix) != 1 || gotPrefix[0] != "doctor" {
-		t.Fatalf("cerne d<TAB> = %v, want [doctor]", gotPrefix)
+		t.Fatalf("cerne do<TAB> = %v, want [doctor]", gotPrefix)
+	}
+	for _, name := range []string{"triage", "pipeline", "runtime", "delegate"} {
+		if !slices.Contains(got, name) {
+			t.Errorf("cerne <TAB> = %v, want %q", got, name)
+		}
 	}
 }
 
@@ -88,6 +95,10 @@ func TestBashCompletionSuggestsSecondLevelActions(t *testing.T) {
 		"cerne workflow": {"setup"},
 		"cerne git":      {"inspect"},
 		"cerne origin":   {"set", "unset"},
+		"cerne triage":   {"install", "uninstall", "on", "off", "accept", "status"},
+		"cerne pipeline": {"list", "show", "role", "validate"},
+		"cerne runtime":  {"list", "set", "unset", "add", "remove", "block", "unblock"},
+		"cerne delegate": {"read", "write"},
 	}
 	for compWords, want := range cases {
 		sort.Strings(want)
@@ -127,6 +138,16 @@ func TestBashCompletionSuggestsThirdAndFourthLevelValues(t *testing.T) {
 		{"cerne skill install gemini", 4, []string{"cerne-git-workflow", "repo-polish"}},
 		{"cerne workflow setup --runtime", 4, []string{"claude", "codex", "gemini"}},
 		{"cerne git inspect --runtime", 4, []string{"claude", "codex", "gemini"}},
+		{"cerne triage install", 3, []string{"claude", "codex"}},
+		{"cerne triage uninstall", 3, []string{"claude", "codex"}},
+		{"cerne pipeline show", 3, []string{"question", "fix", "improvement", "idea"}},
+		{"cerne pipeline role", 3, []string{"advisor", "analyst", "implementer", "reviewer"}},
+		{"cerne runtime set", 3, []string{"advisor", "analyst", "implementer", "reviewer"}},
+		{"cerne runtime unset", 3, []string{"advisor", "analyst", "implementer", "reviewer"}},
+		{"cerne runtime block", 3, []string{"claude", "codex", "gemini"}},
+		{"cerne runtime unblock", 3, []string{"claude", "codex", "gemini"}},
+		{"cerne runtime set analyst", 4, []string{"claude", "codex", "gemini"}},
+		{"cerne runtime set my-role", 4, []string{"claude", "codex", "gemini"}},
 	}
 	for _, c := range cases {
 		want := append([]string(nil), c.want...)
@@ -146,6 +167,14 @@ func TestBashCompletionSuggestsThirdAndFourthLevelValues(t *testing.T) {
 	}{
 		{"cerne doctor", 2},
 		{"cerne skill install unknown-agent", 4},
+		{"cerne triage on", 3},
+		{"cerne triage hook", 3},
+		{"cerne pipeline list", 3},
+		{"cerne runtime add", 3},
+		{"cerne runtime remove", 3},
+		{"cerne runtime unset analyst", 4},
+		{"cerne runtime block codex", 4},
+		{"cerne delegate read", 3},
 	} {
 		t.Run(c.compWords+" (no value)", func(t *testing.T) {
 			got := runBashCompletionAt(t, c.compWords, c.cword)
@@ -169,6 +198,74 @@ func TestZshCompletionSuggestsOriginSource(t *testing.T) {
       ) ;;`
 		if !strings.Contains(third, want) {
 			t.Errorf("%s: missing third-level completion %q", language, want)
+		}
+	}
+}
+
+// Não depende de zsh instalado: confere a posição, as palavras e as descrições no script gerado.
+func TestZshCompletionSuggestsTriageValues(t *testing.T) {
+	for language := range messageCatalogs {
+		messages := localizer{language: language}
+		script := zshCompletionScriptText(messages)
+		first, rest, _ := strings.Cut(script, "CURRENT == 3")
+		second, rest, _ := strings.Cut(rest, "CURRENT == 4")
+		third, fourth, _ := strings.Cut(rest, "CURRENT == 5")
+		for _, c := range []struct {
+			name, section, opening, prefix string
+			words                          []string
+		}{
+			{"first", first, "subcommands=(", "", []string{"triage", "pipeline", "runtime", "delegate"}},
+			{"triage", second, "triage) actions=(", "triage.", []string{"install", "uninstall", "on", "off", "accept", "status"}},
+			{"pipeline", second, "pipeline) actions=(", "pipeline.", []string{"list", "show", "role", "validate"}},
+			{"runtime", second, "runtime) actions=(", "runtime.", []string{"list", "set", "unset", "add", "remove", "block", "unblock"}},
+			{"delegate", second, "delegate) actions=(", "delegate.", []string{"read", "write"}},
+			{"chats", third, `"triage install"|"triage uninstall") values=(`, "agent.", []string{"claude", "codex"}},
+			{"flows", third, `"pipeline show") values=(`, "flow.", []string{"question", "fix", "improvement", "idea"}},
+			{"roles", third, `"pipeline role"|"runtime set"|"runtime unset") values=(`, "role.", []string{"advisor", "analyst", "implementer", "reviewer"}},
+			{"blocked", third, `"runtime block"|"runtime unblock") values=(`, "agent.", []string{"codex", "claude", "gemini"}},
+			{"bound", fourth, "${words[2]} == runtime && ${words[3]} == set ]]; then\n      values=(", "agent.", []string{"codex", "claude", "gemini"}},
+		} {
+			_, block, found := strings.Cut(c.section, c.opening)
+			block, _, _ = strings.Cut(block, "\n      )")
+			if c.name == "first" {
+				block, _, _ = strings.Cut(block, "\n    )")
+			} else if got := strings.Count(block, "\n"); got != len(c.words) {
+				t.Errorf("%s: %s has %d items, want %v", language, c.name, got, c.words)
+			}
+			if !found {
+				t.Errorf("%s: %s: missing %q", language, c.name, c.opening)
+			}
+			for _, word := range c.words {
+				description, ok := messages.find(messageID("completion.desc." + c.prefix + word))
+				if !ok || !strings.Contains(block, "'"+word+":"+strings.ReplaceAll(description, "'", `'\''`)+"'") {
+					t.Errorf("%s: %s: missing %q with its description", language, c.name, word)
+				}
+			}
+		}
+		if strings.Contains(script, "'hook:") {
+			t.Errorf("%s: suggests the internal command triage hook", language)
+		}
+	}
+}
+
+// A completion não lê arquivos: os fluxos e papéis iniciais são repetidos nela e precisam acompanhar
+// internal/delegation.
+func TestCompletionMatchesBuiltinDefinitions(t *testing.T) {
+	definitions, err := delegation.Builtin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		items []completionItem
+		want  []string
+	}{
+		{flowCompletionItems, definitions.PipelineIDs()},
+		{roleCompletionItems, definitions.AgentIDs()},
+	} {
+		got := strings.Fields(completionNames(c.items))
+		sort.Strings(got)
+		if !slices.Equal(got, c.want) {
+			t.Errorf("completion = %v, want the built-in %v", got, c.want)
 		}
 	}
 }

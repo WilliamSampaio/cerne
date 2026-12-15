@@ -75,6 +75,112 @@ func TestCLITriageInstallUseAndUninstall(t *testing.T) {
 	}
 }
 
+// chatDirectories diz, por chat, a variável do diretório, o arquivo do hook e o diretório padrão.
+var chatDirectories = map[string]struct{ variable, file, standard string }{
+	"claude": {"CLAUDE_CONFIG_DIR", "settings.json", ".claude"},
+	"codex":  {"CODEX_HOME", "hooks.json", ".codex"},
+}
+
+func TestCLITriageUsesTheInstalledDirectory(t *testing.T) {
+	fixture := newDelegationFixture(t)
+	for chat, names := range chatDirectories {
+		t.Run(chat, func(t *testing.T) {
+			custom, other := filepath.Join(t.TempDir(), "x"), filepath.Join(t.TempDir(), "y")
+			standard := filepath.Join(fixture.home, names.standard)
+			hook := filepath.Join(custom, names.file)
+			inCustom, inOther := []string{names.variable + "=" + custom}, []string{names.variable + "=" + other}
+			for name, later := range map[string][]string{"sem a variável": nil, "com outra variável": inOther} {
+				if status, _, stderr := fixture.run(t, fixture.root, inCustom, "triage", "install", chat); status != 0 {
+					t.Fatalf("instalação: %d %q", status, stderr)
+				}
+				if settings, err := delegation.LoadSettings(fixture.home); err != nil || settings.Installations[chat].Directory != custom {
+					t.Errorf("gravado = %#v, %v", settings.Installations[chat], err)
+				}
+				if _, output, _ := fixture.run(t, fixture.root, later, "triage", "status"); !strings.Contains(output, "instalada; ainda não agiu") || strings.Contains(output, "configuração alterada") {
+					t.Errorf("estado %s:\n%s", name, output)
+				}
+
+				record, content := readTestFile(t, delegation.SettingsPath(fixture.home)), readTestFile(t, hook)
+				status, stdout, stderr := fixture.run(t, fixture.root, later, "triage", "install", chat)
+				if status != 1 || stdout != "" || !strings.Contains(stderr, "chat-installed-elsewhere") || !strings.Contains(stderr, custom) || !strings.Contains(stderr, "cerne triage uninstall") {
+					t.Errorf("instalação %s: %d %q %q", name, status, stdout, stderr)
+				}
+				if readTestFile(t, delegation.SettingsPath(fixture.home)) != record || readTestFile(t, hook) != content {
+					t.Errorf("a recusa %s alterou arquivos", name)
+				}
+
+				if status, stdout, stderr := fixture.run(t, fixture.root, later, "triage", "uninstall", chat); status != 0 || !strings.Contains(stdout, "Triagem removida") {
+					t.Errorf("remoção %s: %d %q %q", name, status, stdout, stderr)
+				}
+				if _, err := os.Stat(hook); !os.IsNotExist(err) {
+					t.Errorf("remoção %s: o hook permaneceu: %v", name, err)
+				}
+				for _, untouched := range []string{other, standard} {
+					if _, err := os.Stat(untouched); !os.IsNotExist(err) {
+						t.Errorf("%s: %s foi criado: %v", name, untouched, err)
+					}
+				}
+				// Depois da remoção, a variável volta a valer.
+				if status, stdout, stderr := fixture.run(t, fixture.root, inCustom, "triage", "uninstall", chat); status != 0 || !strings.Contains(stdout, "não está instalada") {
+					t.Errorf("remoção repetida: %d %q %q", status, stdout, stderr)
+				}
+			}
+		})
+	}
+}
+
+// Um registro da versão anterior não tem o diretório.
+func TestCLITriageKeepsRecordsWithoutDirectory(t *testing.T) {
+	fixture := newDelegationFixture(t)
+	for chat, names := range chatDirectories {
+		t.Run(chat, func(t *testing.T) {
+			custom, other := filepath.Join(t.TempDir(), "x"), filepath.Join(t.TempDir(), "y")
+			inCustom, inOther := []string{names.variable + "=" + custom}, []string{names.variable + "=" + other}
+			run := func(expected string, environment []string, args ...string) {
+				t.Helper()
+				if status, stdout, stderr := fixture.run(t, fixture.root, environment, append([]string{"triage"}, args...)...); status != 0 || !strings.Contains(stdout, expected) {
+					t.Fatalf("%v: %d %q %q", args, status, stdout, stderr)
+				}
+			}
+			forget := func() {
+				t.Helper()
+				if err := delegation.UpdateSettings(fixture.home, func(settings *delegation.Settings) error {
+					installation := settings.Installations[chat]
+					installation.Directory = ""
+					settings.Installations[chat] = installation
+					return nil
+				}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			recorded := func(expected string) {
+				t.Helper()
+				if settings, err := delegation.LoadSettings(fixture.home); err != nil || settings.Installations[chat].Directory != expected {
+					t.Fatalf("gravado = %#v, %v", settings.Installations[chat], err)
+				}
+			}
+
+			run("Triagem instalada", inCustom, "install", chat)
+			forget()
+			run("instalada; ainda não agiu", inCustom, "status")
+			run("Triagem removida", inCustom, "uninstall", chat)
+			if _, err := os.Stat(filepath.Join(custom, names.file)); !os.IsNotExist(err) {
+				t.Errorf("o hook permaneceu: %v", err)
+			}
+
+			run("Triagem instalada", nil, "install", chat)
+			recorded(filepath.Join(fixture.home, names.standard))
+			forget()
+			run("já está instalada", nil, "install", chat)
+			recorded(filepath.Join(fixture.home, names.standard))
+			forget()
+			run("Triagem instalada", inOther, "install", chat)
+			recorded(other)
+			run("Triagem removida", nil, "uninstall", chat)
+		})
+	}
+}
+
 func TestCLITriageHookActsOnlyInsideAnEnabledWorkspace(t *testing.T) {
 	fixture := newDelegationFixture(t)
 	nested := filepath.Join(fixture.root, "source", "deep", "dir")

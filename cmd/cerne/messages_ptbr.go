@@ -114,13 +114,14 @@ Opções:
   --timeout  De 1 a 240 minutos; 30 por padrão
 
 Efeitos:
-  Em read, o agente não pode alterar nada. Em write, pode alterar arquivos somente
-  do repositório do passo, no máximo duas vezes por pedido, e nenhum outro passo
-  ocorre no workspace ao mesmo tempo. Ele nunca pode fazer commit, push, trocar de
-  branch nem delegar de novo. Ao final, o Cerne compara o knowledge e todos os
-  repositórios registrados. O que for proibido faz o passo falhar e é relatado,
-  sem ser revertido. Arquivos ignorados e arquivos fora dos repositórios não são
-  verificados.
+  Em read, o agente é proibido de alterar qualquer coisa. Em write, pode alterar
+  arquivos somente do repositório do passo. É sempre proibido fazer commit, push,
+  trocar de branch ou delegar de novo. Quanto disso é bloqueado depende do
+  runtime; por isso, ao final, o Cerne compara o knowledge e todos os repositórios
+  registrados. Uma violação encontrada faz o passo falhar e é relatada, sem ser
+  revertida. Arquivos ignorados e os de fora dos repositórios não são verificados.
+  Um pedido permite no máximo duas escritas, e nenhum outro passo ocorre no
+  workspace durante uma escrita.
 
 Auditoria:
   ~/.cerne/audit registra quem executou o quê e o resultado, nunca a tarefa nem a
@@ -439,6 +440,37 @@ Efeitos:
 	"completion.desc.skillname.cerne-product-discovery": "Skill de avaliação de ideias de produto e feature",
 	"completion.desc.skillname.repo-polish":             "Skill de terceiros que avalia a apresentação de repositórios GitHub",
 	"completion.desc.skillname.cerne-git-workflow":      "Skill de inspeção Git segura",
+	"completion.desc.triage":                            "Tria mensagens do chat e delega o fluxo",
+	"completion.desc.triage.install":                    "Acrescenta o hook de triagem a um chat",
+	"completion.desc.triage.uninstall":                  "Remove o que install acrescentou a um chat",
+	"completion.desc.triage.on":                         "Liga a triagem neste workspace",
+	"completion.desc.triage.off":                        "Desliga a triagem neste workspace",
+	"completion.desc.triage.accept":                     "Aceita os fluxos e papéis deste workspace",
+	"completion.desc.triage.status":                     "Mostra a situação da triagem",
+	"completion.desc.pipeline":                          "Mostra os fluxos e papéis usados pela triagem",
+	"completion.desc.pipeline.list":                     "Lista os fluxos e papéis",
+	"completion.desc.pipeline.show":                     "Mostra os passos de um fluxo",
+	"completion.desc.pipeline.role":                     "Mostra as instruções de um papel",
+	"completion.desc.pipeline.validate":                 "Verifica os fluxos e papéis próprios",
+	"completion.desc.runtime":                           "Escolhe qual agente executa cada papel",
+	"completion.desc.runtime.list":                      "Lista os runtimes e quem cumpre cada papel",
+	"completion.desc.runtime.set":                       "Escolhe o runtime de um papel",
+	"completion.desc.runtime.unset":                     "Remove a escolha de um papel",
+	"completion.desc.runtime.add":                       "Declara um runtime",
+	"completion.desc.runtime.remove":                    "Remove um runtime declarado",
+	"completion.desc.runtime.block":                     "Impede um runtime neste workspace",
+	"completion.desc.runtime.unblock":                   "Libera um runtime neste workspace",
+	"completion.desc.delegate":                          "Executa um passo de um fluxo em outro agente",
+	"completion.desc.delegate.read":                     "Executa um passo que só lê",
+	"completion.desc.delegate.write":                    "Executa um passo que altera arquivos",
+	"completion.desc.flow.question":                     "Investiga o projeto para responder",
+	"completion.desc.flow.fix":                          "Corrige algo que não funciona",
+	"completion.desc.flow.improvement":                  "Muda ou amplia algo que já funciona",
+	"completion.desc.flow.idea":                         "Avalia uma ideia ainda vaga",
+	"completion.desc.role.advisor":                      "Avalia uma ideia criticamente",
+	"completion.desc.role.analyst":                      "Investiga e apresenta evidências",
+	"completion.desc.role.implementer":                  "Implementa e verifica uma mudança",
+	"completion.desc.role.reviewer":                     "Revisa uma mudança e relata problemas",
 	"link.failure.default":                              "erro: não foi possível vincular o source\ncorreção: verifique o workspace e tente novamente\n",
 	"repository.current":                                "Repositório %s: %s\n",
 	"repository.previous":                               "Caminho anterior: %s\n",

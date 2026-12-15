@@ -78,6 +78,31 @@ func TestSettingsRefuseInvalidContent(t *testing.T) {
 	}
 }
 
+func TestSettingsInstallationDirectory(t *testing.T) {
+	for _, chat := range []string{"claude", "codex"} {
+		home, directory := t.TempDir(), t.TempDir()
+		record := func(directory string) error {
+			return UpdateSettings(home, func(settings *Settings) error {
+				settings.Installations = map[string]Installation{chat: {Version: 1, Command: "x", Directory: directory}}
+				return nil
+			})
+		}
+		for _, valid := range []string{"", directory} {
+			if err := record(valid); err != nil {
+				t.Fatalf("%s: %q: %v", chat, valid, err)
+			}
+			if settings, err := LoadSettings(home); err != nil || settings.Installations[chat].Directory != valid {
+				t.Fatalf("%s: %q: %#v, %v", chat, valid, settings, err)
+			}
+		}
+		expectFailure(t, record("relative"), "settings-invalid", "invalid-value", "installations")
+
+		writeSettings(t, home, `{"version":1,"installations":{"`+chat+`":{"version":1,"command":"x","directory":"relative"}}}`)
+		_, err := LoadSettings(home)
+		expectFailure(t, err, "settings-invalid", "invalid-value", "installations")
+	}
+}
+
 func TestSettingsSymlinksAndWorkspaceIdentity(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("symlink sem privilégio é coberto no CI Unix")

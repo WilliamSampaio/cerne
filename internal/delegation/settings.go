@@ -37,9 +37,11 @@ type WorkspaceSettings struct {
 	TimeoutMinutes int                `json:"timeout_minutes,omitempty"`
 }
 
-// Installation registra o que foi acrescentado a um chat, para remover somente isso.
+// Installation registra o que foi acrescentado a um chat, para remover somente isso. Directory ausente
+// vem de um registro anterior a esse campo.
 type Installation struct {
 	Version     int      `json:"version"`
+	Directory   string   `json:"directory,omitempty"`
 	Command     string   `json:"command"`
 	Permissions []string `json:"permissions,omitempty"`
 }
@@ -116,6 +118,11 @@ func (settings Settings) problem() string {
 	for root, workspace := range settings.Workspaces {
 		if !filepath.IsAbs(root) || !validBindings(workspace.Bindings) || workspace.TimeoutMinutes < 0 || workspace.TimeoutMinutes > MaxTimeoutMinutes {
 			return "workspaces"
+		}
+	}
+	for _, installation := range settings.Installations {
+		if installation.Directory != "" && !filepath.IsAbs(installation.Directory) {
+			return "installations"
 		}
 	}
 	return ""

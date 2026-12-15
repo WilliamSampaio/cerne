@@ -57,6 +57,12 @@ func runTriageInstall(chat string, stdout, stderr io.Writer, messages localizer,
 	}
 	previous := settings.Installations[chat]
 	directory := chathook.Directory(chat, home, os.LookupEnv)
+	if absolute, err := filepath.Abs(directory); err == nil {
+		directory = absolute
+	}
+	if previous.Directory != "" && delegation.CanonicalRoot(previous.Directory) != delegation.CanonicalRoot(directory) {
+		return renderDelegationFailure(stderr, messages, delegation.Failure{Code: "chat-installed-elsewhere", Path: previous.Directory})
+	}
 	plan, err := chathook.Install(chat, directory, executable, chathook.Added{Command: previous.Command, Permissions: previous.Permissions})
 	if err != nil {
 		return renderChatFailure(stderr, messages, err)
@@ -75,7 +81,7 @@ func runTriageInstall(chat string, stdout, stderr io.Writer, messages localizer,
 		if settings.Installations == nil {
 			settings.Installations = map[string]delegation.Installation{}
 		}
-		settings.Installations[chat] = delegation.Installation{Version: 1, Command: plan.Added.Command, Permissions: plan.Added.Permissions}
+		settings.Installations[chat] = delegation.Installation{Version: 1, Directory: directory, Command: plan.Added.Command, Permissions: plan.Added.Permissions}
 		return nil
 	})
 	if err != nil {
@@ -100,7 +106,7 @@ func runTriageUninstall(chat string, stdout, stderr io.Writer, messages localize
 		return renderDelegationFailure(stderr, messages, err)
 	}
 	added, installed := settings.Installations[chat]
-	plan, err := chathook.Uninstall(chat, chathook.Directory(chat, home, os.LookupEnv), chathook.Added{Command: added.Command, Permissions: added.Permissions})
+	plan, err := chathook.Uninstall(chat, installedDirectory(added, chat, home), chathook.Added{Command: added.Command, Permissions: added.Permissions})
 	if err != nil {
 		return renderChatFailure(stderr, messages, err)
 	}
@@ -122,6 +128,14 @@ func runTriageUninstall(chat string, stdout, stderr io.Writer, messages localize
 	_ = os.Remove(triageSeenPath(home, chat))
 	fmt.Fprint(stdout, messages.text("triage.uninstall.done", chat))
 	return 0
+}
+
+// installedDirectory prefere o diretório gravado por install, porque a variável pode ter mudado.
+func installedDirectory(installation delegation.Installation, chat, home string) string {
+	if installation.Directory != "" {
+		return installation.Directory
+	}
+	return chathook.Directory(chat, home, os.LookupEnv)
 }
 
 func runTriageSwitch(enabled bool, stdout, stderr io.Writer, messages localizer, home string) int {
@@ -307,7 +321,7 @@ func triageChatState(messages localizer, settings delegation.Settings, home, cha
 	if !installed {
 		return messages.text("triage.state.absent")
 	}
-	plan, err := chathook.Uninstall(chat, chathook.Directory(chat, home, os.LookupEnv), chathook.Added{Command: added.Command, Permissions: added.Permissions})
+	plan, err := chathook.Uninstall(chat, installedDirectory(added, chat, home), chathook.Added{Command: added.Command, Permissions: added.Permissions})
 	if err != nil || len(plan.Files) == 0 {
 		return messages.text("triage.state.modified", chat)
 	}

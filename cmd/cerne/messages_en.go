@@ -168,13 +168,14 @@ Options:
   --timeout  From 1 to 240 minutes; 30 by default
 
 Effects:
-  With read, the agent cannot change anything. With write, it can change files only
-  in the repository of the stage, at most twice per request, and no other stage
-  runs in the workspace at the same time. It can never commit, push, switch
-  branches or delegate again. Afterwards Cerne compares the knowledge and every
-  registered repository. Anything forbidden makes the stage fail and is reported,
-  without being reverted. Ignored files and files outside the repositories are not
-  checked.
+  With read, the agent is forbidden to change anything. With write, it may change
+  files only in the repository of the stage. It is always forbidden to commit,
+  push, switch branches or delegate again. How much of this is blocked depends on
+  the runtime, so afterwards Cerne compares the knowledge and every registered
+  repository. A violation it finds makes the stage fail and is reported, without
+  being reverted. Ignored files and files outside the repositories are not checked.
+  A request allows at most two writes, and no other stage runs in the workspace
+  during a write.
 
 Audit:
   ~/.cerne/audit records who ran what and the outcome, never the task or the
@@ -829,6 +830,37 @@ Effects:
 	"completion.desc.skillname.cerne-product-discovery": "Product and feature idea evaluation skill",
 	"completion.desc.skillname.repo-polish":             "Third-party GitHub repository presentation review skill",
 	"completion.desc.skillname.cerne-git-workflow":      "Safe Git inspection skill",
+	"completion.desc.triage":                            "Triages chat messages and delegates their flow",
+	"completion.desc.triage.install":                    "Adds the triage hook to a chat",
+	"completion.desc.triage.uninstall":                  "Removes what install added to a chat",
+	"completion.desc.triage.on":                         "Turns triage on in this workspace",
+	"completion.desc.triage.off":                        "Turns triage off in this workspace",
+	"completion.desc.triage.accept":                     "Accepts the flows and roles of this workspace",
+	"completion.desc.triage.status":                     "Shows the state of triage",
+	"completion.desc.pipeline":                          "Shows the flows and roles used by triage",
+	"completion.desc.pipeline.list":                     "Lists flows and roles",
+	"completion.desc.pipeline.show":                     "Shows the stages of a flow",
+	"completion.desc.pipeline.role":                     "Shows the instructions of a role",
+	"completion.desc.pipeline.validate":                 "Checks your own flows and roles",
+	"completion.desc.runtime":                           "Chooses which agent runs each role",
+	"completion.desc.runtime.list":                      "Lists runtimes and who performs each role",
+	"completion.desc.runtime.set":                       "Chooses the runtime of a role",
+	"completion.desc.runtime.unset":                     "Removes the choice for a role",
+	"completion.desc.runtime.add":                       "Declares a runtime",
+	"completion.desc.runtime.remove":                    "Removes a declared runtime",
+	"completion.desc.runtime.block":                     "Blocks a runtime in this workspace",
+	"completion.desc.runtime.unblock":                   "Allows a runtime in this workspace",
+	"completion.desc.delegate":                          "Runs one stage of a flow in another agent",
+	"completion.desc.delegate.read":                     "Runs a stage that only reads",
+	"completion.desc.delegate.write":                    "Runs a stage that changes files",
+	"completion.desc.flow.question":                     "Investigates the project to answer",
+	"completion.desc.flow.fix":                          "Corrects something that does not work",
+	"completion.desc.flow.improvement":                  "Changes or adds to something that works",
+	"completion.desc.flow.idea":                         "Evaluates a vague idea",
+	"completion.desc.role.advisor":                      "Evaluates an idea critically",
+	"completion.desc.role.analyst":                      "Investigates and reports the evidence",
+	"completion.desc.role.implementer":                  "Implements and verifies a change",
+	"completion.desc.role.reviewer":                     "Reviews a change and reports problems",
 	"link.failure.default":                              "error: could not link source\ncorrection: inspect the workspace and try again\n",
 	"repository.current":                                "Repository %s: %s\n",
 	"repository.previous":                               "Previous path: %s\n",

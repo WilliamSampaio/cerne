@@ -140,7 +140,7 @@ func TestFailureCodesAreTranslatedInBothLanguages(t *testing.T) {
 			"demand-invalid", "workspace-busy", "audit-unavailable",
 			"audit-finalization-failed", "cerne-not-on-path", "cerne-path-unsupported",
 			"chat-config-unsafe", "chat-config-invalid", "chat-config-modified",
-			"chat-config-write-failed", "authorization-missing", "retry-limit",
+			"chat-config-write-failed", "chat-installed-elsewhere", "authorization-missing", "retry-limit",
 		},
 		"restore": {
 			"manifest-outdated", "origin-not-declared", "declared-origin-invalid",
@@ -180,6 +180,37 @@ func TestRepositoryMessageKeysExistInBothLanguages(t *testing.T) {
 		for _, key := range keys {
 			if value, ok := messages.find(key); !ok || value == "" {
 				t.Errorf("%s: mensagem %q ausente", language, key)
+			}
+		}
+	}
+}
+
+// Nem todo runtime impede o que é proibido ao agente; a ajuda não pode prometer isso.
+func TestDelegateHelpDoesNotPromiseToBlock(t *testing.T) {
+	for language, texts := range map[localization.Language]struct{ heading, refused, required []string }{
+		localization.English: {
+			heading: []string{"\nEffects:\n", "\nAudit:\n"}, refused: []string{"cannot", "can never"},
+			required: []string{"forbidden", "depends on the runtime", "afterwards", "at most two writes", "without being reverted", "not checked"},
+		},
+		localization.PortugueseBrazil: {
+			heading: []string{"\nEfeitos:\n", "\nAuditoria:\n"}, refused: []string{"não pode", "nunca pode"},
+			required: []string{"proibido", "depende do runtime", "ao final", "no máximo duas escritas", "sem ser revertida", "não são verificados"},
+		},
+	} {
+		_, effects, _ := strings.Cut(localizer{language: language}.text(messageDelegateHelp), texts.heading[0])
+		effects, _, found := strings.Cut(effects, texts.heading[1])
+		if !found {
+			t.Fatalf("%s: seção não encontrada", language)
+		}
+		effects = strings.Join(strings.Fields(effects), " ")
+		for _, text := range texts.refused {
+			if strings.Contains(effects, text) {
+				t.Errorf("%s: promete um bloqueio com %q: %s", language, text, effects)
+			}
+		}
+		for _, text := range texts.required {
+			if !strings.Contains(effects, text) {
+				t.Errorf("%s: sem %q: %s", language, text, effects)
 			}
 		}
 	}

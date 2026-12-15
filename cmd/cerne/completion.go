@@ -27,11 +27,16 @@ var topLevelCompletionItems = []completionItem{
 	{"skill", "completion.desc.skill"},
 	{"git", "completion.desc.git"},
 	{"config", "completion.desc.config"},
+	{"triage", "completion.desc.triage"},
+	{"pipeline", "completion.desc.pipeline"},
+	{"runtime", "completion.desc.runtime"},
+	{"delegate", "completion.desc.delegate"},
 	{"completion", "completion.desc.completion"},
 }
 
 // Second-level completion is limited to subcommands with a fixed, closed vocabulary at that
-// position. Free-form arguments (paths, project names, runtimes, languages) remain out of scope.
+// position. Free-form arguments (paths, project names, languages) remain out of scope, and so does
+// "triage hook", which is internal.
 var secondLevelCompletionItems = []struct {
 	parent string
 	items  []completionItem
@@ -48,6 +53,33 @@ var secondLevelCompletionItems = []struct {
 	{"skill", []completionItem{{"install", "completion.desc.skill.install"}}},
 	{"workflow", []completionItem{{"setup", "completion.desc.workflow.setup"}}},
 	{"git", []completionItem{{"inspect", "completion.desc.git.inspect"}}},
+	{"triage", []completionItem{
+		{"install", "completion.desc.triage.install"},
+		{"uninstall", "completion.desc.triage.uninstall"},
+		{"on", "completion.desc.triage.on"},
+		{"off", "completion.desc.triage.off"},
+		{"accept", "completion.desc.triage.accept"},
+		{"status", "completion.desc.triage.status"},
+	}},
+	{"pipeline", []completionItem{
+		{"list", "completion.desc.pipeline.list"},
+		{"show", "completion.desc.pipeline.show"},
+		{"role", "completion.desc.pipeline.role"},
+		{"validate", "completion.desc.pipeline.validate"},
+	}},
+	{"runtime", []completionItem{
+		{"list", "completion.desc.runtime.list"},
+		{"set", "completion.desc.runtime.set"},
+		{"unset", "completion.desc.runtime.unset"},
+		{"add", "completion.desc.runtime.add"},
+		{"remove", "completion.desc.runtime.remove"},
+		{"block", "completion.desc.runtime.block"},
+		{"unblock", "completion.desc.runtime.unblock"},
+	}},
+	{"delegate", []completionItem{
+		{"read", "completion.desc.delegate.read"},
+		{"write", "completion.desc.delegate.write"},
+	}},
 }
 
 // Third level: the only closed-vocabulary word after "config set|get|unset" is the literal
@@ -57,8 +89,8 @@ var configLanguageCompletionItems = []completionItem{{"language", "completion.de
 // Only the main repository name is known without reading the manifest.
 var originSourceCompletionItems = []completionItem{{"source", "completion.desc.origin.source"}}
 
-// Third level after "skill install", and the value accepted by "--runtime" wherever it appears
-// (workflow setup, git inspect).
+// Third level after "skill install" and "runtime block|unblock", fourth after "runtime set <role>", and
+// the value accepted by "--runtime" wherever it appears (workflow setup, git inspect).
 var agentCompletionItems = []completionItem{
 	{"codex", "completion.desc.agent.codex"},
 	{"claude", "completion.desc.agent.claude"},
@@ -76,6 +108,27 @@ var skillNameCompletionItems = []completionItem{
 var geminiSkillNameCompletionItems = []completionItem{
 	{"cerne-git-workflow", "completion.desc.skillname.cerne-git-workflow"},
 	{"repo-polish", "completion.desc.skillname.repo-polish"},
+}
+
+// Third level after "triage install|uninstall": the chats that accept the hook.
+var triageChatCompletionItems = []completionItem{
+	{"codex", "completion.desc.agent.codex"},
+	{"claude", "completion.desc.agent.claude"},
+}
+
+// Built-in flows and roles only: completion does not read the user's own definitions.
+var flowCompletionItems = []completionItem{
+	{"question", "completion.desc.flow.question"},
+	{"fix", "completion.desc.flow.fix"},
+	{"improvement", "completion.desc.flow.improvement"},
+	{"idea", "completion.desc.flow.idea"},
+}
+
+var roleCompletionItems = []completionItem{
+	{"advisor", "completion.desc.role.advisor"},
+	{"analyst", "completion.desc.role.analyst"},
+	{"implementer", "completion.desc.role.implementer"},
+	{"reviewer", "completion.desc.role.reviewer"},
 }
 
 func completionNames(items []completionItem) string {
@@ -104,6 +157,10 @@ const bashCompletionTemplate = `_cerne_completions() {
       "config set"|"config get"|"config unset") COMPREPLY=( $(compgen -W "%s" -- "${COMP_WORDS[3]}") ) ;;
       "origin set"|"origin unset") COMPREPLY=( $(compgen -W "%s" -- "${COMP_WORDS[3]}") ) ;;
       "skill install") COMPREPLY=( $(compgen -W "%s" -- "${COMP_WORDS[3]}") ) ;;
+      "triage install"|"triage uninstall") COMPREPLY=( $(compgen -W "%s" -- "${COMP_WORDS[3]}") ) ;;
+      "pipeline show") COMPREPLY=( $(compgen -W "%s" -- "${COMP_WORDS[3]}") ) ;;
+      "pipeline role"|"runtime set"|"runtime unset") COMPREPLY=( $(compgen -W "%s" -- "${COMP_WORDS[3]}") ) ;;
+      "runtime block"|"runtime unblock") COMPREPLY=( $(compgen -W "%s" -- "${COMP_WORDS[3]}") ) ;;
     esac
     return
   fi
@@ -115,6 +172,8 @@ const bashCompletionTemplate = `_cerne_completions() {
         gemini) COMPREPLY=( $(compgen -W "%s" -- "${COMP_WORDS[4]}") ) ;;
         codex|claude) COMPREPLY=( $(compgen -W "%s" -- "${COMP_WORDS[4]}") ) ;;
       esac
+    elif [ "${COMP_WORDS[1]}" = "runtime" ] && [ "${COMP_WORDS[2]}" = "set" ]; then
+      COMPREPLY=( $(compgen -W "%s" -- "${COMP_WORDS[4]}") )
     fi
   fi
 }
@@ -134,9 +193,14 @@ func bashCompletionScriptText() string {
 		completionNames(configLanguageCompletionItems),
 		completionNames(originSourceCompletionItems),
 		agentNames,
+		completionNames(triageChatCompletionItems),
+		completionNames(flowCompletionItems),
+		completionNames(roleCompletionItems),
+		agentNames,
 		agentNames,
 		completionNames(geminiSkillNameCompletionItems),
 		completionNames(skillNameCompletionItems),
+		agentNames,
 	)
 }
 
@@ -171,6 +235,18 @@ _cerne() {
       "skill install") values=(
 %s
       ) ;;
+      "triage install"|"triage uninstall") values=(
+%s
+      ) ;;
+      "pipeline show") values=(
+%s
+      ) ;;
+      "pipeline role"|"runtime set"|"runtime unset") values=(
+%s
+      ) ;;
+      "runtime block"|"runtime unblock") values=(
+%s
+      ) ;;
     esac
     (( ${#values} )) && _describe 'value' values
   elif (( CURRENT == 5 )); then
@@ -188,6 +264,10 @@ _cerne() {
 %s
         ) ;;
       esac
+    elif [[ ${words[2]} == runtime && ${words[3]} == set ]]; then
+      values=(
+%s
+      )
     fi
     (( ${#values} )) && _describe 'value' values
   fi
@@ -238,9 +318,14 @@ func zshCompletionScriptText(messages localizer) string {
 		zshDescribeBlock(configLanguageCompletionItems, messages),
 		zshDescribeBlock(originSourceCompletionItems, messages),
 		agentBlock,
+		zshDescribeBlock(triageChatCompletionItems, messages),
+		zshDescribeBlock(flowCompletionItems, messages),
+		zshDescribeBlock(roleCompletionItems, messages),
+		agentBlock,
 		agentBlock,
 		zshDescribeBlock(geminiSkillNameCompletionItems, messages),
 		zshDescribeBlock(skillNameCompletionItems, messages),
+		agentBlock,
 	)
 }
 

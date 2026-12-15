@@ -161,4 +161,5 @@ var englishFailureMessages = map[string]failureMessage{
 	"delegation.chat-config-invalid":              {"the chat configuration is not in the expected format", "fix the file and try again"},
 	"delegation.chat-config-modified":             {"what Cerne added was edited", "restore or remove that part by hand and try again"},
 	"delegation.chat-config-write-failed":         {"could not change the chat configuration", "check permissions and try again"},
+	"delegation.chat-installed-elsewhere":         {"triage is already installed in another directory of this chat", "run cerne triage uninstall <chat> first and try again"},
 }
