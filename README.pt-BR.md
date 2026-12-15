@@ -7,8 +7,13 @@
 
 [Documentação do usuário](docs/pt-BR/getting-started.md)
 
-O Cerne é um CLI open source e multiplataforma, escrito em Go, para administrar workspaces de
-software formados por dois repositórios Git independentes:
+O Cerne é um CLI open source que mantém o conhecimento privado de um projeto (decisões de produto,
+especificações, políticas) em um repositório Git e o código-fonte em outros, para que pessoas e
+agentes de IA de programação trabalhem com o mesmo contexto sem misturar os dois. No Claude Code ou
+no Codex, ele também pode triar o que você pede e entregar cada passo ao agente que você escolheu.
+
+Um workspace Cerne começa com dois repositórios Git independentes e pode registrar mais repositórios
+de código:
 
 - **knowledge** — intenção do projeto, informações do produto, especificações, decisões, políticas
   e registros de execução; normalmente privado;
@@ -30,15 +35,32 @@ O Cerne segue algumas regras duradouras:
 - push, merge, publicação, deploy e operações destrutivas exigem autorização explícita;
 - segredos e credenciais nunca devem ser armazenados nos repositórios administrados.
 
-A versão atual é deliberadamente local. Ela não chama agentes de IA, administra serviços de
-hospedagem, publica ou realiza deploy. Somente operações explícitas de `init --clone`,
-`restore` e `skill install` podem acessar uma origem remota.
+O Cerne mantém seus arquivos locais e não hospeda, publica nem faz deploy de nada. Ele só inicia um
+agente de IA por meio de `cerne delegate`, para um papel que você ligou a um agente instalado na sua
+máquina; a tarefa e os arquivos que esse agente lê podem ser enviados ao fornecedor dele. Somente
+operações explícitas de `init --clone`, `restore` e `skill install` fazem o próprio Cerne acessar uma
+origem remota.
 
 A primeira linha da saída confirma que o Cerne criou o workspace.
 
 ```console
 $ cerne --lang pt-BR init example
 Workspace "example" criado.
+```
+
+Um fluxo lista os passos de um pedido e quem cumpre cada um. Enquanto você não escolhe um agente, o
+próprio chat faz o trabalho. O exemplo mostra a saída em inglês:
+
+```console
+$ cerne --lang en pipeline show question
+Flow: question (built-in)
+The user asks something that requires investigating the project to answer.
+
+1. analyze: analyst, reads only, this chat
+   An answer with evidence, and whether this is a question, a defect, an improvement or an idea
+
+May propose next: fix, improvement, idea
+...
 ```
 
 ## Requisitos
@@ -60,6 +82,9 @@ curl --proto '=https' --tlsv1.2 -fsSL \
   https://github.com/WilliamSampaio/cerne/releases/latest/download/install.sh | sh
 ~/.local/bin/cerne --version
 ```
+
+Se `~/.local/bin` não estiver no seu `PATH`, adicione-o antes de continuar; os próximos passos chamam
+`cerne` diretamente.
 
 Inspecione o instalador antes usando o mesmo `curl` sem `| sh`. Para instalar uma versão fixa, use
 a URL da release daquela tag:
@@ -274,6 +299,23 @@ instala a skill de fluxo Git. Todos também recebem a skill de terceiros
 Se o Cerne já estiver instalado, rode
 `cerne skill install <codex|claude|gemini>`.
 
+### 8. Faça a triagem de pedidos e delegue a agentes (opcional)
+
+No Claude Code ou no Codex, o Cerne pode classificar o que você pede e entregar cada passo do trabalho
+ao agente que você escolheu. Com os dois instalados e com login feito, execute dentro do workspace:
+
+```sh
+cerne triage install claude
+cerne runtime set implementer codex
+cerne triage status
+```
+
+Depois, abra um chat novo na raiz do workspace e peça o que precisa. Para conversar no Codex, use
+`cerne triage install codex` e aprove o hook com `/hooks`. O Gemini também pode cumprir papéis; o
+suporte a ele segue a documentação e não foi testado com a ferramenta real. Veja
+[Delegue seu primeiro pedido](docs/pt-BR/getting-started.md#delegue-seu-primeiro-pedido) para o passo
+a passo completo.
+
 ## Manifesto
 
 O arquivo `knowledge/cerne.json` identifica o projeto e localiza seus repositórios de código:
@@ -299,7 +341,7 @@ quem tiver acesso ao repositório knowledge.
 
 Com um workflow selecionado, o manifesto também contém `"workflow":{"provider":"speckit"}` ou
 `"workflow":{"provider":"openspec"}`. Estado de instalação, versão e escolha local de agente não
-são persistidos.
+são guardados no manifesto.
 
 ## Referência dos comandos
 
@@ -344,6 +386,13 @@ CI) desativa tudo isso e mantém a saída byte a byte idêntica a uma versão se
 - `skill install` escreve somente no perfil do agente autorizado, valida o pacote oficial
   incorporado antes da cópia e recusa conteúdo desconhecido no destino. A skill de terceiros `repo-polish`
   é baixada sem credenciais e só é instalada se corresponder ao conteúdo fixado.
+- `triage` e `delegate` guardam suas escolhas somente na sua máquina, em `~/.cerne`, nunca nos
+  repositórios administrados. A tarefa e os arquivos que um agente lê podem ser enviados ao fornecedor
+  dele; `cerne runtime block` impede um agente em um workspace.
+- Depois de cada passo delegado, o Cerne compara o knowledge e todos os repositórios registrados com o
+  estado anterior e informa o que é proibido, sem reverter. Ele não detecta mudanças em arquivos
+  ignorados pelo Git nem fora desses repositórios. A auditoria em `~/.cerne/audit` nunca contém a tarefa
+  nem a resposta, e nenhum agente é iniciado sem ela.
 - Uma tentativa falha preserva o workspace base e a auditoria, removendo somente uma nova raiz
   pertencente ao provider.
 - A inspeção Git desativa locks opcionais e prompts e remove variáveis `GIT_*` capazes de
@@ -363,7 +412,9 @@ internal/gitexec/   adaptador para o executável Git local
 internal/filecheck/ verificações multiplataforma de permissões
 internal/workflowexec/ adaptadores para executáveis locais opcionais de workflow
 internal/skillinstall/ instalação global explícita das skills oficiais
-specs/              especificações, planos, contratos e tarefas
+internal/delegation/ fluxos, papéis, escolhas locais, verificação e auditoria dos passos delegados
+internal/runtimeexec/ adaptadores que executam os agentes e aplicam os limites que cada um oferece
+internal/chathook/  hook de triagem na configuração do Claude Code e do Codex
 ```
 
 A implementação prefere a biblioteca padrão de Go. Comportamentos específicos de sistema de
@@ -410,13 +461,14 @@ O histórico de versões está documentado em [CHANGELOG.md](CHANGELOG.md).
 ## Roadmap e escopo
 
 O escopo atual inclui criação com source vazio, vinculado ou clonado, bootstrap opcional de
-workflow, validação, status local, vínculo de source e descoberta de produto opcional para Codex e
-Claude. Futuramente, o Cerne poderá ampliar a coordenação auditável de agentes para documentação,
+workflow, validação, status local, vínculo de source, descoberta de produto opcional para Codex e
+Claude e triagem opcional dos pedidos feitos no Claude Code ou no Codex, com cada passo delegado a um
+agente local. Futuramente, o Cerne poderá ampliar a coordenação auditável de agentes para documentação,
 implementação, validação e manutenção, sem depender de modelos, agentes ou fornecedores
 específicos.
 
-Administração de hospedagem remota, commits automáticos, push, pull request, merge, publicação,
-deploy, interface gráfica e execução de IA não fazem parte do CLI atual.
+O próprio Cerne nunca faz commit, push nem abre pull requests. Administração de hospedagem remota,
+merge, publicação, deploy e interface gráfica também não fazem parte do CLI atual.
 
 ## Licença
 

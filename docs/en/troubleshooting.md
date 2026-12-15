@@ -126,3 +126,79 @@ recovery.
 `error: the embedded official cerne-skills package is unavailable` means the embedded package could
 not be materialized or validated. Check access to the system temporary directory and reinstall
 Cerne before retrying `cerne skill install <codex|claude|gemini>`.
+
+## Triage is installed in Codex but has never acted
+
+`cerne triage status` shows `installed; has not acted yet, approve the hook with /hooks in Codex`. Check
+these causes in order:
+
+- The hook was not approved: open Codex, run `/hooks`, and approve the Cerne hook.
+- The chat was opened before installing: open a new one.
+- The chat was opened outside the workspace: open it in the workspace root. A repository linked from
+  another directory with `--source` or `link` is outside the workspace.
+
+Then send a message and run `cerne triage status` again.
+
+## Codex refuses a stage that writes without asking
+
+A stage that writes needs your approval. If the Codex session cannot show the request, the stage is
+refused. Start Codex so that it can ask:
+
+```sh
+codex -a on-request
+```
+
+## A stage is refused
+
+`error: role-unbound`, `error: runtime-unavailable`, and `error: runtime-blocked` mean that no agent was
+started. See the current choices with `cerne runtime list`:
+
+| Code | Cause | Correction |
+| --- | --- | --- |
+| `role-unbound` | No runtime was chosen for the role | Choose one with `cerne runtime set <role> <runtime>`, or let the chat perform the role |
+| `runtime-unavailable` | The command of the agent is not in the `PATH` seen by the chat | Install the agent, or fix `PATH` and reopen the chat; you can also choose another one |
+| `runtime-blocked` | The runtime is blocked in this workspace | Allow it with `cerne runtime unblock <runtime>`, or choose another one |
+
+## A stage ends with `violation`
+
+After the stage, Cerne found something that the stage is not allowed to do, such as changing files when it
+only reads, or creating a commit. Edits you made during the stage can also cause it. Nothing was
+reverted, and the answer of the agent may still be useful.
+
+The result lists each case in `violations` and the files in `changes`. Before deciding what to keep, review
+each repository:
+
+```sh
+git -C knowledge status
+git -C knowledge diff
+git -C source status
+git -C source diff
+```
+
+For `commit-created`, also use `git log`. If `source` is linked from another directory, or there are
+additional repositories, use the paths shown by `cerne context`. The check does not cover files ignored by
+Git or files outside the registered repositories.
+
+## Your own flows or roles are ignored
+
+Flows and roles in the workspace knowledge are used only after you accept them on this machine. Check the
+files and correct what is reported:
+
+```sh
+cerne pipeline validate
+```
+
+Review their content, because they become instructions for agents, and then accept them:
+
+```sh
+cerne triage accept
+```
+
+An invalid file remains unusable after you accept it, until you correct it.
+
+## `bwrap` or `socat` is missing
+
+This is not an error. Claude performs stages that write on every system. On Linux, when both are in `PATH`,
+Cerne also uses a sandbox that reduces what the commands run by Claude can reach. Without either of them, the
+stage runs without this additional protection. To have it, install both with the package manager of your
+distribution.

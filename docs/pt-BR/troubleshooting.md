@@ -125,3 +125,79 @@ durante a recuperação.
 `erro: pacote oficial cerne-skills incorporado está inacessível` significa que o pacote incorporado
 não pôde ser materializado ou validado. Verifique o acesso ao diretório temporário do sistema e
 reinstale o Cerne antes de repetir `cerne skill install <codex|claude|gemini>`.
+
+## A triagem está instalada no Codex, mas nunca agiu
+
+`cerne triage status` mostra `instalada; ainda não agiu, aprove o hook com /hooks no Codex`. Verifique estas
+causas, nesta ordem:
+
+- O hook não foi aprovado: abra o Codex, execute `/hooks` e aprove o hook do Cerne.
+- O chat foi aberto antes da instalação: abra um novo.
+- O chat foi aberto fora do workspace: abra-o na raiz do workspace. Um repositório vinculado de outro
+  diretório com `--source` ou `link` fica fora do workspace.
+
+Depois, envie uma mensagem e execute `cerne triage status` de novo.
+
+## O Codex recusa um passo que escreve sem perguntar
+
+Um passo que escreve precisa da sua aprovação. Se a sessão do Codex não consegue mostrar o pedido, o passo é
+recusado. Inicie o Codex de modo que ele possa perguntar:
+
+```sh
+codex -a on-request
+```
+
+## Um passo é recusado
+
+`erro: role-unbound`, `erro: runtime-unavailable` e `erro: runtime-blocked` significam que nenhum agente foi
+iniciado. Veja as escolhas atuais com `cerne runtime list`:
+
+| Código | Causa | Correção |
+| --- | --- | --- |
+| `role-unbound` | Nenhum runtime foi escolhido para o papel | Escolha um com `cerne runtime set <papel> <runtime>`, ou deixe o chat cumprir o papel |
+| `runtime-unavailable` | O comando do agente não está no `PATH` visto pelo chat | Instale o agente, ou corrija o `PATH` e reabra o chat; você também pode escolher outro |
+| `runtime-blocked` | O runtime está impedido neste workspace | Libere-o com `cerne runtime unblock <runtime>`, ou escolha outro |
+
+## Um passo termina com `violation`
+
+Ao final, o Cerne encontrou algo que o passo não pode fazer, como alterar arquivos quando ele só lê
+ou criar um commit. Edições que você fez durante o passo também podem causar isso. Nada foi revertido, e a
+resposta do agente ainda pode ser útil.
+
+O resultado lista cada caso em `violations` e os arquivos em `changes`. Antes de decidir o que manter, revise
+cada repositório:
+
+```sh
+git -C knowledge status
+git -C knowledge diff
+git -C source status
+git -C source diff
+```
+
+Para `commit-created`, use também `git log`. Se o `source` é vinculado de outro diretório, ou se há
+repositórios adicionais, use os caminhos mostrados por `cerne context`. A verificação não cobre arquivos
+ignorados pelo Git nem arquivos fora dos repositórios registrados.
+
+## Seus fluxos ou papéis próprios são ignorados
+
+Os fluxos e papéis do knowledge do workspace só são usados depois que você os aceita nesta máquina. Confira
+os arquivos e corrija o que for apontado:
+
+```sh
+cerne pipeline validate
+```
+
+Revise o conteúdo, porque ele se torna instrução para agentes, e depois aceite:
+
+```sh
+cerne triage accept
+```
+
+Um arquivo inválido continua sem uso depois do aceite, até você corrigi-lo.
+
+## `bwrap` ou `socat` não está instalado
+
+Isso não é um erro. O Claude cumpre passos que escrevem em todos os sistemas. No Linux, quando os dois estão
+no `PATH`, o Cerne também usa um sandbox que reduz o que os comandos executados pelo Claude alcançam. Sem
+qualquer um deles, o passo roda sem essa proteção adicional. Para tê-la, instale os dois com o gerenciador de
+pacotes da sua distribuição.

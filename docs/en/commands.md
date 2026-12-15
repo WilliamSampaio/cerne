@@ -290,22 +290,246 @@ Every other command that reads the manifest refuses the previous format and poin
 
 Status 0: converted, unchanged, or help. Status 1: operational failure. Status 2: invalid usage.
 
+## `cerne triage <install <claude|codex>|uninstall <claude|codex>|on|off|accept|status>`
+
+Makes the chat you already use classify each request and, when it needs work on the project, follow a
+flow whose stages can be performed by other agents. `install` adds a hook to the chat tool. With each
+message sent inside a Cerne workspace, the hook gives the chat agent short rules to classify the
+request and choose a flow. Outside a workspace, or with triage off, it adds nothing. Cerne discards the
+message without reading or storing it.
+
+Under these rules, the agent itself handles follow-ups, questions that need no investigation, and
+requests not to delegate. An explicit command or skill is not triaged either, but its steps that implement or
+review code use the roles you configured. A flow that writes starts only if you asked for the change or
+accepted the proposal.
+
+| Chat | File changed by `install` | What is added |
+| --- | --- | --- |
+| `claude` | `~/.claude/settings.json` | The hook; `cerne pipeline` and `cerne delegate read` run without asking; `cerne delegate write` asks for approval |
+| `codex` | `~/.codex/hooks.json` | The hook |
+| `codex` | `~/.codex/rules/cerne.rules` | `cerne delegate read` runs without asking; `cerne delegate write` asks for approval |
+
+`CLAUDE_CONFIG_DIR` and `CODEX_HOME`, when they hold an absolute path, replace `~/.claude` and
+`~/.codex`. Cerne remembers the directory used by `install`, and `uninstall` and `status` use it whatever
+the current value is; to install in another directory, uninstall first. `install` requires this same
+`cerne` in `PATH`, and repeating it changes nothing. **Codex ignores new hooks until you approve them:**
+open Codex, run `/hooks`, and approve the Cerne hook. `uninstall` removes only what Cerne added and refuses
+if the hook or the Codex rules file was edited.
+
+`on` and `off` apply to the current workspace on this machine; after `install`, triage is on. `status`
+shows whether each chat is installed and when its hook last acted, the state of the current workspace,
+and who performs each role.
+
+`accept` lists the flows and roles stored in the knowledge of the current workspace and starts using them.
+Review the files first, because they become instructions for agents. Acceptance applies to one workspace
+on one machine, so each person accepts on their own. Later changes to these files also take effect,
+without a new acceptance, and there is no command that undoes it.
+
+```sh
+cerne triage install claude
+cerne triage status
+cerne triage accept
+cerne triage off
+cerne triage uninstall claude
+```
+
+Status 0: done, unchanged, or help. Status 1: operational failure. Status 2: invalid usage.
+
+## `cerne pipeline <list|show <flow>|role <role>|validate>`
+
+Shows the flows and roles available for triage. A flow is the sequence of stages that carries out a
+request; each stage has a role, an access (`read` or `write`), and a goal. It is different from the
+workflow, which is the tool that produces specifications, such as Spec Kit.
+
+- `list` shows the flows and roles in use and where each one comes from.
+- `show <flow>` shows the stages, who performs each one, the command that delegates it, and the guidance
+  followed by the chat agent.
+- `role <role>` shows the instructions of a role.
+- `validate` checks all your own flows and roles, global and from the workspace, accepted or not.
+
+| Built-in flow | When it applies | Stages (role) |
+| --- | --- | --- |
+| `question` | Something that requires investigating the project to answer | `analyze` (`analyst`) |
+| `fix` | Something that does not work as it should | `investigate` (`analyst`), `implement` (`implementer`), `review` (`reviewer`) |
+| `improvement` | A defined change or addition to something that already works | `define` (`analyst`), `implement` (`implementer`), `review` (`reviewer`) |
+| `idea` | An idea that is still vague, or doubt about whether it is worth doing | `assess` (`advisor`) |
+
+Only the `implement` stages write. To create your own flows and roles, add `pipelines/<flow>.json` and
+`agents/<role>.md` to the workspace knowledge or to `~/.cerne`. The file name identifies the definition and
+uses up to 64 lowercase letters, numbers, and hyphens. For the same name, the workspace wins over global,
+and global over built-in, always replacing the whole definition. Those of the workspace are ignored until
+[`cerne triage accept`](#cerne-triage-install-claudecodexuninstall-claudecodexonoffacceptstatus); global
+ones need no acceptance.
+
+A role has only `description` in its header, followed by the instructions. For example,
+`agents/security-reviewer.md`:
+
+```markdown
+---
+description: Looks for security problems in a change.
+---
+
+Review the change described in the task. For each problem, give the file, the risk, and a suggested fix.
+```
+
+A flow has from 1 to 10 stages and may have `next`, a list of flows to propose afterwards. For example,
+`pipelines/security-check.json`:
+
+```json
+{
+  "version": 1,
+  "description": "The user asks whether a change is secure.",
+  "stages": [
+    { "id": "review", "agent": "security-reviewer", "access": "read", "goal": "Security problems found, or approval" }
+  ]
+}
+```
+
+Unknown fields are refused, and so are fields that name a runtime, model, vendor, tool, or command: who
+performs each role is chosen on each machine with `cerne runtime`. An invalid file blocks only its own flow
+or role, and the flows that use that role. It does not fall back to the global or built-in one.
+
+```sh
+cerne pipeline validate
+cerne pipeline list
+cerne pipeline show question
+cerne pipeline role analyst
+```
+
+Status 0: success or help. Status 1: operational failure or invalid definition. Status 2: invalid usage.
+
+## `cerne runtime <list|set|unset|add|remove|block|unblock>`
+
+Chooses which agent performs each role. Codex, Claude, and Gemini are supported; other tools can be
+declared. A role without a runtime is performed by the chat itself. Choices are stored only on this
+machine, in `~/.cerne/delegation.json`, and never go to the knowledge repository.
+
+| Command | Effect |
+| --- | --- |
+| `list` | Shows whether each runtime is available and who performs each role |
+| `set <role> <runtime> [--model <model>] [--workspace]` | Chooses the runtime of a role |
+| `unset <role> [--workspace]` | Removes the choice |
+| `add <name> -- <command> [arguments]` | Declares a runtime |
+| `remove <name>` | Removes a declared runtime; refuses while a role uses it |
+| `block <runtime>`, `unblock <runtime>` | Prevents or allows a runtime in the current workspace |
+
+Without `--workspace`, `set` and `unset` apply to every workspace. With it, they apply to the current one
+and take precedence. Without `--model`, Codex uses `gpt-6-sol`; the others use their own defaults.
+
+A declared runtime is a command that receives the task, works without interaction in the repository of the
+stage, and prints the answer to stdout. `--` is required before the command, which is a name in `PATH` or an
+absolute path and runs without a shell. `{model}`, `{repository}`, and `{task_file}` are replaced in the
+arguments; without `{task_file}`, the task is sent to stdin. `set` requires `--model` when the command uses
+`{model}` and refuses it otherwise. In the example, `my-tool` stands for your tool:
+
+```sh
+cerne runtime list
+cerne runtime set analyst codex
+cerne runtime set reviewer claude --model opus --workspace
+cerne runtime add my-tool -- my-tool run --model '{model}' '{task_file}'
+cerne runtime set implementer my-tool --model large
+cerne runtime block gemini
+```
+
+Each runtime offers different limits, and `list` does not show them:
+
+| Runtime | Stage that reads | Stage that writes | What is not guaranteed |
+| --- | --- | --- | --- |
+| Codex | Its sandbox blocks writing; it can read other files on the machine | Its sandbox limits writing to the repository; it can read other files on the machine | `reads-not-contained` |
+| Claude | Reads only the repository and the references | Edits are limited to the repository and Git commands that write are denied, but shell commands can reach other files | When writing: `reads-not-contained` and `shell-writes-not-contained` |
+| Gemini | Uses the `default` approval mode | Uses the `auto_edit` approval mode | `reads-not-contained` and `shell-writes-not-contained` |
+| Declared | No limit guaranteed | No limit guaranteed | `reads-not-contained` and `shell-writes-not-contained` |
+
+`reads-not-contained` means that the agent can read files outside the repository and the references;
+`shell-writes-not-contained`, that commands it runs can write outside the repository. On Linux, with
+`bwrap` and `socat` installed, a stage that writes with Claude uses an additional sandbox, which reduces
+this reach without eliminating it; without them, writing also works. Gemini support follows its
+documentation and was not tested with the real tool. In it, a reference to a knowledge file gives access to
+the whole directory of that file.
+
+**Privacy:** the task and the files an agent reads may be sent to the vendor of its runtime. Use `block` to
+prevent a runtime in a workspace.
+
+Status 0: success or help. Status 1: operational failure. Status 2: invalid usage.
+
+## `cerne delegate <read|write> --pipeline <flow> --stage <stage> (--task <text> | --task-file <file>) [options]`
+
+Runs one stage of a flow in the agent chosen for its role, waits for it to finish, and returns the result.
+Usually the chat runs this command, but you can also run it. `read` and `write` must match the access of
+the stage, shown by `cerne pipeline show`.
+
+| Option | Use |
+| --- | --- |
+| `--pipeline <flow>`, `--stage <stage>` | Required; the stage to run |
+| `--task <text>` or `--task-file <file>` | Exactly one of them, with up to 100,000 bytes |
+| `--authorized requested` or `--authorized accepted` | Required for `write` and refused for `read`: you asked for the change, or accepted the proposal |
+| `--demand <id>` | Continues a demand, with the id from an earlier result; without it, a new one starts |
+| `--repo <name>` | Repository of the stage: `source` by default, or an additional repository |
+| `--ref <path>` | File or directory from knowledge or the repository of the stage, without symbolic links; may repeat |
+| `--timeout <minutes>` | From 1 to 240; 30 by default |
+
+A demand groups the stages of one request and accepts at most two writes: the implementation and one
+correction. A write that started and failed also counts. While a stage writes, no other stage runs in the
+workspace; stages that only read can run together.
+
+```sh
+cerne delegate read --pipeline question --stage analyze --task 'Why does X happen?'
+cerne delegate write --pipeline fix --stage implement --authorized requested --task 'Fix X.'
+```
+
+The result is JSON on stdout, including when the stage fails. Besides the flow, stage, role, runtime, model,
+and repository used, it has `id`, `demand`, `status`, `duration_ms`, `result` (the answer, with up to 48,000
+characters), `result_truncated`, `error` (only on failure), `changes`, `violations`, and `limits` (what the
+runtime does not guarantee).
+
+| `status` | Meaning |
+| --- | --- |
+| `completed` | The agent answered and the check found nothing forbidden |
+| `failed` | The agent ended with an error or without an answer |
+| `interrupted` | The command was interrupted |
+| `timed-out` | The stage reached its time limit |
+| `violation` | The check found something forbidden, whatever the answer |
+
+A refusal uses stderr, with a code and no JSON, and no agent starts: for example, `role-unbound` (the role
+has no runtime), `runtime-unavailable`, `runtime-blocked`, `workspace-busy`, or `retry-limit` (third write).
+
+After each stage, Cerne compares knowledge and every registered repository with their earlier state.
+`changes` lists each file that was `changed`, `deleted`, or `discarded` (uncommitted content that no longer
+exists). It is a violation to change files in a stage that only reads or outside the repository of the stage,
+to commit, switch branches, stash, or stage files, to change Git references, configuration, or hooks, or to
+push in a way that updates the local references. Edits you make during the stage are also compared. A
+violation is reported, never reverted. **The check does not detect changes in files ignored by Git or in
+files outside the registered repositories.**
+
+**Audit:** each stage has a private record in `~/.cerne/audit`, with the workspace, flow, stage, role, access,
+runtime, model, repository, references, authorization, status, changed files, violations, and times. The task
+and the answer are never recorded. If the record cannot be created, the agent does not start.
+
+Status 0: completed or help. Status 1: refused, not completed, or with an unfinished audit record. Status 2:
+invalid usage.
+
 ## `cerne completion <bash|zsh>`
 
-Prints a shell completion script to stdout that completes `cerne`'s subcommand names, plus the
-second word of `config` (`set`/`get`/`unset`), `skill` (`install`), `workflow` (`setup`), `git`
-(`inspect`), and `origin` (`set`/`unset`). After `origin set` or `origin unset`, it suggests only
-`source` (the main repository). It also completes a third and, where applicable, fourth level at the remaining
+Prints a shell completion script to stdout that completes `cerne`'s subcommand names, plus the second
+word of `config` (`set`/`get`/`unset`), `skill` (`install`), `workflow` (`setup`), `git` (`inspect`),
+`origin` (`set`/`unset`), `triage` (`install`/`uninstall`/`on`/`off`/`accept`/`status`), `pipeline`
+(`list`/`show`/`role`/`validate`), `runtime` (`list`/`set`/`unset`/`add`/`remove`/`block`/`unblock`), and
+`delegate` (`read`/`write`). After `origin set` or `origin unset`, it suggests only `source` (the main
+repository). It also completes a third and, where applicable, fourth level at the remaining
 closed-vocabulary points: `language` after `config set|get|unset`; the runtime
-(`codex`/`claude`/`gemini`) after `skill install`, and the skill name after that (depending on the
-chosen runtime — `cerne-context`, `cerne-product-discovery`, `cerne-git-workflow`, and `repo-polish`
-for `codex`/`claude`; `cerne-git-workflow` and `repo-polish` for `gemini`); and the runtime after the `--runtime`
-flag in `workflow setup --runtime` and `git inspect --runtime`. Other flags and free-form arguments
-(paths, project names) are not completed. In zsh, the highlighted item in the suggestion menu shows
-a one-line description in the invocation's effective language; bash has no per-item description in
-its completion API. Load it for the current session with `eval "$(cerne completion bash)"` or
-`eval "$(cerne completion zsh)"`; to persist it, append the same output to your shell's startup
-file (`~/.bashrc` or `~/.zshrc`) yourself — Cerne never writes to that file. Does not require an
-initialized workspace. An unsupported or missing shell fails as invalid usage with status 2.
+(`codex`/`claude`/`gemini`) after `skill install`, and the skill name after that (depending on the chosen
+runtime — `cerne-context`, `cerne-product-discovery`, `cerne-git-workflow`, and `repo-polish` for
+`codex`/`claude`; `cerne-git-workflow` and `repo-polish` for `gemini`); and the runtime after the
+`--runtime` flag in `workflow setup --runtime` and `git inspect --runtime`. For triage, it suggests
+`codex` and `claude` after `triage install|uninstall`; the built-in flows after `pipeline show`; the
+built-in roles after `pipeline role` and `runtime set|unset`; and `codex`, `claude`, and `gemini` after
+`runtime block|unblock` and `runtime set <role>`. Your own flows and roles and declared runtimes are not
+suggested, because completion does not read files. Other flags and free-form arguments (paths, project
+names) are not completed. In zsh, the highlighted item in the suggestion menu shows a one-line
+description in the invocation's effective language; bash has no per-item description in its completion
+API. Load it for the current session with `eval "$(cerne completion bash)"` or `eval "$(cerne completion
+zsh)"`; to persist it, append the same output to your shell's startup file (`~/.bashrc` or `~/.zshrc`)
+yourself — Cerne never writes to that file. Does not require an initialized workspace. An unsupported or
+missing shell fails as invalid usage with status 2.
 
 <!-- END AUTO-GENERATED -->

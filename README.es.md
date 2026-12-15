@@ -7,8 +7,13 @@
 
 [Documentación para usuarios](docs/es/getting-started.md)
 
-Cerne es una CLI open source y multiplataforma, escrita en Go, para administrar espacios de trabajo
-de software formados por dos repositorios Git independientes:
+Cerne es una CLI open source que mantiene el conocimiento privado de un proyecto (decisiones de
+producto, especificaciones, políticas) en un repositorio Git y su código fuente en otros, para que las
+personas y los agentes de IA de programación trabajen con el mismo contexto sin mezclar ambos. Desde
+Claude Code o Codex, también puede clasificar lo que pides y entregar cada paso al agente que elegiste.
+
+Un workspace de Cerne comienza con dos repositorios Git independientes y puede registrar más
+repositorios de código:
 
 - **knowledge** — intención del proyecto, información del producto, especificaciones, decisiones,
   políticas y registros de ejecución; normalmente privado;
@@ -31,15 +36,31 @@ Cerne sigue algunas reglas duraderas:
 - push, merge, publicación, despliegue y operaciones destructivas requieren autorización explícita;
 - los secretos y credenciales nunca deben almacenarse en los repositorios administrados.
 
-La versión actual es deliberadamente local. No llama agentes de IA, administra servicios de
-alojamiento, publica ni despliega. Solo las operaciones explícitas de `init --clone`,
-`restore` y `skill install` pueden acceder a un origen remoto.
+Cerne mantiene tus archivos locales y no aloja, publica ni despliega nada. Solo inicia un agente de IA
+mediante `cerne delegate`, para un rol que vinculaste a un agente instalado en tu máquina; la tarea y
+los archivos que lee ese agente pueden enviarse a su proveedor. Solo las operaciones explícitas de
+`init --clone`, `restore` y `skill install` hacen que el propio Cerne acceda a un origen remoto.
 
 La primera línea de la salida en inglés confirma que Cerne creó el espacio de trabajo.
 
 ```console
 $ cerne --lang en init example
 Created workspace "example".
+```
+
+Un flujo muestra los pasos de una solicitud y quién cumple cada uno. Mientras no elijas un agente, el
+propio chat hace el trabajo. El ejemplo muestra la salida en inglés:
+
+```console
+$ cerne --lang en pipeline show question
+Flow: question (built-in)
+The user asks something that requires investigating the project to answer.
+
+1. analyze: analyst, reads only, this chat
+   An answer with evidence, and whether this is a question, a defect, an improvement or an idea
+
+May propose next: fix, improvement, idea
+...
 ```
 
 ## Requisitos
@@ -61,6 +82,9 @@ curl --proto '=https' --tlsv1.2 -fsSL \
   https://github.com/WilliamSampaio/cerne/releases/latest/download/install.sh | sh
 ~/.local/bin/cerne --version
 ```
+
+Si `~/.local/bin` no está en tu `PATH`, añádelo antes de continuar; los próximos pasos llaman a `cerne`
+directamente.
 
 Inspecciona primero el instalador usando el mismo `curl` sin `| sh`. Para instalar una versión
 fija, usa la URL de la release de esa tag:
@@ -280,6 +304,24 @@ instala la skill de flujo Git. Todos reciben también la skill de terceros
 Si Cerne ya está instalado, ejecuta
 `cerne skill install <codex|claude|gemini>`.
 
+### 8. Clasifica solicitudes y delega en agentes (opcional)
+
+Desde Claude Code o Codex, Cerne puede clasificar lo que pides y entregar cada paso del trabajo al
+agente que elegiste. Con ambos instalados y la sesión iniciada en cada uno, ejecuta dentro del
+workspace:
+
+```sh
+cerne triage install claude
+cerne runtime set implementer codex
+cerne triage status
+```
+
+Después, abre un chat nuevo en la raíz del workspace y pide lo que necesitas. Para conversar en Codex,
+usa `cerne triage install codex` y aprueba el hook con `/hooks`. Gemini también puede cumplir roles; su
+soporte sigue su documentación y no se probó con la herramienta real. Consulta
+[Delega tu primera solicitud](docs/es/getting-started.md#delega-tu-primera-solicitud) para ver todos los
+pasos.
+
 ## Manifiesto
 
 El archivo `knowledge/cerne.json` identifica el proyecto y localiza sus repositorios de código:
@@ -306,7 +348,7 @@ tenga acceso al repositorio knowledge.
 
 Con un workflow seleccionado, el manifiesto también contiene `"workflow":{"provider":"speckit"}`
 o `"workflow":{"provider":"openspec"}`. El estado de instalación, la versión y la elección local de
-agente no se guardan.
+agente no se guardan en el manifiesto.
 
 ## Referencia de comandos
 
@@ -325,7 +367,7 @@ informes de `doctor`, incluidos los errores bloqueantes, usan stdout para manten
 un único stream.
 
 `doctor` y `status` colorean el ícono de severidad (`✓`/`!`/`✗`) cuando stdout es una terminal
-interactiva. Defina [`NO_COLOR`](https://no-color.org) (cualquier valor no vacío) o redirija la
+interactiva. Define [`NO_COLOR`](https://no-color.org) (cualquier valor no vacío) o redirige la
 salida para desactivar el color; el ícono permanece, y la salida `--json` nunca se colorea.
 
 Cuando stdout es una terminal interactiva, `doctor`, `status` y `context` también reciben una regla
@@ -353,6 +395,13 @@ idéntica a una versión sin este acabado.
 - `skill install` escribe solo en el perfil del agente autorizado, valida el paquete oficial
   incorporado antes de copiar y rechaza contenido desconocido en el destino. La skill de terceros `repo-polish`
   se descarga sin credenciales y solo se instala si coincide con el contenido fijado.
+- `triage` y `delegate` guardan tus elecciones solo en tu máquina, en `~/.cerne`, nunca en los
+  repositorios administrados. La tarea y los archivos que lee un agente pueden enviarse a su proveedor;
+  `cerne runtime block` impide un agente en un workspace.
+- Después de cada paso delegado, Cerne compara knowledge y todos los repositorios registrados con su
+  estado anterior e informa lo que está prohibido, sin revertirlo. No detecta cambios en archivos
+  ignorados por Git ni fuera de esos repositorios. La auditoría en `~/.cerne/audit` nunca contiene la
+  tarea ni la respuesta, y ningún agente se inicia sin ella.
 - Un intento fallido conserva el workspace base y la auditoría, y solo elimina una nueva raíz
   perteneciente al provider.
 - La inspección Git desactiva locks opcionales y prompts y elimina variables `GIT_*` capaces de
@@ -372,7 +421,9 @@ internal/gitexec/   adaptador para el ejecutable Git local
 internal/filecheck/ verificaciones multiplataforma de permisos
 internal/workflowexec/ adaptadores para ejecutables locales opcionales de workflow
 internal/skillinstall/ instalación global explícita de las skills oficiales
-specs/              especificaciones, planes, contratos y tareas
+internal/delegation/ flujos, roles, elecciones locales, verificación y auditoría de los pasos delegados
+internal/runtimeexec/ adaptadores que ejecutan los agentes y aplican los límites que ofrece cada uno
+internal/chathook/  hook de triaje en la configuración de Claude Code y Codex
 ```
 
 La implementación prefiere la biblioteca estándar de Go. Los comportamientos específicos del
@@ -419,13 +470,15 @@ El historial de versiones está documentado en [CHANGELOG.md](CHANGELOG.md).
 ## Roadmap y alcance
 
 El alcance actual incluye creación con source vacío, vinculado o clonado, bootstrap opcional de
-workflow, validación, estado local, vínculo de source y descubrimiento de producto opcional para
-Codex y Claude. En el futuro, Cerne podrá ampliar la coordinación auditable de agentes para
+workflow, validación, estado local, vínculo de source, descubrimiento de producto opcional para Codex y
+Claude, y triaje opcional de las solicitudes hechas en Claude Code o Codex, con cada paso delegado en un
+agente local. En el futuro, Cerne podrá ampliar la coordinación auditable de agentes para
 documentación, implementación, validación y mantenimiento, sin depender de modelos, agentes o
 proveedores específicos.
 
-La administración de alojamiento remoto, commits automáticos, push, pull requests, merge,
-publicación, despliegue, interfaz gráfica y ejecución de IA no forman parte de la CLI actual.
+Cerne nunca hace commit ni push ni abre pull requests por sí mismo. La administración de alojamiento
+remoto, el merge, la publicación, el despliegue y la interfaz gráfica tampoco forman parte de la CLI
+actual.
 
 ## Licencia
 

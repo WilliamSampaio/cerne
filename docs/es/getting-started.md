@@ -3,7 +3,7 @@
 [English](../en/getting-started.md) · [Português (Brasil)](../pt-BR/getting-started.md) ·
 **Español**
 
-Para Cerne v0.16.0 (manifiesto v2). [Sugiere una corrección](https://github.com/WilliamSampaio/cerne/issues/new).
+Para Cerne v0.17.0 (manifiesto v2). [Sugiere una corrección](https://github.com/WilliamSampaio/cerne/issues/new).
 
 Cerne administra un espacio de trabajo de software con dos repositorios Git independientes:
 
@@ -158,6 +158,65 @@ cerne restore ../knowledge.git --source ../source-existente
 ```
 
 Cerne crea un destino nuevo y se niega a reemplazar uno existente.
+
+## Delega tu primera solicitud
+
+Desde Claude Code o Codex, Cerne puede clasificar lo que pides y entregar cada paso del trabajo al agente
+que elegiste. Es opcional. Necesitas:
+
+- `cerne` en el `PATH`: `cerne --version` debe funcionar sin la ruta completa;
+- la herramienta en la que conversas, Claude Code o Codex, y el agente que hará el trabajo, ambos
+  instalados y con la sesión iniciada;
+- un [workspace](#crea-tu-espacio-de-trabajo) cuyo `source` ya tenga el código que hay que corregir.
+
+**Antes de empezar:** la tarea y los archivos que lee un agente pueden enviarse al proveedor de ese agente.
+Cerne nunca hace commit ni push; revisar el resultado y hacer el commit te corresponde a ti.
+
+Ejecuta los comandos en la raíz del workspace:
+
+1. Instala el triaje en la herramienta en la que conversas. Para Codex, usa `codex` en lugar de `claude`:
+
+   ```sh
+   cerne triage install claude
+   ```
+
+2. Solo en Codex, ábrelo, ejecuta `/hooks` y aprueba el hook de Cerne. Hasta entonces, Codex lo ignora.
+
+3. Elige quién implementa y compruébalo:
+
+   ```sh
+   cerne runtime set implementer codex
+   cerne runtime list
+   ```
+
+   El agente debe aparecer como `available`. Esto indica que se encontró su comando, no que hayas iniciado
+   sesión. Un rol sin runtime lo cumple el propio chat. También puedes elegir `claude` y `gemini`; el
+   soporte de Gemini sigue su documentación y no se probó con la herramienta real.
+
+4. Abre un chat nuevo en la raíz del workspace y pide una corrección con palabras sencillas, por ejemplo:
+   "El descuento se aplica dos veces. Corrígelo". El chat dice qué flujo eligió y pide tu aprobación antes
+   de delegar un paso que escribe.
+
+5. Comprueba cuándo actuó el triaje por última vez en cada chat y quién cumple cada rol:
+
+   ```sh
+   cerne triage status
+   ```
+
+6. Para detenerlo, desactiva el triaje en este workspace o elimínalo del chat con `claude` o `codex`:
+
+   ```sh
+   cerne triage off
+   cerne triage uninstall claude
+   ```
+
+En Linux, instalar `bwrap` y `socat` añade un sandbox cuando Claude escribe. Esta protección adicional es
+opcional.
+
+Para elegir otros roles y modelos o crear flujos propios, consulta
+[`cerne triage`](commands.md#cerne-triage-install-claudecodexuninstall-claudecodexonoffacceptstatus) y los
+comandos siguientes. Si algo no funciona, consulta la
+[solución de problemas](troubleshooting.md#el-triaje-está-instalado-en-codex-pero-nunca-actuó).
 
 ## Detalles de los comandos
 
