@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -10,11 +11,45 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/WilliamSampaio/cerne-cli/internal/localization"
 	"github.com/WilliamSampaio/cerne-cli/internal/workspace"
 )
+
+var testBinaryDir, cliBinary, fakeAgentBinary, workflowToolBinary string
+var workflowToolBuild sync.Once
+var workflowToolBuildError error
+var workflowToolBuildOutput []byte
+
+func TestMain(m *testing.M) {
+	var err error
+	testBinaryDir, err = os.MkdirTemp("", "cerne-cli-tests-")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	cliBinary = filepath.Join(testBinaryDir, executableFilename("cerne"))
+	fakeAgentBinary = filepath.Join(testBinaryDir, executableFilename("codex"))
+	for _, build := range []struct{ output, source string }{
+		{cliBinary, "."},
+		{fakeAgentBinary, "./testdata/fakeagent"},
+	} {
+		output, buildErr := exec.Command("go", "build", "-o", build.output, build.source).CombinedOutput()
+		if buildErr != nil {
+			fmt.Fprintf(os.Stderr, "go build %s: %v: %s\n", build.source, buildErr, output)
+			_ = os.RemoveAll(testBinaryDir)
+			os.Exit(1)
+		}
+	}
+	status := m.Run()
+	if err := os.RemoveAll(testBinaryDir); err != nil {
+		fmt.Fprintf(os.Stderr, "remove test binaries: %v\n", err)
+		status = 1
+	}
+	os.Exit(status)
+}
 
 const expectedGlobalHelp = `Cerne administra workspaces com repositórios Git independentes de conhecimento e código-fonte.
 
@@ -312,16 +347,33 @@ func canonicalCLIPath(t *testing.T, path string) string {
 
 func buildCLI(t *testing.T) string {
 	t.Helper()
-	name := "cerne"
-	if runtime.GOOS == "windows" {
-		name += ".exe"
-	}
-	binary := filepath.Join(t.TempDir(), name)
-	command := exec.Command("go", "build", "-o", binary, ".")
-	if output, err := command.CombinedOutput(); err != nil {
-		t.Fatalf("go build: %v: %s", err, output)
-	}
+	binary := filepath.Join(t.TempDir(), executableFilename("cerne"))
+	installToolBinary(t, cliBinary, binary)
 	return binary
+}
+
+func TestBuildCLIKeepsIndependentCopies(t *testing.T) {
+	first, second := buildCLI(t), buildCLI(t)
+	shared, err := os.Stat(cliBinary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{first, second} {
+		copyInfo, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if os.SameFile(shared, copyInfo) || (runtime.GOOS != "windows" && copyInfo.Mode()&0o111 == 0) {
+			t.Fatalf("CLI copy is shared or not executable: %s", path)
+		}
+	}
+	if err := os.Remove(first); err != nil {
+		t.Fatal(err)
+	}
+	status, stdout, stderr := executeCLI(t, second, t.TempDir(), nil, "--version")
+	if status != 0 || stdout != "cerne 0.14.0\n" || stderr != "" {
+		t.Fatalf("status = %d\nstdout = %q\nstderr = %q", status, stdout, stderr)
+	}
 }
 
 func initWorkspaceWithCLI(t *testing.T, binary, parent, name string) string {
@@ -451,7 +503,6 @@ func snapshotTreeFiltered(t *testing.T, root string, skipGit bool) map[string]sn
 func buildWorkflowTools(t *testing.T, provider string, fail bool) string {
 	t.Helper()
 	directory := t.TempDir()
-	source := filepath.Join(directory, "main.go")
 	program := `package main
 import ("fmt"; "os"; "os/exec"; "path/filepath"; "strings")
 func main() {
@@ -502,17 +553,19 @@ func main() {
   record := strings.Join(os.Args[1:], "\n") + "\n" + strings.Join(os.Environ(), "\n")
   if err := os.WriteFile(filepath.Join(root, "record"), []byte(record), 0644); err != nil { os.Exit(1) }
 }`
-	if err := os.WriteFile(source, []byte(program), 0o644); err != nil {
-		t.Fatal(err)
+	workflowToolBuild.Do(func() {
+		workflowToolBinary = filepath.Join(testBinaryDir, executableFilename("workflow-test-tool"))
+		workflowSource := filepath.Join(testBinaryDir, "workflow-test-tool.go")
+		if workflowToolBuildError = os.WriteFile(workflowSource, []byte(program), 0o644); workflowToolBuildError != nil {
+			return
+		}
+		workflowToolBuildOutput, workflowToolBuildError = exec.Command("go", "build", "-o", workflowToolBinary, workflowSource).CombinedOutput()
+	})
+	if workflowToolBuildError != nil {
+		t.Fatalf("build workflow tool: %v: %s", workflowToolBuildError, workflowToolBuildOutput)
 	}
-	tool := filepath.Join(directory, "workflow-test-tool")
-	if runtime.GOOS == "windows" {
-		tool += ".exe"
-	}
-	command := exec.Command("go", "build", "-o", tool, source)
-	if output, err := command.CombinedOutput(); err != nil {
-		t.Fatalf("build workflow tool: %v: %s", err, output)
-	}
+	tool := filepath.Join(directory, executableFilename("workflow-test-tool"))
+	installToolBinary(t, workflowToolBinary, tool)
 	installToolBinary(t, tool, filepath.Join(directory, executableFilename("git")))
 	if provider != "" {
 		installWorkflowTool(t, directory, provider)

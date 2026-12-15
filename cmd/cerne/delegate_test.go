@@ -27,9 +27,7 @@ func newDelegationFixture(t *testing.T) delegationFixture {
 	if runtime.GOOS == "windows" {
 		agent += ".exe"
 	}
-	if output, err := exec.Command("go", "build", "-o", agent, "./testdata/fakeagent").CombinedOutput(); err != nil {
-		t.Fatalf("go build: %v: %s", err, output)
-	}
+	installToolBinary(t, fakeAgentBinary, agent)
 	environment := skillHomeEnvironment(fixture.home)
 	for _, name := range []string{"CLAUDE_CONFIG_DIR", "CODEX_HOME", "CERNE_DELEGATION"} {
 		environment = removeEnvironment(environment, name)
