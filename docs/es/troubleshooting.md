@@ -125,6 +125,82 @@ durante la recuperación.
 
 ## El paquete de la skill del agente no está disponible
 
-`error: the embedded official cerne-skills package is unavailable` significa que el paquete
-incorporado no pudo materializarse o validarse. Comprueba el acceso al directorio temporal del
-sistema y reinstala Cerne antes de repetir `cerne skill install <codex|claude|gemini>`.
+`error: the embedded official cerne-skills package is unavailable` significa que el paquete incorporado
+no pudo materializarse o validarse. Comprueba el acceso al directorio temporal del sistema y reinstala
+Cerne antes de repetir `cerne skill install <codex|claude|antigravity>`.
+
+## El triaje está instalado en Codex, pero nunca actuó
+
+`cerne triage status` muestra `installed; has not acted yet, approve the hook with /hooks in Codex`. Comprueba
+estas causas, en este orden:
+
+- El hook no fue aprobado: abre Codex, ejecuta `/hooks` y aprueba el hook de Cerne.
+- El chat se abrió antes de la instalación: abre uno nuevo.
+- El chat se abrió fuera del workspace: ábrelo en la raíz del workspace. Un repositorio vinculado desde otro
+  directorio con `--source` o `link` está fuera del workspace.
+
+Después, envía un mensaje y ejecuta `cerne triage status` de nuevo.
+
+## Codex rechaza un paso que escribe sin preguntar
+
+Un paso que escribe necesita tu aprobación. Si la sesión de Codex no puede mostrar la petición, el paso se
+rechaza. Inicia Codex de modo que pueda preguntar:
+
+```sh
+codex -a on-request
+```
+
+## Se rechaza un paso
+
+`error: role-unbound`, `error: runtime-unavailable` y `error: runtime-blocked` significan que no se inició
+ningún agente. Consulta las elecciones actuales con `cerne runtime list`:
+
+| Código | Causa | Corrección |
+| --- | --- | --- |
+| `role-unbound` | No se eligió ningún runtime para el rol | Elige uno con `cerne runtime set <rol> <runtime>`, o deja que el chat cumpla el rol |
+| `runtime-unavailable` | El comando del agente no está en el `PATH` que ve el chat | Instala el agente, o corrige el `PATH` y vuelve a abrir el chat; también puedes elegir otro |
+| `runtime-blocked` | El runtime está bloqueado en este workspace | Permítelo con `cerne runtime unblock <runtime>`, o elige otro |
+
+## Un paso termina con `violation`
+
+Al final, Cerne encontró algo que el paso no puede hacer, como modificar archivos cuando solo lee
+o crear un commit. Las ediciones que hiciste durante el paso también pueden causarlo. No se revirtió nada, y la
+respuesta del agente aún puede ser útil.
+
+El resultado lista cada caso en `violations` y los archivos en `changes`. Antes de decidir qué conservar, revisa
+cada repositorio:
+
+```sh
+git -C knowledge status
+git -C knowledge diff
+git -C source status
+git -C source diff
+```
+
+Para `commit-created`, usa también `git log`. Si `source` está vinculado desde otro directorio, o si hay
+repositorios adicionales, usa las rutas que muestra `cerne context`. La verificación no cubre archivos
+ignorados por Git ni archivos fuera de los repositorios registrados.
+
+## Se ignoran tus flujos o roles propios
+
+Los flujos y roles del knowledge del workspace solo se usan después de que los aceptas en esta máquina.
+Comprueba los archivos y corrige lo que se indique:
+
+```sh
+cerne pipeline validate
+```
+
+Revisa su contenido, porque se convierte en instrucciones para agentes, y después acéptalos:
+
+```sh
+cerne triage accept
+```
+
+Un archivo inválido sigue sin poder usarse después de aceptarlo, hasta que lo corrijas.
+
+## Falta `bwrap` o `socat`
+
+No es un error. Claude cumple pasos que escriben en todos los sistemas. En Linux, cuando ambos están en el
+`PATH`, Cerne también usa un sandbox que reduce el alcance de los comandos que ejecuta Claude. Si falta
+cualquiera de ellos, el paso se ejecuta sin esta protección adicional. Para tenerla, instala ambos con el gestor
+de paquetes de tu distribución.

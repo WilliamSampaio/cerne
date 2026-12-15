@@ -217,8 +217,12 @@ run_install --version v1.2.3 --runtime codex >"$work/install-runtime"
 grep 'skill codex' "$work/install-runtime" >/dev/null
 run_install --version v1.2.3 --runtime claude >"$work/install-runtime-claude"
 grep 'skill claude' "$work/install-runtime-claude" >/dev/null
-run_install --version v1.2.3 --runtime gemini >"$work/install-runtime-gemini"
-grep 'skill gemini' "$work/install-runtime-gemini" >/dev/null
+run_install --version v1.2.3 --runtime antigravity >"$work/install-runtime-antigravity"
+grep 'skill antigravity' "$work/install-runtime-antigravity" >/dev/null
+if run_install --runtime gemini >/dev/null 2>/dev/null; then
+	echo "expected retired runtime failure" >&2
+	exit 1
+fi
 
 if run_install --version v1.2.4 --runtime codex >"$work/install-skill-fail" 2>/dev/null; then
 	echo "expected delegated skill failure" >&2

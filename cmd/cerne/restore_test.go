@@ -52,6 +52,33 @@ func TestCLIRestoreHelpAndInvalidUsage(t *testing.T) {
 	}
 }
 
+func TestCLIRestoreHelpStatesAuthorizationAndStatusRules(t *testing.T) {
+	binary := buildCLI(t)
+	for language, required := range map[string][]string{
+		"pt-BR": {
+			"Sem --clone nem --source, a flag é obrigatória quando a entrada não é um terminal.",
+			"1: falha operacional, inclusive origem inválida no manifesto; 2: uso inválido ou origem inválida nos argumentos.",
+		},
+		"en": {
+			"Without --clone or --source, the flag is required when the input is not a terminal.",
+			"1: operational failure, including an invalid origin in the manifest; 2: invalid usage or an invalid origin in the arguments.",
+		},
+	} {
+		t.Run(language, func(t *testing.T) {
+			status, stdout, stderr := executeCLI(t, binary, t.TempDir(), nil, "--lang", language, "restore", "--help")
+			help := strings.Join(strings.Fields(stdout), " ")
+			if status != 0 || stderr != "" {
+				t.Fatalf("status=%d stdout=%q stderr=%q", status, stdout, stderr)
+			}
+			for _, text := range required {
+				if !strings.Contains(help, text) {
+					t.Errorf("ajuda sem %q: %q", text, stdout)
+				}
+			}
+		})
+	}
+}
+
 func TestCLIRestoreCloneEndToEnd(t *testing.T) {
 	binary := buildCLI(t)
 	parent, home := t.TempDir(), t.TempDir()

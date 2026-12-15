@@ -3,7 +3,7 @@
 **English** · [Português (Brasil)](../pt-BR/getting-started.md) ·
 [Español](../es/getting-started.md)
 
-For Cerne v0.16.0 (manifest v2). [Suggest a correction](https://github.com/WilliamSampaio/cerne/issues/new).
+For Cerne v0.17.0 (manifest v2). [Suggest a correction](https://github.com/WilliamSampaio/cerne/issues/new).
 
 Cerne manages a software workspace containing two independent Git repositories:
 
@@ -132,11 +132,10 @@ curl --proto '=https' --tlsv1.2 -fsSL \
   sh -s -- --runtime codex
 ```
 
-`--runtime codex` and `--runtime claude` install every compatible official skill; `--runtime gemini`
-installs the Git workflow skill. All of them also receive the third-party skill
-[`repo-polish`](https://github.com/WilliamSampaio/repo-polish), downloaded in a pinned version.
-If Cerne is already installed, run
-`cerne skill install <codex|claude|gemini>` instead.
+`--runtime codex` and `--runtime claude` install every compatible official skill; `--runtime
+antigravity` installs the Git workflow skill. All of them also receive the third-party skill
+[`repo-polish`](https://github.com/WilliamSampaio/repo-polish), downloaded in a pinned version. If
+Cerne is already installed, run `cerne skill install <codex|claude|antigravity>` instead.
 
 ## Restore an existing workspace
 
@@ -156,6 +155,67 @@ cerne restore ../knowledge.git --source ../existing-source
 ```
 
 Cerne creates a new destination and refuses to replace an existing one.
+
+## Delegate your first request
+
+From Claude Code or Codex, Cerne can classify what you ask and hand each stage of the work to the agent
+you chose. This is optional. You need:
+
+- `cerne` in `PATH`: `cerne --version` must work without the full path;
+- the tool you chat in, Claude Code or Codex, and the agent that will do the work, both installed and
+  signed in;
+- a [workspace](#create-your-workspace) whose `source` already has the code to be corrected.
+
+**Before you start:** the task and the files an agent reads may be sent to the vendor of that agent.
+Cerne never commits or pushes; reviewing and committing the result is up to you.
+
+Run the commands in the root of the workspace:
+
+1. Install triage in the tool you chat in. For Codex, use `codex` instead of `claude`:
+
+   ```sh
+   cerne triage install claude
+   ```
+
+2. Only in Codex, open it, run `/hooks`, and approve the Cerne hook. Codex ignores it until then.
+
+3. Choose who implements, then check:
+
+   ```sh
+   cerne runtime set implementer codex
+   cerne runtime list
+   ```
+
+   The agent must appear as `available`. This means that its command was found, not that you are signed
+   in. A role without a runtime is performed by the chat itself. `claude` and `antigravity` can also be
+   chosen; Antigravity runs `agy`. Install it and sign in first. It was checked with real `agy` 1.5.31
+   on Linux; Windows and macOS follow its documentation. Add `--model` to choose the model and
+   `--effort` to choose the effort level.
+
+4. Open a new chat in the root of the workspace and ask for a correction in plain words, for example: "The
+   discount is applied twice. Fix it." The chat says which flow it chose and asks for your approval before
+   delegating a stage that writes.
+
+5. Check when triage last acted in each chat and who performs each role:
+
+   ```sh
+   cerne triage status
+   ```
+
+6. To stop, turn triage off in this workspace, or remove it from the chat with `claude` or `codex`:
+
+   ```sh
+   cerne triage off
+   cerne triage uninstall claude
+   ```
+
+On Linux, installing `bwrap` and `socat` adds a sandbox when Claude writes. This additional protection is
+optional.
+
+To choose other roles and models or create your own flows, see
+[`cerne triage`](commands.md#cerne-triage-install-claudecodexuninstall-claudecodexonoffacceptstatus) and
+the commands after it. If something does not work, see
+[troubleshooting](troubleshooting.md#triage-is-installed-in-codex-but-has-never-acted).
 
 ## Command details
 

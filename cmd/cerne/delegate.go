@@ -1,0 +1,124 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/WilliamSampaio/cerne-cli/internal/delegation"
+)
+
+func runDelegate(args []string, stdout, stderr io.Writer, messages localizer, home string) int {
+	if len(args) == 1 && args[0] == "--help" {
+		fmt.Fprint(stdout, messages.text(messageDelegateHelp))
+		return 0
+	}
+	request, taskFile, ok := parseDelegateArgs(args)
+	if !ok {
+		fmt.Fprint(stderr, messages.text("delegate.usage"))
+		return 2
+	}
+	if home == "" {
+		fmt.Fprint(stderr, messages.text("common.home"))
+		return 1
+	}
+	request.Home, request.Nested = home, nestedDelegation()
+	if taskFile != "" {
+		data, err := os.ReadFile(taskFile)
+		if err != nil {
+			return renderDelegationFailure(stderr, messages, delegation.Failure{Code: "task-invalid", Path: taskFile, Err: err})
+		}
+		request.Task = string(data)
+	}
+	result, err := delegateStage(request, stderr, messages)
+	if err != nil {
+		renderDelegationFailure(stderr, messages, err)
+	}
+	if result.ID == "" {
+		return 1
+	}
+	encoder := json.NewEncoder(stdout)
+	encoder.SetEscapeHTML(false)
+	encoder.SetIndent("", "  ")
+	if encoder.Encode(result) != nil || err != nil || result.Status != delegation.StatusCompleted {
+		return 1
+	}
+	return 0
+}
+
+func delegateStage(request delegation.Request, stderr io.Writer, messages localizer) (delegation.StepResult, error) {
+	var err error
+	if request.Workspace, err = currentDelegationWorkspace(); err != nil {
+		return delegation.StepResult{}, err
+	}
+	settings, err := delegation.LoadSettings(request.Home)
+	if err != nil {
+		return delegation.StepResult{}, err
+	}
+	definitions, err := loadDefinitions(request.Home, settings)
+	if err != nil {
+		return delegation.StepResult{}, err
+	}
+	renderPendingDefinitions(stderr, messages, definitions)
+	inspect, err := delegationInspector()
+	if err != nil {
+		return delegation.StepResult{}, err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	defer stop()
+	return delegation.Run(ctx, request, definitions, settings, delegationRuntime(settings), inspect)
+}
+
+func parseDelegateArgs(args []string) (request delegation.Request, taskFile string, ok bool) {
+	if len(args) == 0 || args[0] != delegation.Read && args[0] != delegation.Write {
+		return request, "", false
+	}
+	request.Access = args[0]
+	single := map[string]*string{
+		"--pipeline": &request.Pipeline, "--stage": &request.Stage, "--demand": &request.Demand,
+		"--repo": &request.Repository, "--task": &request.Task, "--task-file": &taskFile, "--timeout": new(string),
+		"--authorized": &request.Authorization,
+	}
+	for index := 1; index < len(args); index += 2 {
+		if index+1 >= len(args) || args[index+1] == "" {
+			return request, "", false
+		}
+		name, value := args[index], args[index+1]
+		if name != "--task" && strings.HasPrefix(value, "-") {
+			return request, "", false
+		}
+		if name == "--ref" {
+			request.References = append(request.References, value)
+			continue
+		}
+		target, known := single[name]
+		if !known || *target != "" {
+			return request, "", false
+		}
+		*target = value
+	}
+	if request.Pipeline == "" || request.Stage == "" || (request.Task == "") == (taskFile == "") {
+		return request, "", false
+	}
+	if write := request.Access == delegation.Write; write != (request.Authorization != "") || write && !delegation.ValidAuthorization(request.Authorization) {
+		return request, "", false
+	}
+	if request.Repository == "" {
+		request.Repository = "source"
+	}
+	if value := *single["--timeout"]; value != "" {
+		minutes, err := strconv.Atoi(value)
+		if err != nil || minutes < 1 || minutes > delegation.MaxTimeoutMinutes {
+			return request, "", false
+		}
+		request.Timeout = time.Duration(minutes) * time.Minute
+	}
+	return request, taskFile, true
+}

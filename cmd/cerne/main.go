@@ -21,6 +21,10 @@ func main() {
 var currentDirectory = os.Getwd
 
 func run(args []string, stdout, stderr io.Writer) int {
+	if isTriageHook(args) {
+		home, _ := os.UserHomeDir()
+		return runTriageHook(args[2:], os.Stdin, stdout, home)
+	}
 	languageValue, commandArgs, valid := parseGlobalLanguage(args)
 	if !valid {
 		fmt.Fprint(stderr, (localizer{language: localization.Default}).text(messageInvalidGlobalOption))
@@ -85,6 +89,14 @@ func runLocalized(args []string, stdout, stderr io.Writer, messages localizer, h
 		return runSkill(args[1:], stdout, stderr, messages)
 	case "git":
 		return runGit(args[1:], stdout, stderr, messages, home)
+	case "triage":
+		return runTriage(args[1:], stdout, stderr, messages, home)
+	case "pipeline":
+		return runPipeline(args[1:], stdout, stderr, messages, home)
+	case "runtime":
+		return runRuntime(args[1:], stdout, stderr, messages, home)
+	case "delegate":
+		return runDelegate(args[1:], stdout, stderr, messages, home)
 	case "config":
 		return runConfig(args[1:], stdout, stderr, messages, home)
 	case "completion":

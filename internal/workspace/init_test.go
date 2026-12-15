@@ -32,6 +32,16 @@ func TestInitCreatesLocalizedKnowledgeReadme(t *testing.T) {
 		if !strings.HasPrefix(readme, test.title) || !strings.Contains(readme, test.docs) {
 			t.Fatalf("README %s inesperado:\n%s", test.language, readme)
 		}
+		for _, collection := range []string{"agents/<id>.md", "pipelines/<id>.json", "cerne triage accept"} {
+			if !strings.Contains(readme, collection) {
+				t.Errorf("README %s sem %q", test.language, collection)
+			}
+		}
+		for _, collection := range []string{"agents", "pipelines"} {
+			if _, err := os.Lstat(filepath.Join(result.KnowledgePath, collection)); !errors.Is(err, os.ErrNotExist) {
+				t.Errorf("init criou %s: %v", collection, err)
+			}
+		}
 		if test.language == localization.PortugueseBrazil {
 			portuguese = readme
 		}

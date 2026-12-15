@@ -4,8 +4,8 @@ var englishMessages = map[messageID]string{
 	messageSkillHelp: `Installs the Cerne skill portfolio in an agent profile.
 
 Usage:
-  cerne skill install <codex|claude|gemini>
-  cerne skill install <codex|claude|gemini> <cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish>
+  cerne skill install <codex|claude|antigravity>
+  cerne skill install <codex|claude|antigravity> <cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish>
   cerne skill install --help
   cerne skill --help
 
@@ -26,7 +26,7 @@ Third-party skill:
   checks the revision and integrity pinned in this version before installing.
   Nothing in it runs during installation. Using it requires Python 3.11+, Git,
   and internet access. If you already have the same version or a newer one in
-  the agent profile, or in ~/.agents/skills for codex and gemini, Cerne uses your
+  the agent profile, or in ~/.agents/skills for codex and antigravity, Cerne uses your
   copy and downloads nothing. Without a skill name, it is installed after the official
   skills; if it fails, they stay installed and the command warns on stderr with
   status 0. When requested by name, failure returns status 1.
@@ -38,8 +38,10 @@ Destinations:
   claude: ~/.claude/skills/cerne-product-discovery
   codex:  ~/.codex/skills/cerne-git-workflow
   claude: ~/.claude/skills/cerne-git-workflow
-  gemini: ~/.gemini/skills/cerne-git-workflow
-  all:    ~/.<agent>/skills/repo-polish
+  antigravity: ~/.gemini/config/skills/cerne-git-workflow
+  codex:  ~/.codex/skills/repo-polish
+  claude: ~/.claude/skills/repo-polish
+  antigravity: ~/.gemini/config/skills/repo-polish
 
 Output:
   Success and help use stdout. Failures use stderr.
@@ -53,8 +55,147 @@ Effects:
 Examples:
   cerne skill install codex
   cerne skill install claude cerne-product-discovery
-  cerne skill install gemini cerne-git-workflow
+  cerne skill install antigravity cerne-git-workflow
   cerne skill install claude repo-polish
+`,
+	messageTriageHelp: `Triages each chat message in a Cerne workspace and delegates its flow.
+
+Usage:
+  cerne triage install <claude|codex>
+  cerne triage uninstall <claude|codex>
+  cerne triage <on|off|accept|status>
+  cerne triage --help
+
+How it works:
+  install adds a hook to the chat tool. With each message sent inside a Cerne
+  workspace, the hook gives the chat agent short rules to classify the request
+  and choose a flow. Outside a workspace it does nothing. The message is never
+  read or stored by Cerne.
+
+Files changed by install:
+  claude: ~/.claude/settings.json (or CLAUDE_CONFIG_DIR)
+  codex:  ~/.codex/hooks.json and ~/.codex/rules/cerne.rules (or CODEX_HOME)
+  Reading stages run without asking; a stage that writes asks for approval.
+  uninstall removes only what was added and refuses if it was edited.
+
+Workspace:
+  on and off apply to the current workspace. After install, triage is on.
+  accept lists the flows and roles in the knowledge of the current workspace and
+  starts using them on this machine. Until then they are ignored. Later changes
+  to them also take effect.
+
+Output:
+  Status 0: done, unchanged, or help; 1: operational failure; 2: invalid usage.
+
+Examples:
+  cerne triage install claude
+  cerne triage off
+  cerne triage accept
+`,
+	messagePipelineHelp: `Shows the flows and roles available for triage.
+Show also lists knowledge documents to pass with --ref when they apply.
+
+Usage:
+  cerne pipeline list
+  cerne pipeline show <flow>
+  cerne pipeline role <role>
+  cerne pipeline validate
+  cerne pipeline --help
+
+Your own flows and roles:
+  Files are pipelines/<flow>.json and agents/<role>.md, in the workspace
+  knowledge or in ~/.cerne. The workspace wins over global, and global over
+  built-in. Those of the workspace are used only after cerne triage accept.
+  validate checks all of them, accepted or not.
+
+Difference from workflow:
+  workflow is the tool that produces specifications, such as Spec Kit. pipeline
+  is the sequence of stages that carries out a request.
+
+Output:
+  Status 0: success or help; 1: operational failure; 2: invalid usage.
+
+Example:
+  cerne pipeline show question
+`,
+	messageRuntimeHelp: `Chooses which agent runs each role.
+
+Usage:
+  cerne runtime list
+  cerne runtime set <role> <runtime> [--model <model>]
+                    [--effort <low|medium|high|xhigh|max>] [--workspace]
+  cerne runtime unset <role> [--workspace]
+  cerne runtime add <name> -- <command> [arguments]
+  cerne runtime remove <name>
+  cerne runtime <block|unblock> <runtime>
+  cerne runtime --help
+
+Scope:
+  Choices are stored only on this machine, in ~/.cerne/delegation.json.
+  --workspace applies to the current workspace and takes precedence. block and
+  unblock always apply to the current workspace. A role without a runtime is
+  performed by the chat itself.
+  Without --model, Codex uses gpt-6-sol; others use their own defaults.
+  Without --effort, the reasoning effort is medium, except for Antigravity
+  models ending in a level, such as gemini-4-hydrogen-high. The model sets it.
+  Declared commands without {effort} do not receive an effort level.
+
+Privacy:
+  The task and the files an agent reads may be sent to its vendor.
+
+Declared runtimes:
+  add registers a command that receives the task and ends without interaction.
+  {model}, {effort}, {repository} and {task_file} are replaced in the arguments.
+  Without {task_file}, the task is sent to stdin. Cerne cannot limit what the
+  command does. It is a name in PATH or an absolute path. set requires --model
+  when the command uses {model}, and refuses it otherwise. set accepts --effort
+  only when the command uses {effort}; without it, {effort} becomes medium.
+
+Output:
+  Status 0: success or help; 1: operational failure; 2: invalid usage.
+
+Examples:
+  cerne runtime set analyst codex
+  cerne runtime set reviewer claude --model opus --effort high --workspace
+`,
+	messageDelegateHelp: `Runs one stage of a flow in the agent bound to its role.
+
+Usage:
+  cerne delegate read --pipeline <flow> --stage <stage> (--task <text> | --task-file <file>)
+                      [--demand <id>] [--repo <name>] [--ref <path>]... [--timeout <minutes>]
+  cerne delegate write --pipeline <flow> --stage <stage> --authorized <requested|accepted>
+                       (--task <text> | --task-file <file>) [the same options]
+  cerne delegate --help
+
+Options:
+  --authorized  Only for write: the user asked for the change (requested) or
+                accepted the proposal (accepted)
+  --demand   Continues a request, using the id from an earlier result
+  --repo     Repository of the stage; source by default
+  --ref      File or directory from knowledge or the repository; may repeat
+  --timeout  From 1 to 240 minutes; 30 by default
+
+Effects:
+  With read, the agent is forbidden to change anything. With write, it may change
+  files only in the repository of the stage. It is always forbidden to commit,
+  push, switch branches or delegate again. How much of this is blocked depends on
+  the runtime, so afterwards Cerne compares the knowledge and every registered
+  repository. A violation it finds makes the stage fail and is reported, without
+  being reverted. Ignored files and files outside the repositories are not checked.
+  A request allows at most two writes, and no other stage runs in the workspace
+  during a write.
+
+Audit:
+  ~/.cerne/audit records who ran what and the outcome, never the task or the
+  answer. Without the record, the agent does not start.
+
+Output:
+  The result is JSON on stdout, including when the stage fails. Refusals use
+  stderr. Status 0: completed or help; 1: refused or failed; 2: invalid usage.
+
+Example:
+  cerne delegate read --pipeline question --stage analyze --task 'Why does X happen?'
+  cerne delegate write --pipeline fix --stage implement --authorized requested --task 'Fix X.'
 `,
 	messageContextHelp: `Shows the verified structural context of a Cerne workspace.
 
@@ -101,10 +242,11 @@ Declared origins:
   cerne origin set. Shows each repository's name, origin, and destination and
   asks for confirmation before cloning. Answer y or yes (s or sim) to authorize;
   any other answer cancels and rolls back the restore.
-  --use-declared-origins authorizes these origins in advance, without a prompt,
-  and is required when the input is not a terminal. With --clone or --source, the
-  given choice applies to source, and the flag authorizes only the other
-  repositories. Repositories that were not obtained are listed at the end.
+  --use-declared-origins authorizes these origins in advance, without a prompt.
+  Without --clone or --source, the flag is required when the input is not a
+  terminal. With --clone or --source, the given choice applies to source, and
+  the flag authorizes only the other repositories. Repositories that were not
+  obtained are listed at the end.
 
 Safety:
   The destination must be absent and is never replaced. Restore uses private
@@ -113,7 +255,8 @@ Safety:
 
 Output:
   Success and help use stdout. Failures, plan, and prompt use stderr.
-  Status 0: success or help; 1: operational failure; 2: invalid usage or origin.
+  Status 0: success or help; 1: operational failure, including an invalid origin
+  in the manifest; 2: invalid usage or an invalid origin in the arguments.
 
 Effects:
   Does not push, merge, perform an additional fetch, install, deploy, or run a
@@ -420,6 +563,10 @@ Commands:
   context     Shows the workspace structural context
   skill       Installs Cerne skills in an agent profile
   git         Coordinates safe Git inspection
+  triage      Triages chat messages and delegates their flow
+  pipeline    Shows the flows and roles used by triage
+  runtime     Chooses which agent runs each role
+  delegate    Runs one stage of a flow in another agent
   config      Manages user preferences
   completion  Generates a shell completion script (bash, zsh)
 
@@ -461,7 +608,7 @@ Precedence:
 	messageConfigInvalid:                                      "error: invalid language configuration\ncorrection: use cerne --lang en config set language <en|pt-BR> to repair it\n",
 	messageConfigWrite:                                        "error: could not update the user configuration\ncorrection: check the permissions of ~/.cerne and try again\n",
 	messageHomeUnavailable:                                    "error: could not locate the home directory\ncorrection: configure an accessible home directory\n",
-	"skill.usage":                                             "error: invalid argument\nusage: cerne skill install <codex|claude|gemini> [cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish]\n",
+	"skill.usage":                                             "error: invalid argument\nusage: cerne skill install <codex|claude|antigravity> [cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish]\n",
 	"skill.installed":                                         "Installed skill: %s\n",
 	"skill.already":                                           "Skill already installed: %s\n",
 	"skill.upgraded":                                          "Upgraded skill: %s\n",
@@ -565,8 +712,8 @@ Effects:
   Read-only. Does not require an initialized workspace and does not read or
   write any file.
 `,
-	"git.usage":                                         "error: invalid argument\nusage: cerne git inspect --runtime <codex|claude|gemini> --task <task-id> --json\n",
-	"git.inspect.usage":                                 "error: invalid argument\nusage: cerne git inspect --runtime <codex|claude|gemini> --task <task-id> --json\n",
+	"git.usage":                                         "error: invalid argument\nusage: cerne git inspect --runtime <codex|claude|antigravity> --task <task-id> --json\n",
+	"git.inspect.usage":                                 "error: invalid argument\nusage: cerne git inspect --runtime <codex|claude|antigravity> --task <task-id> --json\n",
 	"git.inspect.agent-deprecated":                      "warning: --agent is deprecated; use --runtime %s instead\n",
 	"git.failure":                                       "error: could not inspect workspace Git\ncorrection: check the workspace and try again\n",
 	"command.missing":                                   "error: provide a command\nusage: cerne <init|restore|doctor|status|link|workflow|context|skill|git|config>\n",
@@ -686,11 +833,42 @@ Effects:
 	"completion.desc.config.language":                   "The only key config manages",
 	"completion.desc.agent.codex":                       "Codex agent runtime",
 	"completion.desc.agent.claude":                      "Claude agent runtime",
-	"completion.desc.agent.gemini":                      "Gemini agent runtime",
+	"completion.desc.agent.antigravity":                 "Antigravity agent runtime",
 	"completion.desc.skillname.cerne-context":           "Structural workspace context skill",
 	"completion.desc.skillname.cerne-product-discovery": "Product and feature idea evaluation skill",
 	"completion.desc.skillname.repo-polish":             "Third-party GitHub repository presentation review skill",
 	"completion.desc.skillname.cerne-git-workflow":      "Safe Git inspection skill",
+	"completion.desc.triage":                            "Triages chat messages and delegates their flow",
+	"completion.desc.triage.install":                    "Adds the triage hook to a chat",
+	"completion.desc.triage.uninstall":                  "Removes what install added to a chat",
+	"completion.desc.triage.on":                         "Turns triage on in this workspace",
+	"completion.desc.triage.off":                        "Turns triage off in this workspace",
+	"completion.desc.triage.accept":                     "Accepts the flows and roles of this workspace",
+	"completion.desc.triage.status":                     "Shows the state of triage",
+	"completion.desc.pipeline":                          "Shows the flows and roles used by triage",
+	"completion.desc.pipeline.list":                     "Lists flows and roles",
+	"completion.desc.pipeline.show":                     "Shows the stages of a flow",
+	"completion.desc.pipeline.role":                     "Shows the instructions of a role",
+	"completion.desc.pipeline.validate":                 "Checks your own flows and roles",
+	"completion.desc.runtime":                           "Chooses which agent runs each role",
+	"completion.desc.runtime.list":                      "Lists runtimes and who performs each role",
+	"completion.desc.runtime.set":                       "Chooses the runtime of a role",
+	"completion.desc.runtime.unset":                     "Removes the choice for a role",
+	"completion.desc.runtime.add":                       "Declares a runtime",
+	"completion.desc.runtime.remove":                    "Removes a declared runtime",
+	"completion.desc.runtime.block":                     "Blocks a runtime in this workspace",
+	"completion.desc.runtime.unblock":                   "Allows a runtime in this workspace",
+	"completion.desc.delegate":                          "Runs one stage of a flow in another agent",
+	"completion.desc.delegate.read":                     "Runs a stage that only reads",
+	"completion.desc.delegate.write":                    "Runs a stage that changes files",
+	"completion.desc.flow.question":                     "Investigates the project to answer",
+	"completion.desc.flow.fix":                          "Corrects something that does not work",
+	"completion.desc.flow.improvement":                  "Changes or adds to something that works",
+	"completion.desc.flow.idea":                         "Evaluates a vague idea",
+	"completion.desc.role.advisor":                      "Evaluates an idea critically",
+	"completion.desc.role.analyst":                      "Investigates and reports the evidence",
+	"completion.desc.role.implementer":                  "Implements and verifies a change",
+	"completion.desc.role.reviewer":                     "Reviews a change and reports problems",
 	"link.failure.default":                              "error: could not link source\ncorrection: inspect the workspace and try again\n",
 	"repository.current":                                "Repository %s: %s\n",
 	"repository.previous":                               "Previous path: %s\n",
@@ -706,4 +884,82 @@ Effects:
 	"failure.correction":                                "correction: %s\n",
 	"failure.operational":                               "operational failure",
 	"failure.check-and-retry":                           "inspect the workspace and try again",
+	"delegation.failure":                                "error: %s: %s\n",
+	"delegation.failure.detail":                         "detail: %s\n",
+	"delegation.failure.path":                           "path: %s\n",
+	"delegation.failure.default":                        "error: could not complete the operation\ncorrection: run cerne triage status and try again\n",
+	"delegation.reason.syntax":                          "unreadable content",
+	"delegation.reason.missing-field":                   "missing field",
+	"delegation.reason.unknown-field":                   "unknown field",
+	"delegation.reason.unsupported-field":               "field not supported in this version",
+	"delegation.reason.invalid-value":                   "invalid value",
+	"delegation.reason.unknown-agent":                   "unknown role",
+	"delegation.reason.unknown-pipeline":                "unknown flow",
+	"delegation.reason.unsafe-file":                     "the file or directory is a symbolic link, is not a regular file or directory, or could not be read",
+	"delegation.origin.builtin":                         "built-in",
+	"delegation.origin.global":                          "global",
+	"delegation.origin.workspace":                       "workspace",
+	"delegation.invalid":                                "invalid",
+	"delegation.pending":                                "warning: this workspace has its own flows or roles that are not accepted on this machine and are being ignored; run cerne triage accept to list and accept them\n",
+	"delegation.executor.chat":                          "this chat",
+	"delegation.executor.blocked":                       "this chat; %s is blocked in this workspace",
+	"runtime.usage":                                     "error: invalid argument\nusage: cerne runtime <list|set|unset|add|remove|block|unblock>; see cerne runtime --help\n",
+	"runtime.set":                                       "Role %s will be performed by %s.\n",
+	"runtime.unset":                                     "Removed the choice for role %s.\n",
+	"runtime.add":                                       "Declared runtime: %s\n",
+	"runtime.remove":                                    "Removed runtime: %s\n",
+	"runtime.block":                                     "Runtime blocked in this workspace: %s\n",
+	"runtime.unblock":                                   "Runtime allowed in this workspace: %s\n",
+	"runtime.sends-content":                             "Notice: the task and the files it reads may be sent to the vendor of %s.\n",
+	"runtime.not-available":                             "warning: %s cannot be run yet; install it or use a runtime listed as available\n",
+	"runtime.limits.unknown":                            "Notice: Cerne cannot limit what %s reads or writes; it only checks the repositories afterwards.\n",
+	"runtime.limit.reads-not-contained":                 "Notice: %s can read files outside the repository and the references.\n",
+	"runtime.limit.shell-writes-not-contained":          "Notice: when %s can run commands, they can write outside the repository.\n",
+	"runtime.list.runtimes":                             "Runtimes:\n",
+	"runtime.list.agents":                               "Roles:\n",
+	"runtime.state.available":                           "available",
+	"runtime.state.unavailable":                         "unavailable",
+	"runtime.state.blocked":                             "blocked in this workspace",
+	"pipeline.usage":                                    "error: invalid argument\nusage: cerne pipeline <list|show <flow>|role <role>|validate>\n",
+	"pipeline.list.pipelines":                           "Flows:\n",
+	"pipeline.list.agents":                              "Roles:\n",
+	"pipeline.list.invalid":                             "\nThere are invalid definitions; run cerne pipeline validate to see the causes.\n",
+	"pipeline.title":                                    "Flow: %s (%s)\n%s\n\n",
+	"pipeline.stage":                                    "%d. %s: %s, %s, %s\n   %s\n",
+	"pipeline.access.read":                              "reads only",
+	"pipeline.access.write":                             "writes",
+	"pipeline.next":                                     "\nMay propose next: %s\n",
+	"pipeline.knowledge.heading":                        "Knowledge documents (pass with --ref those that apply):\n",
+	"pipeline.knowledge.omitted":                        "  %d omitted; see %s.\n",
+	"pipeline.role":                                     "Role: %s (%s)\n%s\n\n",
+	"pipeline.validate.valid":                           "Valid definitions. Roles: %d; flows: %d.\n",
+	"pipeline.validate.none":                            "No definitions of your own to check; only the built-in ones are in use.\n",
+	"delegate.usage":                                    "error: invalid argument\nusage: cerne delegate <read|write> --pipeline <flow> --stage <stage> [--authorized <requested|accepted>, required for write] (--task <text> | --task-file <file>); see cerne delegate --help\n",
+	"triage.usage":                                      "error: invalid argument\nusage: cerne triage <install|uninstall> <claude|codex> or cerne triage <on|off|accept|status>\n",
+	"triage.install.files":                              "Changing the configuration of %s:\n",
+	"triage.install.changes":                            "Adds a hook for each message, allows cerne delegate read, and asks before cerne delegate write.\n",
+	"triage.install.done":                               "Triage installed in %s.\n",
+	"triage.install.unchanged":                          "Triage is already installed in %s.\n",
+	"triage.install.codex-approval":                     "Codex ignores new hooks until you approve them: open Codex, run /hooks and approve the Cerne hook.\n",
+	"triage.install.next":                               "Open a new chat and choose who performs each role with cerne runtime set.\n",
+	"triage.uninstall.done":                             "Triage removed from %s.\n",
+	"triage.uninstall.absent":                           "Triage is not installed in %s.\n",
+	"triage.on":                                         "Triage on in %s\n",
+	"triage.off":                                        "Triage off in %s\n",
+	"triage.accept.none":                                "This workspace has no flows or roles of its own; nothing was accepted.\n",
+	"triage.accept.invalid":                             "Invalid, unusable until fixed; run cerne pipeline validate to see the causes:\n",
+	"triage.accept.done":                                "\nAccepted on this machine. Later changes to these files also take effect, because acceptance is per workspace.\n",
+	"triage.accept.unchanged":                           "\nThis workspace was already accepted on this machine; nothing changed.\n",
+	"triage.status.chats":                               "Chats:\n",
+	"triage.status.no-workspace":                        "Workspace: none here; triage does not act\n",
+	"triage.status.on":                                  "Workspace: %s, triage on\n",
+	"triage.status.off":                                 "Workspace: %s, triage off\n",
+	"triage.definitions.accepted":                       "Own flows and roles: accepted on this machine\n",
+	"triage.definitions.pending":                        "Own flows and roles: not accepted; run cerne triage accept\n",
+	"triage.definitions.none":                           "Own flows and roles: none\n",
+	"triage.state.absent":                               "not installed",
+	"triage.state.modified":                             "configuration changed after installation; run cerne triage install %s",
+	"triage.state.seen":                                 "installed; last acted at %s",
+	"triage.state.waiting":                              "installed; has not acted yet",
+	"triage.state.waiting-approval":                     "installed; has not acted yet, approve the hook with /hooks in Codex",
 }

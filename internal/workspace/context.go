@@ -39,6 +39,8 @@ type KnowledgeContext struct {
 	SpecsPath     string `json:"specs_path,omitempty"`
 	DecisionsPath string `json:"decisions_path,omitempty"`
 	PoliciesPath  string `json:"policies_path,omitempty"`
+	AgentsPath    string `json:"agents_path,omitempty"`
+	PipelinesPath string `json:"pipelines_path,omitempty"`
 }
 
 type SourceContext struct {
@@ -94,6 +96,12 @@ func ContextWithRepositories(start string, selection []string, resolve WorkflowR
 	validateContextDirectory(report.Knowledge, &report.Problems, knowledge, "decisions", "knowledge.decisions")
 	validateContextDirectory(report.Knowledge, &report.Problems, knowledge, "policies", "knowledge.policies")
 	validateContextDirectory(report.Knowledge, &report.Problems, knowledge, "runs", "knowledge.runs")
+	if path := filepath.Join(knowledge, "agents"); regularDir(path) == nil {
+		report.Knowledge.AgentsPath = canonical(path)
+	}
+	if path := filepath.Join(knowledge, "pipelines"); regularDir(path) == nil {
+		report.Knowledge.PipelinesPath = canonical(path)
+	}
 
 	manifestPath := filepath.Join(knowledge, "cerne.json")
 	info, err := os.Lstat(manifestPath)
@@ -123,6 +131,23 @@ func ContextWithRepositories(start string, selection []string, resolve WorkflowR
 	addContextRepositories(&report, root, knowledge, data, selection)
 	addContextWorkflow(&report, knowledge, data, resolve)
 	return finishContext(report)
+}
+
+// FindRoot procura o workspace ancestral mais próximo que tenha manifesto. Diferente do contexto, um
+// diretório knowledge sem manifesto não basta: ele pode ser de um projeto que não usa o Cerne.
+func FindRoot(start string) (string, bool) {
+	current, err := filepath.Abs(start)
+	if err != nil {
+		return "", false
+	}
+	for current = canonical(current); ; current = filepath.Dir(current) {
+		if info, err := os.Lstat(filepath.Join(current, "knowledge", "cerne.json")); err == nil && !info.IsDir() {
+			return current, true
+		}
+		if filepath.Dir(current) == current {
+			return "", false
+		}
+	}
 }
 
 func locateContextWorkspace(start string) (string, bool) {

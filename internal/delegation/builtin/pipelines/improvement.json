@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "description": "The user asks for a defined change or addition to something that already works.",
+  "stages": [
+    { "id": "define", "agent": "analyst", "access": "read", "goal": "What changes, where, and whether it needs a specification first" },
+    { "id": "implement", "agent": "implementer", "access": "write", "goal": "The change with tests" },
+    { "id": "review", "agent": "reviewer", "access": "read", "goal": "Approval, or the problems found" }
+  ],
+  "next": ["idea"]
+}

@@ -3,11 +3,49 @@
 All notable changes to Cerne are documented in this file. This project follows
 [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 0.17.0 - 2026-12-15
 
 ### Added
 
 - Bash and zsh completion now suggest `source` after `cerne origin set` and `cerne origin unset`.
+- Bash and zsh completion also cover `triage`, `pipeline`, `runtime`, and `delegate`: their actions, the chats
+  with triage, the built-in flows and roles, and the supported runtimes.
+- `cerne triage install <claude|codex>` adds a hook with which the chat triages each message sent inside a
+  Cerne workspace and chooses a flow. Codex ignores the hook until you approve it with `/hooks`.
+  `cerne triage on` and `off` apply to the current workspace, `status` shows when each chat last acted, and
+  `uninstall` removes only what Cerne added.
+- Four built-in flows: `question`, `fix`, `improvement`, and `idea`. `cerne pipeline list`, `show`, and
+  `role` show their stages, roles, and instructions. `show` also lists relevant knowledge paths to
+  pass with `--ref` before a stage.
+- `cerne delegate <read|write>` runs one stage in the agent chosen for its role, with the limits that agent
+  offers. Afterwards, Cerne compares knowledge and every registered repository, reports anything forbidden
+  without reverting it, and keeps a private record in `~/.cerne/audit`, without the task or the answer. The
+  task and the files the agent reads may be sent to its vendor.
+- `cerne runtime` chooses the agent, model, and reasoning effort of each role, for every workspace or only the
+  current one, and blocks an agent in a workspace. The effort is `medium` unless you choose another level with
+  `--effort`. For Antigravity, a level at the end of a model name sets that effort. Codex, Claude, and
+  Antigravity are supported; other commands can be declared with `cerne runtime add`.
+- Your own flows and roles, in `pipelines/<flow>.json` and `agents/<role>.md`, in the workspace knowledge or
+  in `~/.cerne`. `cerne pipeline validate` checks them. Those of the workspace are used only after
+  `cerne triage accept` on each machine.
+- `cerne context --json` reports the optional `agents/` and `pipelines/` directories of knowledge as
+  `agents_path` and `pipelines_path` when they exist.
+
+### Changed
+
+- **Incompatible:** Antigravity replaces Gemini in `cerne skill install`, `cerne git inspect`, and
+  `install.sh --runtime`. Run `cerne skill install antigravity` and use `--runtime antigravity` now. Old
+  copies in `~/.gemini/skills` are no longer used and can be deleted.
+
+- The official skills package is now 0.5.2: `cerne-context` describes the optional `agents/` and `pipelines/`
+  paths. Run `cerne skill install <codex|claude|antigravity>` again to update installed copies.
+
+### Fixed
+
+- `cerne restore --help` now states that `--use-declared-origins` is required without a terminal only
+  when neither `--clone` nor `--source` is given.
+- `cerne restore --help` and the command reference now state that an invalid origin exits with status `2`
+  when given as an argument and with status `1` when declared in the manifest.
 
 ## 0.16.0 - 2026-12-14
 

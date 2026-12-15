@@ -16,7 +16,7 @@ func TestInstallUsesEmbeddedPackageByDefault(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.Outcome != "installed" || result.Version != "0.5.1" || result.Skill != SkillName {
+	if result.Outcome != "installed" || result.Version != "0.5.2" || result.Skill != SkillName {
 		t.Fatalf("result = %#v", result)
 	}
 	skill := readText(t, filepath.Join(result.Destination, "SKILL.md"))
@@ -42,8 +42,8 @@ func TestInstallNamedProductDiscoverySkill(t *testing.T) {
 		})
 	}
 	home := t.TempDir()
-	if _, err := Install("gemini", Options{HomeDir: home, PackageDir: packageFixture(t, "1.0.0"), Skill: ProductDiscoverySkill}); err == nil {
-		t.Fatal("gemini should reject product discovery skill")
+	if _, err := Install("antigravity", Options{HomeDir: home, PackageDir: packageFixture(t, "1.0.0"), Skill: ProductDiscoverySkill}); err == nil {
+		t.Fatal("antigravity should reject product discovery skill")
 	}
 	if _, err := os.Stat(filepath.Join(home, ".cerne", "audit")); !os.IsNotExist(err) {
 		t.Fatalf("rejected product skill created audit: %v", err)
@@ -51,7 +51,7 @@ func TestInstallNamedProductDiscoverySkill(t *testing.T) {
 }
 
 func TestInstallNamedGitWorkflowSkill(t *testing.T) {
-	for _, agent := range []string{"codex", "claude", "gemini"} {
+	for _, agent := range []string{"codex", "claude", "antigravity"} {
 		t.Run(agent, func(t *testing.T) {
 			home := t.TempDir()
 			result, err := Install(agent, Options{HomeDir: home, PackageDir: packageFixture(t, "1.0.0"), Skill: GitWorkflowSkill})
@@ -229,6 +229,38 @@ func TestInstallUpgradesManagedDestination(t *testing.T) {
 	}
 	if m.Version != "2.0.0" {
 		t.Fatalf("marker = %#v", m)
+	}
+}
+
+func TestInstallUpgradesOfficialContextFrom051To052(t *testing.T) {
+	home := t.TempDir()
+	previous, err := materializeEmbeddedPackage()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(previous)
+	manifestPath := filepath.Join(previous, manifestFile)
+	manifest := readText(t, manifestPath)
+	writeFile(t, manifestPath, strings.Replace(manifest, `"version": "0.5.2"`, `"version": "0.5.1"`, 1))
+	contract := filepath.Join(previous, "skills", SkillName, "references", "context-contract.md")
+	writeFile(t, contract, "previous official contract\n")
+	first, err := Install("codex", Options{HomeDir: home, PackageDir: previous})
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(first.Destination, "notes.txt"), "keep")
+	result, err := Install("codex", Options{HomeDir: home})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Outcome != "upgraded" || result.Version != "0.5.2" || result.Destination != first.Destination {
+		t.Fatalf("upgrade = %#v", result)
+	}
+	if got := readText(t, filepath.Join(result.Destination, "notes.txt")); got != "keep" {
+		t.Fatalf("user file = %q", got)
+	}
+	if got := readText(t, filepath.Join(result.Destination, "references", "context-contract.md")); !strings.Contains(got, "agents_path") || !strings.Contains(got, "pipelines_path") {
+		t.Fatalf("contract not upgraded: %q", got)
 	}
 }
 

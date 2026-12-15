@@ -33,6 +33,10 @@ Comandos:
   context     Exibe o contexto estrutural do workspace
   skill       Instala skills Cerne no perfil do agente
   git         Coordena inspeção Git segura
+  triage      Tria mensagens do chat e delega o fluxo
+  pipeline    Mostra os fluxos e papéis usados pela triagem
+  runtime     Escolhe qual agente executa cada papel
+  delegate    Executa um passo de um fluxo em outro agente
   config      Administra preferências do usuário
   completion  Gera script de completion de shell (bash, zsh)
 

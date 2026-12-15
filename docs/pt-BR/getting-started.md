@@ -3,7 +3,7 @@
 [English](../en/getting-started.md) · **Português (Brasil)** ·
 [Español](../es/getting-started.md)
 
-Para o Cerne v0.16.0 (manifesto v2). [Sugira uma correção](https://github.com/WilliamSampaio/cerne/issues/new).
+Para o Cerne v0.17.0 (manifesto v2). [Sugira uma correção](https://github.com/WilliamSampaio/cerne/issues/new).
 
 O Cerne administra um workspace de software com dois repositórios Git independentes:
 
@@ -132,11 +132,10 @@ curl --proto '=https' --tlsv1.2 -fsSL \
   sh -s -- --runtime codex
 ```
 
-`--runtime codex` e `--runtime claude` instalam todas as skills oficiais compatíveis; `--runtime gemini`
-instala a skill de fluxo Git. Todos também recebem a skill de terceiros
-[`repo-polish`](https://github.com/WilliamSampaio/repo-polish), baixada em versão fixada.
-Se o Cerne já estiver instalado, rode
-`cerne skill install <codex|claude|gemini>`.
+`--runtime codex` e `--runtime claude` instalam todas as skills oficiais compatíveis; `--runtime
+antigravity` instala a skill de fluxo Git. Todos também recebem a skill de terceiros
+[`repo-polish`](https://github.com/WilliamSampaio/repo-polish), baixada em versão fixada. Se o Cerne já
+estiver instalado, rode `cerne skill install <codex|claude|antigravity>`.
 
 ## Restaure um workspace existente
 
@@ -156,6 +155,67 @@ cerne restore ../knowledge.git --source ../source-existente
 ```
 
 O Cerne cria um novo destino e se recusa a substituir um destino existente.
+
+## Delegue seu primeiro pedido
+
+No Claude Code ou no Codex, o Cerne pode classificar o que você pede e entregar cada passo do trabalho ao
+agente que você escolheu. Isso é opcional. Você precisa de:
+
+- `cerne` no `PATH`: `cerne --version` deve funcionar sem o caminho completo;
+- a ferramenta em que você conversa, Claude Code ou Codex, e o agente que fará o trabalho, ambos
+  instalados e com login feito;
+- um [workspace](#crie-seu-workspace) cujo `source` já tenha o código a corrigir.
+
+**Antes de começar:** a tarefa e os arquivos que um agente lê podem ser enviados ao fornecedor desse
+agente. O Cerne nunca faz commit nem push; revisar o resultado e fazer o commit cabe a você.
+
+Execute os comandos na raiz do workspace:
+
+1. Instale a triagem na ferramenta em que você conversa. Para o Codex, use `codex` em vez de `claude`:
+
+   ```sh
+   cerne triage install claude
+   ```
+
+2. Somente no Codex, abra-o, execute `/hooks` e aprove o hook do Cerne. Até lá, o Codex o ignora.
+
+3. Escolha quem implementa e confira:
+
+   ```sh
+   cerne runtime set implementer codex
+   cerne runtime list
+   ```
+
+   O agente deve aparecer como `disponível` (`available` em inglês). Isso indica que o comando dele foi
+   encontrado, não que o login foi feito. Um papel sem runtime é cumprido pelo próprio chat. Também é
+   possível escolher `claude` e `antigravity`. O Antigravity executa `agy`. Instale-o e faça login
+   antes. Ele foi verificado com o `agy` 1.5.31 real no Linux; Windows e macOS seguem a documentação
+   dele. Acrescente `--model` para escolher o modelo e `--effort` para escolher o nível de esforço.
+
+4. Abra um chat novo na raiz do workspace e peça uma correção em palavras simples, por exemplo: "O
+   desconto está sendo aplicado duas vezes. Corrija." O chat diz qual fluxo escolheu e pede sua aprovação
+   antes de delegar um passo que escreve.
+
+5. Confira quando a triagem agiu pela última vez em cada chat e quem cumpre cada papel:
+
+   ```sh
+   cerne triage status
+   ```
+
+6. Para parar, desligue a triagem neste workspace ou remova-a do chat com `claude` ou `codex`:
+
+   ```sh
+   cerne triage off
+   cerne triage uninstall claude
+   ```
+
+No Linux, instalar `bwrap` e `socat` acrescenta um sandbox quando o Claude escreve. Essa proteção
+adicional é opcional.
+
+Para escolher outros papéis e modelos ou criar fluxos próprios, consulte
+[`cerne triage`](commands.md#cerne-triage-install-claudecodexuninstall-claudecodexonoffacceptstatus) e os
+comandos seguintes. Se algo não funcionar, consulte a
+[solução de problemas](troubleshooting.md#a-triagem-está-instalada-no-codex-mas-nunca-agiu).
 
 ## Detalhes dos comandos
 

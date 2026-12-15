@@ -1,6 +1,6 @@
 //go:build windows
 
-package localization
+package privatefile
 
 import (
 	"errors"

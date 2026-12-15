@@ -11,11 +11,10 @@ instalada.
 
 ## Instalador standalone
 
-Releases para Linux e macOS publicam `install.sh`, `checksums.txt` e binários para `amd64` e
-`arm64`. O instalador aceita `--version <version>`, `--runtime <codex|claude|gemini>` e `--help`. Ele
-instala somente `~/.local/bin/cerne`, verifica SHA-256 e a versão reportada pelo binário antes da
-promoção, recusa destino como diretório ou symlink, nunca usa `sudo` e nunca edita arquivos de
-perfil do shell.
+Releases para Linux e macOS publicam `install.sh`, `checksums.txt` e binários para `amd64` e `arm64`. O
+instalador aceita `--version <version>`, `--runtime <codex|claude|antigravity>` e `--help`. Ele instala
+somente `~/.local/bin/cerne`, verifica SHA-256 e a versão reportada pelo binário antes da promoção,
+recusa destino como diretório ou symlink, nunca usa `sudo` e nunca edita arquivos de perfil do shell.
 
 ```sh
 curl --proto '=https' --tlsv1.2 -fsSL \
@@ -86,8 +85,9 @@ Cada tentativa válida inicia antes do Git um registro privado e sanitizado em `
 Origens, credenciais, saída Git, argumentos, ambiente e paths absolutos dos repositórios são
 excluídos. Autenticação e redirects continuam sob responsabilidade do Git externo. Falhas revertem
 somente artefatos cuja identidade ainda pertença à tentativa; repetir o comando é a retomada
-suportada, sem `--resume`. Sucesso/ajuda usam stdout e status `0`, falhas operacionais stderr/status
-`1` e uso/origem inválida stderr/status `2`. Restore autoriza somente os
+suportada, sem `--resume`. Sucesso/ajuda usam stdout e status `0`, falhas operacionais, inclusive
+origem inválida no manifesto, stderr/status `1`, e uso inválido ou origem inválida nos argumentos
+stderr/status `2`. Restore autoriza somente os
 clones informados ou confirmados e não autoriza workflow, agente, push, merge,
 fetch extra, submódulo, instalação, publicação ou deploy.
 
@@ -116,20 +116,18 @@ toda a restauração é revertida. Os adicionais não obtidos são listados ao f
 `cerne link` que os registra novamente. Um knowledge cujo manifesto ainda usa o formato anterior é
 recusado; consulte a [solução de problemas](troubleshooting.md#o-manifesto-usa-o-formato-anterior).
 
-## `cerne skill install <codex|claude|gemini> [cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish]`
+## `cerne skill install <codex|claude|antigravity> [cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish]`
 
-Sem argumento de skill, instala todo o portfólio compatível no perfil do agente do usuário
-atual. Codex e Claude recebem `cerne-context`, `cerne-product-discovery` e
-`cerne-git-workflow`; Gemini recebe `cerne-git-workflow`. Todos os agentes também recebem a skill de
-terceiros `repo-polish`. Com argumento de skill, instala
-exatamente aquela skill. Os destinos são
-`~/.codex/skills/<skill>`, `~/.claude/skills/<skill>` ou
-`~/.gemini/skills/<skill>`.
+Sem argumento de skill, instala todo o portfólio compatível no perfil do agente do usuário atual. Codex
+e Claude recebem `cerne-context`, `cerne-product-discovery` e `cerne-git-workflow`; Antigravity recebe
+`cerne-git-workflow`. Todos os agentes também recebem a skill de terceiros `repo-polish`. Com argumento
+de skill, instala exatamente aquela skill. Os destinos são `~/.codex/skills/<skill>`,
+`~/.claude/skills/<skill>` ou `~/.gemini/config/skills/<skill>`.
 
 `cerne-product-discovery` avalia criticamente ideias de produto e features sem criar arquivos ou
 iniciar workflow por padrão. Quando uma ideia está pronta e Spec Kit está configurado, pede uma
-autorização nova antes de entregar o resumo mínimo da descoberta ao `speckit-specify`. A skill não
-está disponível para Gemini nesta versão porque a ponte Spec Kit do Cerne suporta Codex e Claude.
+autorização nova antes de entregar o resumo mínimo da descoberta ao `speckit-specify`. A skill não está
+disponível para Antigravity nesta versão porque a ponte Spec Kit do Cerne suporta Codex e Claude.
 
 [`repo-polish`](https://github.com/WilliamSampaio/repo-polish) (versão 0.1.2, MIT) avalia a apresentação de um repositório GitHub. Ela não vem
 no binário: o Cerne a baixa com Git, sem usar credenciais, e só instala se o conteúdo corresponder à
@@ -138,7 +136,7 @@ instalação. O Cerne nunca procura versões mais novas; uma nova versão fixada
 release. Para usar a skill é preciso Python 3.11+, Git e internet.
 
 Se você já tem a `repo-polish`, o Cerne compara o `metadata.version` da sua cópia com a versão fixada.
-Ele procura no perfil do agente, seguindo links simbólicos, e para Codex e Gemini também em
+Ele procura no perfil do agente, seguindo links simbólicos, e para Codex e Antigravity também em
 `~/.agents/skills`, que ambos leem. Com a mesma versão ou uma mais nova, o Cerne usa a sua cópia, não
 baixa nada e retorna status `0`. Uma cópia mais antiga, ou sem versão legível, é mantida intacta e
 tratada como falha, conforme descrito abaixo. O Cerne não verifica nem atualiza cópias que não
@@ -295,23 +293,266 @@ Os demais comandos que leem o manifesto recusam o formato anterior e indicam o `
 
 Status 0: convertido, nenhuma alteração ou ajuda. Status 1: falha operacional. Status 2: uso inválido.
 
+## `cerne triage <install <claude|codex>|uninstall <claude|codex>|on|off|accept|status>`
+
+Faz o chat que você já usa classificar cada pedido e, quando ele exige trabalho no projeto, seguir um
+fluxo cujos passos podem ser cumpridos por outros agentes. `install` acrescenta um hook à ferramenta de
+chat. A cada mensagem enviada dentro de um workspace Cerne, o hook entrega ao agente do chat regras curtas
+para classificar o pedido e escolher um fluxo. Fora de um workspace, ou com a triagem desligada, não
+acrescenta nada. O Cerne descarta a mensagem sem lê-la nem guardá-la.
+
+As regras orientam o agente a atender sozinho continuações da conversa, perguntas sem relação com o
+projeto e pedidos para não delegar. Um comando ou skill explícito também não passa pela triagem, mas
+seus passos que implementam ou revisam código usam os papéis que você configurou. Um fluxo que escreve só
+começa se você pediu a alteração ou aceitou a proposta. Perguntas sobre o comportamento, os valores ou as
+regras do projeto exigem investigação mesmo quando a resposta parece óbvia.
+
+| Chat | Arquivo alterado por `install` | O que é acrescentado |
+| --- | --- | --- |
+| `claude` | `~/.claude/settings.json` | O hook; `cerne pipeline` e `cerne delegate read` rodam sem perguntar; `cerne delegate write` pede aprovação |
+| `codex` | `~/.codex/hooks.json` | O hook |
+| `codex` | `~/.codex/rules/cerne.rules` | `cerne delegate read` roda sem perguntar; `cerne delegate write` pede aprovação |
+
+`CLAUDE_CONFIG_DIR` e `CODEX_HOME`, quando contêm um caminho absoluto, substituem `~/.claude` e
+`~/.codex`. O Cerne lembra o diretório usado por `install`, e `uninstall` e `status` o usam qualquer que
+seja o valor atual; para instalar em outro diretório, desinstale antes. `install` exige este mesmo `cerne`
+no `PATH`, e repeti-lo não altera nada. **O Codex ignora hooks novos até você aprová-los:** abra o Codex,
+execute `/hooks` e aprove o hook do Cerne. `uninstall` remove somente o que o Cerne acrescentou e recusa se
+o hook ou o arquivo de regras do Codex foi editado.
+
+`on` e `off` valem para o workspace atual nesta máquina; depois de `install`, a triagem vem ligada.
+`status` mostra se cada chat está instalado e quando seu hook agiu pela última vez, a situação do workspace
+atual e quem cumpre cada papel.
+
+`accept` lista os fluxos e papéis guardados no knowledge do workspace atual e passa a usá-los. Revise os
+arquivos antes, porque eles se tornam instruções para agentes. O aceite vale para um workspace em uma
+máquina; por isso, cada pessoa aceita na sua. Mudanças posteriores nesses arquivos também passam a valer,
+sem novo aceite, e não há comando que o desfaça.
+
+```sh
+cerne triage install claude
+cerne triage status
+cerne triage accept
+cerne triage off
+cerne triage uninstall claude
+```
+
+Status 0: feito, nenhuma alteração ou ajuda. Status 1: falha operacional. Status 2: uso inválido.
+
+## `cerne pipeline <list|show <fluxo>|role <papel>|validate>`
+
+Mostra os fluxos e papéis disponíveis para a triagem. Um fluxo é a sequência de passos que atende um
+pedido; cada passo tem um papel, um acesso (`read` ou `write`) e um objetivo. Ele é diferente do workflow,
+que é a ferramenta que produz especificações, como o Spec Kit.
+
+- `list` mostra os fluxos e papéis em uso e de onde vem cada um.
+- `show <fluxo>` mostra os passos, quem cumpre cada um, o comando que o delega e a orientação seguida pelo
+  agente do chat.
+- `role <papel>` mostra as instruções de um papel.
+- `validate` confere todos os seus fluxos e papéis próprios, globais e do workspace, aceitos ou não.
+
+| Fluxo inicial | Quando se aplica | Passos (papel) |
+| --- | --- | --- |
+| `question` | Algo que exige investigar o projeto para responder | `analyze` (`analyst`) |
+| `fix` | Algo que não funciona como deveria | `investigate` (`analyst`), `implement` (`implementer`), `review` (`reviewer`) |
+| `improvement` | Uma mudança ou adição definida em algo que já funciona | `define` (`analyst`), `implement` (`implementer`), `review` (`reviewer`) |
+| `idea` | Uma ideia ainda vaga, ou a dúvida se algo vale a pena | `assess` (`advisor`) |
+
+Somente os passos `implement` escrevem. Para criar fluxos e papéis próprios, acrescente
+`pipelines/<fluxo>.json` e `agents/<papel>.md` ao knowledge do workspace ou a `~/.cerne`. O nome do arquivo
+identifica a definição e usa até 64 letras minúsculas, números e hifens. Para o mesmo nome, o workspace
+prevalece sobre o global, e o global sobre o inicial, sempre substituindo a definição inteira. Os do
+workspace são ignorados até
+[`cerne triage accept`](#cerne-triage-install-claudecodexuninstall-claudecodexonoffacceptstatus); os globais
+não precisam de aceite.
+
+Um papel tem somente `description` no cabeçalho, seguida das instruções. Por exemplo,
+`agents/security-reviewer.md`:
+
+```markdown
+---
+description: Procura problemas de segurança em uma alteração.
+---
+
+Revise a alteração descrita na tarefa. Para cada problema, informe o arquivo, o risco e uma correção.
+```
+
+Um fluxo tem de 1 a 10 passos e pode ter `next`, uma lista de fluxos a propor em seguida. Por exemplo,
+`pipelines/security-check.json`:
+
+```json
+{
+  "version": 1,
+  "description": "O usuário pergunta se uma alteração é segura.",
+  "stages": [
+    { "id": "review", "agent": "security-reviewer", "access": "read", "goal": "Problemas de segurança encontrados ou aprovação" }
+  ]
+}
+```
+
+Campos desconhecidos são recusados, assim como os que citam runtime, modelo, fornecedor, ferramenta ou
+comando: quem cumpre cada papel é escolhido em cada máquina com `cerne runtime`. Um arquivo inválido impede
+somente o próprio fluxo ou papel, além dos fluxos que usam esse papel. Ele não é trocado pelo global nem
+pelo inicial.
+
+```sh
+cerne pipeline validate
+cerne pipeline list
+cerne pipeline show question
+cerne pipeline role analyst
+```
+
+`pipeline show` lista documentos do knowledge e diretórios de especificações que podem se aplicar ao fluxo.
+Antes do primeiro passo, passe os caminhos relevantes com `--ref`; o knowledge prevalece sobre comentários no código.
+
+Status 0: sucesso ou ajuda. Status 1: falha operacional ou definição inválida. Status 2: uso inválido.
+
+## `cerne runtime <list|set|unset|add|remove|block|unblock>`
+
+Escolhe qual agente cumpre cada papel. Codex, Claude e Antigravity têm suporte pronto; outras
+ferramentas podem ser declaradas. Um papel sem runtime é cumprido pelo próprio chat. As escolhas ficam
+somente nesta máquina, em `~/.cerne/delegation.json`, e nunca vão para o repositório knowledge.
+
+| Comando | Efeito |
+| --- | --- |
+| `list` | Mostra se cada runtime está disponível e quem cumpre cada papel |
+| `set <papel> <runtime> [--model <modelo>] [--effort <low\|medium\|high\|xhigh\|max>] [--workspace]` | Escolhe o runtime de um papel, o modelo e o nível de esforço |
+| `unset <papel> [--workspace]` | Remove a escolha |
+| `add <nome> -- <comando> [argumentos]` | Declara um runtime |
+| `remove <nome>` | Remove um runtime declarado; recusa enquanto um papel o usar |
+| `block <runtime>`, `unblock <runtime>` | Impede ou libera um runtime no workspace atual |
+
+Sem `--workspace`, `set` e `unset` valem para todos os workspaces. Com ele, valem para o atual e prevalecem.
+Sem `--model`, o Codex usa `gpt-6-sol`; os demais usam o próprio padrão.
+
+Sem `--effort`, Codex e Claude usam `medium` qualquer que seja o modelo. O nível usado pelo Cerne
+prevalece sobre o do `config.toml` do Codex e o da variável `CLAUDE_CODE_EFFORT_LEVEL`. Antigravity usa
+`medium`, exceto quando o nome do modelo termina em um nível, como `gemini-4-hydrogen-high`; nesse
+caso, usa esse nível. `--effort` funciona com Antigravity. Um nível diferente do sufixo do modelo é
+recusado com `runtime-effort-conflict`. Em `runtime list` e `pipeline show`, um modelo Antigravity
+terminado no seu nível de esforço mostra esse nível só uma vez.
+
+Um runtime declarado é um comando que recebe a tarefa, trabalha sem interação no repositório do passo e
+escreve a resposta em stdout. `--` é obrigatório antes do comando, que é um nome do `PATH` ou um caminho
+absoluto e roda sem shell. `{model}`, `{effort}`, `{repository}` e `{task_file}` são substituídos nos
+argumentos; sem `{task_file}`, a tarefa vai por stdin. `set` exige `--model` quando o comando usa `{model}` e
+o recusa nos demais casos. Só aceita `--effort` quando o comando usa `{effort}`; sem a opção, `{effort}` vira
+`medium`. No exemplo, `my-tool` representa a sua ferramenta:
+
+```sh
+cerne runtime list
+cerne runtime set analyst codex
+cerne runtime set reviewer claude --model opus --effort high --workspace
+cerne runtime add my-tool -- my-tool run --model '{model}' '{task_file}'
+cerne runtime set implementer my-tool --model large
+cerne runtime block antigravity
+```
+
+Cada runtime oferece limites diferentes, e `list` não os mostra:
+
+| Runtime | Passo que lê | Passo que escreve | O que não é garantido |
+| --- | --- | --- | --- |
+| Codex | O sandbox dele impede gravações; consegue ler outros arquivos da máquina | O sandbox dele limita as gravações ao repositório; consegue ler outros arquivos da máquina | `reads-not-contained` |
+| Claude | Lê somente o repositório e as referências | As edições se limitam ao repositório e os comandos Git que escrevem são negados, mas comandos de shell alcançam outros arquivos | Ao escrever: `reads-not-contained` e `shell-writes-not-contained` |
+| Antigravity | Lê arquivos; as permissões que o Cerne passa ao `agy` negam edições e comandos, então um revisor não consegue executar `git diff` nem testes | As edições ficam no repositório. Comandos rodam no sandbox do `agy` e podem usar a pasta temporária do sistema. Gravações diretas no Git são negadas; opções Git antes do verbo só são detectadas na verificação do Cerne após o passo. | `reads-not-contained` |
+| Declarado | Nenhum limite garantido | Nenhum limite garantido | `reads-not-contained` e `shell-writes-not-contained` |
+
+`reads-not-contained` significa que o agente consegue ler arquivos fora do repositório e das referências;
+`shell-writes-not-contained`, que os comandos executados por ele podem gravar fora do repositório. No Linux,
+com `bwrap` e `socat` instalados, um passo que escreve com o Claude usa um sandbox adicional, que reduz esse
+alcance sem eliminá-lo; sem eles, a escrita também funciona.
+
+O Antigravity executa `agy`. Instale-o e faça login antes. Ele foi verificado com o `agy` 1.5.31 real
+no Linux; Windows e macOS seguem a documentação dele. Cópias antigas em `~/.gemini/skills` não são
+usadas nem contadas e você pode apagá-las.
+
+**Privacidade:** a tarefa e os arquivos que um agente lê podem ser enviados ao fornecedor do runtime.
+Use `block` para impedir um runtime em um workspace. O `agy` guarda a conversa nesta máquina em
+`~/.gemini/antigravity-cli`. O Cerne não encontrou opção para desativar isso.
+
+Status 0: sucesso ou ajuda. Status 1: falha operacional. Status 2: uso inválido.
+
+## `cerne delegate <read|write> --pipeline <fluxo> --stage <passo> (--task <texto> | --task-file <arquivo>) [opções]`
+
+Executa um passo de um fluxo no agente escolhido para o papel, espera que ele termine e devolve o resultado.
+Normalmente é o chat que executa este comando, mas você também pode executá-lo. `read` e `write` devem
+corresponder ao acesso do passo, mostrado por `cerne pipeline show`.
+
+| Opção | Uso |
+| --- | --- |
+| `--pipeline <fluxo>`, `--stage <passo>` | Obrigatórias; o passo a executar |
+| `--task <texto>` ou `--task-file <arquivo>` | Exatamente uma delas, com até 100.000 bytes |
+| `--authorized requested` ou `--authorized accepted` | Obrigatória em `write` e recusada em `read`: você pediu a alteração ou aceitou a proposta |
+| `--demand <id>` | Continua uma demanda, com o id de um resultado anterior; sem ela, começa uma nova |
+| `--repo <nome>` | Repositório do passo: `source` por padrão, ou um repositório adicional |
+| `--ref <caminho>` | Arquivo ou diretório do knowledge ou do repositório do passo, sem links simbólicos; pode repetir |
+| `--timeout <minutos>` | De 1 a 240; 30 por padrão |
+
+Uma demanda reúne os passos de um pedido e aceita no máximo duas escritas: a implementação e uma correção.
+Uma escrita que começou e falhou também conta. Enquanto um passo escreve, nenhum outro ocorre no workspace;
+passos que só leem podem ocorrer juntos.
+
+```sh
+cerne delegate read --pipeline question --stage analyze --task 'Por que X acontece?'
+cerne delegate write --pipeline fix --stage implement --authorized requested --task 'Corrija X.'
+```
+
+O resultado é JSON em stdout, inclusive quando o passo falha. Além do fluxo, passo, papel, runtime, modelo,
+nível de esforço (`effort`, ausente quando o runtime não o recebe) e repositório usados, ele traz `id`,
+`demand`, `status`, `duration_ms`, `result` (a resposta, com até 48.000 caracteres), `result_truncated`,
+`error` (somente em falhas), `changes`, `violations` e `limits` (o que o runtime não garante).
+
+| `status` | Significado |
+| --- | --- |
+| `completed` | O agente respondeu e a verificação não encontrou nada proibido |
+| `failed` | O agente terminou com erro ou sem resposta |
+| `interrupted` | O comando foi interrompido |
+| `timed-out` | O passo atingiu o tempo máximo |
+| `violation` | A verificação encontrou algo proibido, qualquer que seja a resposta |
+
+Uma recusa usa stderr, com um código e sem JSON, e nenhum agente é iniciado: por exemplo, `role-unbound` (o
+papel não tem runtime), `runtime-unavailable`, `runtime-blocked`, `workspace-busy` ou `retry-limit` (terceira
+escrita).
+
+Depois de cada passo, o Cerne compara o knowledge e todos os repositórios registrados com o estado anterior.
+`changes` lista cada arquivo alterado (`changed`), apagado (`deleted`) ou descartado (`discarded`, conteúdo sem
+commit que deixou de existir). É violação alterar arquivos em um passo que só lê ou fora do repositório do
+passo; fazer commit, trocar de branch, usar stash ou preparar arquivos para commit; alterar referências,
+configuração ou hooks do Git; ou fazer push de modo que atualize as referências locais. Edições que você
+fizer durante o passo também entram na comparação. Uma violação é relatada, nunca revertida. **A verificação
+não detecta mudanças em arquivos ignorados pelo Git nem em arquivos fora dos repositórios registrados.**
+
+**Auditoria:** cada passo tem um registro privado em `~/.cerne/audit`, com workspace, fluxo, passo, papel,
+acesso, runtime, modelo, nível de esforço, repositório, referências, autorização, status, arquivos alterados,
+violações e horários. A tarefa e a resposta nunca são registradas. Se o registro não puder ser criado, o
+agente não é iniciado.
+
+Status 0: concluído ou ajuda. Status 1: recusado, não concluído ou com registro de auditoria incompleto.
+Status 2: uso inválido.
+
 ## `cerne completion <bash|zsh>`
 
-Imprime em stdout um script de completion de shell que completa os nomes de subcomando do `cerne`,
-além da segunda palavra de `config` (`set`/`get`/`unset`), `skill` (`install`), `workflow` (`setup`),
-`git` (`inspect`) e `origin` (`set`/`unset`). Após `origin set` ou `origin unset`, sugere apenas
-`source` (o repositório principal). Também completa um terceiro e, quando aplicável, um quarto nível nos demais
-pontos de vocabulário fechado: `language` depois de `config set|get|unset`; o runtime
-(`codex`/`claude`/`gemini`) depois de `skill install`, e o nome da skill depois disso (dependendo do
-runtime escolhido — `cerne-context`, `cerne-product-discovery`, `cerne-git-workflow` e `repo-polish`
-para `codex`/`claude`; `cerne-git-workflow` e `repo-polish` para `gemini`); e o runtime depois da flag `--runtime` em
-`workflow setup --runtime` e `git inspect --runtime`. Outras flags e argumentos livres (caminhos,
-nomes de projeto) não são completados. No zsh, o item destacado na lista de sugestões mostra uma
-descrição de uma linha no idioma efetivo da invocação; o bash não tem descrição por item na sua API
-de completion. Carregue na sessão atual com `eval "$(cerne completion bash)"` ou
-`eval "$(cerne completion zsh)"`; para persistir, anexe a mesma saída ao arquivo de inicialização
-do seu shell (`~/.bashrc` ou `~/.zshrc`) por conta própria — o Cerne nunca grava nesse arquivo. Não
-exige workspace inicializado. Um shell não suportado ou ausente falha como uso inválido com
-status 2.
+Imprime em stdout um script de completion de shell que completa os nomes de subcomando do `cerne`, além
+da segunda palavra de `config` (`set`/`get`/`unset`), `skill` (`install`), `workflow` (`setup`), `git`
+(`inspect`), `origin` (`set`/`unset`), `triage` (`install`/`uninstall`/`on`/`off`/`accept`/`status`),
+`pipeline` (`list`/`show`/`role`/`validate`), `runtime`
+(`list`/`set`/`unset`/`add`/`remove`/`block`/`unblock`) e `delegate` (`read`/`write`). Após `origin
+set` ou `origin unset`, sugere apenas `source` (o repositório principal). Também completa um terceiro
+e, quando aplicável, um quarto nível nos demais pontos de vocabulário fechado: `language` depois de
+`config set|get|unset`; o runtime (`codex`/`claude`/`antigravity`) depois de `skill install`, e o nome
+da skill depois disso (dependendo do runtime escolhido — `cerne-context`, `cerne-product-discovery`,
+`cerne-git-workflow` e `repo-polish` para `codex`/`claude`; `cerne-git-workflow` e `repo-polish` para
+`antigravity`); e o runtime depois da flag `--runtime` em `workflow setup --runtime` e `git inspect
+--runtime`. Para a triagem, sugere `codex` e `claude` depois de `triage install|uninstall`; os fluxos
+iniciais depois de `pipeline show`; os papéis iniciais depois de `pipeline role` e `runtime set|unset`;
+e `codex`, `claude` e `antigravity` depois de `runtime block|unblock` e `runtime set <papel>`. Seus
+próprios fluxos e papéis e os runtimes declarados não são sugeridos, porque a completion não lê
+arquivos. Outras flags e argumentos livres (caminhos, nomes de projeto) não são completados. No zsh, o
+item destacado na lista de sugestões mostra uma descrição de uma linha no idioma efetivo da invocação;
+o bash não tem descrição por item na sua API de completion. Carregue na sessão atual com `eval "$(cerne
+completion bash)"` ou `eval "$(cerne completion zsh)"`; para persistir, anexe a mesma saída ao arquivo
+de inicialização do seu shell (`~/.bashrc` ou `~/.zshrc`) por conta própria — o Cerne nunca grava nesse
+arquivo. Não exige workspace inicializado. Um shell não suportado ou ausente falha como uso inválido
+com status 2.
 
 <!-- END AUTO-GENERATED -->

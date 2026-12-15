@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -8,6 +9,73 @@ import (
 	"runtime"
 	"testing"
 )
+
+func TestContextOptionalDefinitionDirectories(t *testing.T) {
+	for _, names := range [][]string{nil, {"agents"}, {"pipelines"}, {"agents", "pipelines"}} {
+		root := newContextWorkspace(t, "example", "../source", "")
+		knowledge := filepath.Join(root, "knowledge")
+		for _, name := range names {
+			if err := os.Mkdir(filepath.Join(knowledge, name), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		assertOptionalDefinitionDirectories(t, Context(root, contextResolver), knowledge, names...)
+	}
+
+	for _, name := range []string{"agents", "pipelines"} {
+		t.Run(name+" as file", func(t *testing.T) {
+			root := newContextWorkspace(t, "example", "../source", "")
+			knowledge := filepath.Join(root, "knowledge")
+			if err := os.WriteFile(filepath.Join(knowledge, name), []byte("content"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			assertOptionalDefinitionDirectories(t, Context(root, contextResolver), knowledge)
+		})
+		t.Run(name+" as symlink", func(t *testing.T) {
+			root := newContextWorkspace(t, "example", "../source", "")
+			knowledge := filepath.Join(root, "knowledge")
+			if err := os.Symlink(filepath.Join(knowledge, "product"), filepath.Join(knowledge, name)); err != nil {
+				t.Skipf("symlink unavailable: %v", err)
+			}
+			assertOptionalDefinitionDirectories(t, Context(root, contextResolver), knowledge)
+		})
+	}
+}
+
+func assertOptionalDefinitionDirectories(t *testing.T, report ContextReport, knowledge string, names ...string) {
+	t.Helper()
+	if report.Status != Healthy || report.SchemaVersion != 1 || len(report.Problems) != 0 {
+		t.Fatalf("report = %#v", report)
+	}
+	encoded, err := json.Marshal(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var payload struct {
+		Knowledge map[string]any `json:"knowledge"`
+	}
+	if err := json.Unmarshal(encoded, &payload); err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range []struct{ name, key, path string }{
+		{"agents", "agents_path", report.Knowledge.AgentsPath},
+		{"pipelines", "pipelines_path", report.Knowledge.PipelinesPath},
+	} {
+		want := ""
+		for _, name := range names {
+			if name == entry.name {
+				want = canonical(filepath.Join(knowledge, name))
+			}
+		}
+		if entry.path != want {
+			t.Errorf("%s = %q, want %q", entry.key, entry.path, want)
+		}
+		value, present := payload.Knowledge[entry.key]
+		if present != (want != "") || present && value != want {
+			t.Errorf("JSON %s = %v, present=%v, want %q", entry.key, value, present, want)
+		}
+	}
+}
 
 func TestContextHealthyFromDescendantAndExternalSource(t *testing.T) {
 	root := newContextWorkspace(t, "example", "../source", "")
@@ -325,4 +393,26 @@ func TestContextRepositoriesAvailableAndSelected(t *testing.T) {
 			t.Fatalf("problemas = %#v status = %s", got.Problems, got.Status)
 		}
 	})
+}
+
+func TestFindRootRequiresManifest(t *testing.T) {
+	root := t.TempDir()
+	nested := filepath.Join(root, "source", "knowledge", "deep")
+	if err := os.MkdirAll(nested, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := FindRoot(nested); ok {
+		t.Fatal("knowledge sem manifesto foi aceito")
+	}
+	if err := os.Mkdir(filepath.Join(root, "knowledge"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "knowledge", "cerne.json"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, start := range []string{root, nested, filepath.Join(root, "knowledge")} {
+		if got, ok := FindRoot(start); !ok || got != canonical(root) {
+			t.Errorf("FindRoot(%s) = %s, %v", start, got, ok)
+		}
+	}
 }

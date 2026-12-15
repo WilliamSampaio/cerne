@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/WilliamSampaio/cerne-cli/internal/delegation"
 	"github.com/WilliamSampaio/cerne-cli/internal/localization"
 )
 
@@ -127,6 +128,21 @@ func TestFailureCodesAreTranslatedInBothLanguages(t *testing.T) {
 			"repository-not-registered", "repository-invalid", "origin-not-found", "origin-ambiguous",
 			"origin-unreadable", "origin-not-allowed",
 		},
+		"delegation": {
+			"workspace-not-found", "workspace-invalid", "git-unavailable",
+			"pipeline-not-found", "stage-not-found", "agent-not-found",
+			"definition-invalid", "definition-not-neutral", "settings-unsafe",
+			"settings-invalid", "settings-write-failed", "runtime-not-found",
+			"runtime-invalid", "runtime-exists", "runtime-in-use",
+			"runtime-model-required", "runtime-model-unsupported", "runtime-effort-unsupported", "runtime-effort-conflict",
+			"runtime-unavailable", "runtime-blocked", "role-unbound",
+			"access-mismatch", "nested-delegation", "repository-not-registered",
+			"repository-unreadable", "reference-invalid", "task-invalid",
+			"demand-invalid", "workspace-busy", "audit-unavailable",
+			"audit-finalization-failed", "cerne-not-on-path", "cerne-path-unsupported",
+			"chat-config-unsafe", "chat-config-invalid", "chat-config-modified",
+			"chat-config-write-failed", "chat-installed-elsewhere", "authorization-missing", "retry-limit",
+		},
 		"restore": {
 			"manifest-outdated", "origin-not-declared", "declared-origin-invalid",
 			"restore-destinations-conflict", "restore-declined", "repository-clone-failed", "repository-invalid",
@@ -165,6 +181,52 @@ func TestRepositoryMessageKeysExistInBothLanguages(t *testing.T) {
 		for _, key := range keys {
 			if value, ok := messages.find(key); !ok || value == "" {
 				t.Errorf("%s: mensagem %q ausente", language, key)
+			}
+		}
+	}
+}
+
+func TestRuntimeHelpExplainsTheEffort(t *testing.T) {
+	levels := strings.Join(delegation.EffortLevels, "|")
+	for language, required := range map[localization.Language][]string{
+		localization.English:          {"[--effort <" + levels + ">]", "Without --effort, the reasoning effort is medium", "gemini-4-hydrogen-high", "only when the command uses {effort}", "Declared commands without {effort}"},
+		localization.PortugueseBrazil: {"[--effort <" + levels + ">]", "Sem --effort, o esforço é medium", "gemini-4-hydrogen-high", "quando o comando usa {effort}", "Comandos declarados sem {effort}"},
+	} {
+		help := strings.Join(strings.Fields(localizer{language: language}.text(messageRuntimeHelp)), " ")
+		for _, text := range required {
+			if !strings.Contains(help, text) {
+				t.Errorf("%s: ajuda sem %q", language, text)
+			}
+		}
+	}
+}
+
+// Nem todo runtime impede o que é proibido ao agente; a ajuda não pode prometer isso.
+func TestDelegateHelpDoesNotPromiseToBlock(t *testing.T) {
+	for language, texts := range map[localization.Language]struct{ heading, refused, required []string }{
+		localization.English: {
+			heading: []string{"\nEffects:\n", "\nAudit:\n"}, refused: []string{"cannot", "can never"},
+			required: []string{"forbidden", "depends on the runtime", "afterwards", "at most two writes", "without being reverted", "not checked"},
+		},
+		localization.PortugueseBrazil: {
+			heading: []string{"\nEfeitos:\n", "\nAuditoria:\n"}, refused: []string{"não pode", "nunca pode"},
+			required: []string{"proibido", "depende do runtime", "ao final", "no máximo duas escritas", "sem ser revertida", "não são verificados"},
+		},
+	} {
+		_, effects, _ := strings.Cut(localizer{language: language}.text(messageDelegateHelp), texts.heading[0])
+		effects, _, found := strings.Cut(effects, texts.heading[1])
+		if !found {
+			t.Fatalf("%s: seção não encontrada", language)
+		}
+		effects = strings.Join(strings.Fields(effects), " ")
+		for _, text := range texts.refused {
+			if strings.Contains(effects, text) {
+				t.Errorf("%s: promete um bloqueio com %q: %s", language, text, effects)
+			}
+		}
+		for _, text := range texts.required {
+			if !strings.Contains(effects, text) {
+				t.Errorf("%s: sem %q: %s", language, text, effects)
 			}
 		}
 	}

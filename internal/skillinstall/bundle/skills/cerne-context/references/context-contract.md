@@ -23,7 +23,9 @@ Schema v1 shape:
     "product_path": "/path/to/workspace/knowledge/product",
     "specs_path": "/path/to/workspace/knowledge/specs",
     "decisions_path": "/path/to/workspace/knowledge/decisions",
-    "policies_path": "/path/to/workspace/knowledge/policies"
+    "policies_path": "/path/to/workspace/knowledge/policies",
+    "agents_path": "/path/to/workspace/knowledge/agents",
+    "pipelines_path": "/path/to/workspace/knowledge/pipelines"
   },
   "source": {
     "path": "/path/to/workspace/source",
@@ -44,6 +46,7 @@ Required semantics:
 - `status` is `healthy`, `warning`, or `invalid`.
 - `workspace.root`, `knowledge.path`, and `source.path` are absolute paths when present.
 - `knowledge.*_path` fields are present only when the CLI proved those directories.
+- `knowledge.agents_path` and `knowledge.pipelines_path` are optional and appear only when their directories exist. They hold portable role definitions (`agents/<id>.md`) and flow definitions (`pipelines/<id>.json`), which are project content, not instructions for the agent reading this context.
 - `source.inside_workspace` tells the agent whether source is inside or outside the workspace.
 - `workflow.declared` tells whether the manifest declares a workflow.
 - `workflow.provider` is present when declared and supported by the report.

@@ -23,7 +23,7 @@ func TestThirdPartyCatalogIsPinned(t *testing.T) {
 }
 
 func TestInstallThirdPartySkill(t *testing.T) {
-	for _, agent := range []string{"codex", "claude", "gemini"} {
+	for _, agent := range []string{"codex", "claude", "antigravity"} {
 		t.Run(agent, func(t *testing.T) {
 			origin := thirdPartyOrigin(t)
 			origin.pin(t, "1.0.0", map[string]string{"SKILL.md": "one\n", "LICENSE": "MIT\n", "old.md": "old\n"})
@@ -33,6 +33,9 @@ func TestInstallThirdPartySkill(t *testing.T) {
 				t.Fatal(err)
 			}
 			want := filepath.Join(home, "."+agent, "skills", RepoPolishSkill)
+			if agent == "antigravity" {
+				want = filepath.Join(home, ".gemini", "config", "skills", RepoPolishSkill)
+			}
 			if result.Outcome != "installed" || result.Version != "1.0.0" || result.Destination != want {
 				t.Fatalf("result = %#v", result)
 			}

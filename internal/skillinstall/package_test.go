@@ -15,7 +15,7 @@ func TestLoadPackageValidatesManifestAdapterAndSchema(t *testing.T) {
 	if pkg.Version != "1.2.3" || pkg.Skill != filepath.Join("skills", "cerne-context") || len(pkg.Files) == 0 {
 		t.Fatalf("package = %#v", pkg)
 	}
-	gitPkg, err := LoadPackage(root, "gemini", GitWorkflowSkill)
+	gitPkg, err := LoadPackage(root, "antigravity", GitWorkflowSkill)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +101,7 @@ func manifestWithSourceAndAdapters(version, source, adapters, contextSchema stri
     "id": "cerne-git-workflow",
     "source": "skills/cerne-git-workflow",
     "entrypoint": "SKILL.md",
-    "adapters": {"codex":{},"claude":{},"gemini":{}},
+    "adapters": {"codex":{},"claude":{},"antigravity":{}},
     "requires": {"contextSchema": "cerne.context.v1"}
   }]
 }`

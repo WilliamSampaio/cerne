@@ -14,7 +14,7 @@ import (
 const gitHelp = `Coordena operações Git seguras em um workspace Cerne.
 
 Uso:
-  cerne git inspect --runtime <codex|claude|gemini> --task <task-id> --json
+  cerne git inspect --runtime <codex|claude|antigravity> --task <task-id> --json
   cerne git --help
 
 Autorização:
@@ -139,7 +139,7 @@ func parseGitInspectArgs(args []string) (gitInspectArguments, bool) {
 }
 
 func supportedGitAgent(agent string) bool {
-	return agent == "codex" || agent == "claude" || agent == "gemini"
+	return agent == "codex" || agent == "claude" || agent == "antigravity"
 }
 
 func validGitTaskID(task string) bool {

@@ -52,11 +52,12 @@ func TestInstallUsesExistingThirdPartyCopy(t *testing.T) {
 		"same version":                    {"claude", ".claude", skill(RepoPolishSkill, pinned), ""},
 		"newer shared copy":               {"codex", ".agents", skill(RepoPolishSkill, "99.0.0"), ""},
 		"older copy":                      {"claude", ".claude", skill(RepoPolishSkill, "0.0.1"), "existing-outdated"},
-		"older shared copy":               {"gemini", ".agents", skill(RepoPolishSkill, "0.0.1"), "existing-outdated"},
+		"older shared copy":               {"antigravity", ".agents", skill(RepoPolishSkill, "0.0.1"), "existing-outdated"},
 		"shared copy without version":     {"codex", ".agents", "---\nname: repo-polish\n---\n", "unknown-destination"},
 		"other skill in destination":      {"claude", ".claude", skill("other", "99.0.0"), "unknown-destination"},
 		"shared folder the agent ignores": {"claude", ".agents", skill(RepoPolishSkill, "99.0.0"), "origin-unavailable"},
 		"other skill in shared folder":    {"codex", ".agents", skill("other", "99.0.0"), "origin-unavailable"},
+		"old antigravity folder ignored":  {"antigravity", ".gemini", skill(RepoPolishSkill, "99.0.0"), "origin-unavailable"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			home := t.TempDir()
