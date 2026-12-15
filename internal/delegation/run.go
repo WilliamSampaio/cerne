@@ -63,6 +63,13 @@ type RuntimeRequest struct {
 type RuntimeResponse struct {
 	Output     string
 	Diagnostic string
+	Usage      *Usage
+}
+
+type Usage struct {
+	InputTokens       int64 `json:"input_tokens"`
+	CachedInputTokens int64 `json:"cached_input_tokens"`
+	OutputTokens      int64 `json:"output_tokens"`
 }
 
 type Request struct {
@@ -98,6 +105,7 @@ type StepResult struct {
 	Result          string      `json:"result"`
 	ResultTruncated bool        `json:"result_truncated"`
 	Error           string      `json:"error,omitempty"`
+	Usage           *Usage      `json:"usage,omitempty"`
 	Changes         []Change    `json:"changes"`
 	Violations      []Violation `json:"violations"`
 	Limits          []string    `json:"limits"`
@@ -208,6 +216,7 @@ func Run(ctx context.Context, request Request, definitions Definitions, settings
 		SchemaVersion: 1, ID: record.ID, Demand: request.Demand, Status: StatusCompleted,
 		Pipeline: pipeline.ID, Stage: stage.ID, Agent: agent.ID, Runtime: binding.Runtime, Model: binding.Model, Effort: binding.Effort,
 		Repository: request.Repository, DurationMS: time.Since(started).Milliseconds(),
+		Usage:   response.Usage,
 		Changes: []Change{}, Violations: []Violation{}, Limits: append([]string{}, runtime.Limits(binding.Runtime, write)...),
 	}
 	result.Result, result.ResultTruncated = truncate(response.Output, maxResult)
@@ -216,8 +225,10 @@ func Run(ctx context.Context, request Request, definitions Definitions, settings
 		switch {
 		case ctx.Err() != nil:
 			result.Status = StatusInterrupted
+			result.Result, result.ResultTruncated = "", false
 		case errors.Is(runCtx.Err(), context.DeadlineExceeded):
 			result.Status = StatusTimedOut
+			result.Result, result.ResultTruncated = "", false
 		default:
 			result.Status = StatusFailed
 			if result.Error == "" {
@@ -239,7 +250,7 @@ func Run(ctx context.Context, request Request, definitions Definitions, settings
 		result.Status = StatusViolation
 	}
 
-	record.Status, record.Changes, record.Violations = result.Status, result.Changes, result.Violations
+	record.Status, record.Changes, record.Violations, record.Usage = result.Status, result.Changes, result.Violations, result.Usage
 	record.FinishedAt = timestamp(time.Now())
 	if err := writeAudit(request.Home, record); err != nil {
 		return result, Failure{Code: "audit-finalization-failed", Err: err}

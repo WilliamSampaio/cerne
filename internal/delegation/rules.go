@@ -54,7 +54,7 @@ const Conduct = `How to conduct this flow:
 - For an idea, present one recommendation. If specify, require fresh explicit authorization before starting a specification; the idea or prior consent does not count. Stop if declined or unanswered.
 - If an improvement needs scope decisions or changes public behavior, propose a specification before implementing.
 - Moving to another flow that writes requires the user's confirmation. Never commit or push as part of a flow.
-- At the end, report the result, who executed each stage, what changed, what was verified and what is pending. Do not present as verified what nobody verified.
+- At the end, report the result, who executed each stage, what changed, what was verified and what is pending; report each delegated stage's input, cached input and output tokens in one short line, or say usage is unknown. Do not present as verified what nobody verified.
 `
 
 // Rules devolve o texto entregue ao mestre a cada mensagem.

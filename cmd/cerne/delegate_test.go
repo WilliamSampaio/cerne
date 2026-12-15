@@ -71,6 +71,9 @@ func TestCLIDelegateReadReturnsResultWithoutStoringIt(t *testing.T) {
 	if result.Status != "completed" || result.Runtime != "codex" || result.Model != "m1" || !strings.Contains(result.Result, task) || !strings.Contains(result.Result, "README.md") || !strings.Contains(stdout, `"changes": []`) || !strings.Contains(stdout, "<SENTINEL>") {
 		t.Fatalf("resultado = %s", stdout)
 	}
+	if result.Usage == nil || *result.Usage != (delegation.Usage{InputTokens: 20, CachedInputTokens: 5, OutputTokens: 3}) {
+		t.Fatalf("usage = %+v", result.Usage)
+	}
 	if after := snapshotTree(t, fixture.root); len(after) != len(before) {
 		t.Fatal("workspace alterado")
 	}
@@ -82,11 +85,39 @@ func TestCLIDelegateReadReturnsResultWithoutStoringIt(t *testing.T) {
 	if len(auditEntries(t, fixture.home)) != 1 {
 		t.Fatal("quantidade de registros inesperada")
 	}
+	if audit := readTestFile(t, filepath.Join(fixture.home, ".cerne", "audit", "delegation-"+result.ID+".json")); !strings.Contains(audit, `"input_tokens": 20`) {
+		t.Fatal(audit)
+	}
 
 	file := filepath.Join(t.TempDir(), "task.md")
 	writeTestFile(t, file, "do arquivo")
 	if status, stdout, _ := fixture.run(t, fixture.root, nil, append(read, "--task-file", file, "--demand", result.Demand)...); status != 0 || !strings.Contains(stdout, "do arquivo") || !strings.Contains(stdout, result.Demand) {
 		t.Fatalf("arquivo: %d %s", status, stdout)
+	}
+}
+
+func TestCLIDelegateUsageUnknownAndFailure(t *testing.T) {
+	fixture := newDelegationFixture(t)
+	fixture.mustRun(t, "runtime", "set", "analyst", "codex")
+	for _, test := range []struct {
+		mode, status string
+		known        bool
+	}{{"unknown", "completed", false}, {"fail", "failed", true}} {
+		code, stdout, _ := fixture.run(t, fixture.root, []string{"FAKE_AGENT=" + test.mode}, "delegate", "read", "--pipeline", "question", "--stage", "analyze", "--task", "x")
+		var result delegation.StepResult
+		if err := json.Unmarshal([]byte(stdout), &result); err != nil {
+			t.Fatal(err)
+		}
+		if result.Status != test.status || (result.Usage != nil) != test.known || (code == 0) != (test.status == "completed") {
+			t.Fatalf("%s: %+v, %d", test.mode, result, code)
+		}
+		if strings.Contains(stdout, `"usage"`) != test.known {
+			t.Fatal(stdout)
+		}
+		audit := readTestFile(t, filepath.Join(fixture.home, ".cerne", "audit", "delegation-"+result.ID+".json"))
+		if strings.Contains(audit, `"usage"`) != test.known {
+			t.Fatal(audit)
+		}
 	}
 }
 
@@ -368,8 +399,11 @@ func TestCLIDelegateInterruptionReportsAndRecords(t *testing.T) {
 	if err := command.Wait(); err == nil || !strings.Contains(stdout.String(), `"status": "interrupted"`) {
 		t.Fatalf("%v: %q", err, stdout.String())
 	}
+	if !strings.Contains(stdout.String(), `"usage"`) {
+		t.Fatalf("usage absent: %s", stdout.String())
+	}
 	files, _ := filepath.Glob(filepath.Join(audit, "delegation-*.json"))
-	if len(files) != 1 || !strings.Contains(readTestFile(t, files[0]), `"status": "interrupted"`) {
+	if len(files) != 1 || !strings.Contains(readTestFile(t, files[0]), `"status": "interrupted"`) || !strings.Contains(readTestFile(t, files[0]), `"usage"`) {
 		t.Fatalf("registro = %v", files)
 	}
 }

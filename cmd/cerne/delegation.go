@@ -97,7 +97,11 @@ func delegationRuntime(settings delegation.Settings) delegation.Runtime {
 		},
 		Run: func(ctx context.Context, name string, request delegation.RuntimeRequest) (delegation.RuntimeResponse, error) {
 			result, err := runtimeexec.Run(ctx, name, settings.Command(name), runtimeexec.Request(request))
-			return delegation.RuntimeResponse(result), err
+			response := delegation.RuntimeResponse{Output: result.Output, Diagnostic: result.Diagnostic}
+			if result.Usage != nil {
+				response.Usage = &delegation.Usage{InputTokens: result.Usage.InputTokens, CachedInputTokens: result.Usage.CachedInputTokens, OutputTokens: result.Usage.OutputTokens}
+			}
+			return response, err
 		},
 	}
 }

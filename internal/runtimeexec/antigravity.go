@@ -96,15 +96,42 @@ var antigravity = adapter{
 		}
 		return response, errors.New(diagnostic)
 	},
+	usage: func(output []byte) *Usage {
+		var event struct {
+			Result struct {
+				Usage json.RawMessage `json:"usage"`
+			} `json:"result"`
+		}
+		if json.Unmarshal(output, &event) != nil {
+			return nil
+		}
+		// agy 1.5.31 reports input_tokens separately from cache_read_tokens.
+		var fields map[string]json.RawMessage
+		if json.Unmarshal(event.Result.Usage, &fields) != nil {
+			return nil
+		}
+		input, a := token(fields, "input_tokens")
+		cached, b := token(fields, "cache_read_tokens")
+		outputTokens, c := token(fields, "output_tokens")
+		if !a || !b || !c {
+			return nil
+		}
+		input, ok := add(input, cached)
+		if !ok {
+			return nil
+		}
+		return validUsage(input, cached, outputTokens)
+	},
 	readLimits:  []string{LimitReads},
 	writeLimits: []string{LimitReads},
 }
 
 // resultLineBuffer guarda só o último evento result completo, com memória limitada por linha.
 type resultLineBuffer struct {
-	line []byte
-	data []byte
-	long bool
+	line   []byte
+	data   []byte
+	long   bool
+	onLine func([]byte)
 }
 
 func (buffer *resultLineBuffer) Write(chunk []byte) (int, error) {
@@ -131,6 +158,10 @@ func (buffer *resultLineBuffer) Write(chunk []byte) (int, error) {
 }
 
 func (buffer *resultLineBuffer) accept(line []byte) {
+	if buffer.onLine != nil {
+		buffer.onLine(bytes.TrimSpace(line))
+		return
+	}
 	var event struct {
 		Event string `json:"event"`
 	}
