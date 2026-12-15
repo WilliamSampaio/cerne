@@ -15,7 +15,7 @@ import (
 
 func TestThirdPartyCatalogIsPinned(t *testing.T) {
 	for name, entry := range thirdPartySkills {
-		if !strings.HasPrefix(entry.Origin, "https://") || entry.License == "" || !validSemver(entry.Version) || unsafeRelative(entry.Path) || strings.Contains(entry.Version, "-") ||
+		if !strings.HasPrefix(entry.Origin, "https://") || entry.License == "" || !validSemver(entry.Version) || unsafeRelative(entry.Path) || entry.LicensePath != "" && unsafeRelative(entry.LicensePath) || strings.Contains(entry.Version, "-") ||
 			!regexp.MustCompile(`^[0-9a-f]{40}$`).MatchString(entry.Revision) || !regexp.MustCompile(`^[0-9a-f]{64}$`).MatchString(entry.Digest) {
 			t.Fatalf("%s is not fully pinned: %#v", name, entry)
 		}
@@ -129,46 +129,200 @@ func TestThirdPartyRefusesUnmanagedDestinationBeforeNetwork(t *testing.T) {
 	}
 }
 
-type originRepository string
+func TestInstallPonytail(t *testing.T) {
+	for _, agent := range []string{"codex", "claude", "antigravity"} {
+		t.Run(agent, func(t *testing.T) {
+			origin := thirdPartyOrigin(t, PonytailSkill)
+			writeFile(t, filepath.Join(origin.root, "hooks", "install.sh"), "not a skill file\n")
+			writeFile(t, filepath.Join(origin.root, "commands", "run.md"), "not a skill file\n")
+			writeFile(t, filepath.Join(origin.root, "skills", "other", "SKILL.md"), "not a skill file\n")
+			origin.pin(t, "5.4.0", map[string]string{"SKILL.md": "---\nname: ponytail\n---\ncode\n", "LICENSE": "MIT\n"})
+			home := t.TempDir()
+			result, err := Install(agent, Options{HomeDir: home, Skill: PonytailSkill})
+			if err != nil || result.Outcome != "installed" {
+				t.Fatalf("install = %#v, %v", result, err)
+			}
+			for file, want := range map[string]string{"SKILL.md": "---\nname: ponytail\n---\ncode\n", "LICENSE": "MIT\n"} {
+				if got := readText(t, filepath.Join(result.Destination, file)); got != want {
+					t.Fatalf("%s = %q", file, got)
+				}
+			}
+			for _, file := range []string{"hooks", "commands", "other"} {
+				if _, err := os.Lstat(filepath.Join(result.Destination, file)); !os.IsNotExist(err) {
+					t.Fatalf("unexpected origin content %s: %v", file, err)
+				}
+			}
+			var m marker
+			if err := json.Unmarshal([]byte(readText(t, filepath.Join(result.Destination, ".cerne-install.json"))), &m); err != nil || strings.Join(m.Files, ",") != "LICENSE,SKILL.md" {
+				t.Fatalf("marker = %#v, %v", m, err)
+			}
+			if again, err := Install(agent, Options{HomeDir: home, Skill: PonytailSkill, Fetch: func(string, string, string) error {
+				t.Fatal("intact install fetched origin")
+				return nil
+			}}); err != nil || again.Outcome != "already" {
+				t.Fatalf("again = %#v, %v", again, err)
+			}
+			writeFile(t, filepath.Join(result.Destination, "mine.txt"), "mine")
+			origin.pin(t, "5.5.0", map[string]string{"SKILL.md": "new code\n", "LICENSE": "new MIT\n"})
+			if next, err := Install(agent, Options{HomeDir: home, Skill: PonytailSkill}); err != nil || next.Outcome != "upgraded" {
+				t.Fatalf("upgrade = %#v, %v", next, err)
+			}
+			if readText(t, filepath.Join(result.Destination, "LICENSE")) != "new MIT\n" || readText(t, filepath.Join(result.Destination, "mine.txt")) != "mine" {
+				t.Fatal("upgrade lost the license or user file")
+			}
+		})
+	}
+}
+
+func TestPonytailLicenseIntegrity(t *testing.T) {
+	origin := thirdPartyOrigin(t, PonytailSkill)
+	origin.pin(t, "5.4.0", map[string]string{"SKILL.md": "skill\n", "LICENSE": "MIT\n"})
+	for _, test := range []struct {
+		name      string
+		files     map[string]string
+		link      bool
+		directory bool
+	}{
+		{"missing", map[string]string{"skills/ponytail/SKILL.md": "skill\n"}, false, false},
+		{"changed", map[string]string{"skills/ponytail/SKILL.md": "skill\n", "LICENSE": "changed\n"}, false, false},
+		{"conflicting", map[string]string{"skills/ponytail/SKILL.md": "skill\n", "skills/ponytail/LICENSE": "own\n", "LICENSE": "MIT\n"}, false, false},
+		{"symlink", map[string]string{"skills/ponytail/SKILL.md": "skill\n", "target": "MIT\n"}, true, false},
+		{"non-regular", map[string]string{"skills/ponytail/SKILL.md": "skill\n"}, false, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			fetch := func(_, _, destination string) error {
+				for name, content := range test.files {
+					writeFile(t, filepath.Join(destination, name), content)
+				}
+				if test.link {
+					if err := os.Symlink("target", filepath.Join(destination, "LICENSE")); err != nil {
+						t.Skip("symbolic links are unavailable")
+					}
+				}
+				if test.directory {
+					if err := os.Mkdir(filepath.Join(destination, "LICENSE"), 0o755); err != nil {
+						t.Fatal(err)
+					}
+				}
+				return nil
+			}
+			for _, agent := range []string{"codex", "claude", "antigravity"} {
+				result, err := Install(agent, Options{HomeDir: t.TempDir(), Skill: PonytailSkill, Fetch: fetch})
+				var failure Failure
+				if !errors.As(err, &failure) || failure.Code != "integrity-mismatch" {
+					t.Fatalf("%s: result = %#v, error = %v", agent, result, err)
+				}
+				if _, err := os.Lstat(result.Destination); !os.IsNotExist(err) {
+					t.Fatalf("%s: partial destination: %v", agent, err)
+				}
+			}
+		})
+	}
+}
+
+func TestPonytailExistingCopyWithoutVersion(t *testing.T) {
+	for _, agent := range []string{"codex", "claude", "antigravity"} {
+		home := t.TempDir()
+		path, _ := TargetPath(home, agent, PonytailSkill)
+		writeFile(t, filepath.Join(path, "SKILL.md"), "---\nname: ponytail\n---\n")
+		_, err := Install(agent, Options{HomeDir: home, Skill: PonytailSkill, Fetch: func(string, string, string) error {
+			t.Fatal("unmanaged copy fetched origin")
+			return nil
+		}})
+		var failure Failure
+		if !errors.As(err, &failure) || failure.Code != "unknown-destination" {
+			t.Fatalf("%s: %v", agent, err)
+		}
+	}
+}
+
+func TestPonytailUnsafeLicensePath(t *testing.T) {
+	for _, path := range []string{"../LICENSE", "/tmp/LICENSE", "nested/../LICENSE"} {
+		t.Run(path, func(t *testing.T) {
+			previous := thirdPartySkills[PonytailSkill]
+			entry := previous
+			entry.LicensePath = path
+			thirdPartySkills[PonytailSkill] = entry
+			t.Cleanup(func() { thirdPartySkills[PonytailSkill] = previous })
+			_, err := Install("codex", Options{HomeDir: t.TempDir(), Skill: PonytailSkill, Fetch: func(_, _, destination string) error {
+				writeFile(t, filepath.Join(destination, "skills", "ponytail", "SKILL.md"), "skill\n")
+				return nil
+			}})
+			var failure Failure
+			if !errors.As(err, &failure) || failure.Code != "integrity-mismatch" {
+				t.Fatalf("error = %v", err)
+			}
+		})
+	}
+}
+
+type originRepository struct {
+	root, skill string
+}
 
 // thirdPartyOrigin replaces the catalog entry with a local repository for the duration of the test.
-func thirdPartyOrigin(t *testing.T) originRepository {
+func thirdPartyOrigin(t *testing.T, names ...string) originRepository {
 	t.Helper()
-	previous := thirdPartySkills[RepoPolishSkill]
-	t.Cleanup(func() { thirdPartySkills[RepoPolishSkill] = previous })
-	origin := originRepository(t.TempDir())
+	skill := RepoPolishSkill
+	if len(names) != 0 {
+		skill = names[0]
+	}
+	previous := thirdPartySkills[skill]
+	t.Cleanup(func() { thirdPartySkills[skill] = previous })
+	origin := originRepository{root: t.TempDir(), skill: skill}
 	origin.git(t, "init", "--quiet")
 	return origin
 }
 
 func (o originRepository) pin(t *testing.T, version string, files map[string]string, removed ...string) {
 	t.Helper()
-	root := filepath.Join(string(o), "skills", "repo-polish")
+	root := filepath.Join(o.root, "skills", o.skill)
 	for name, text := range files {
-		writeFile(t, filepath.Join(root, name), text)
+		path := filepath.Join(root, name)
+		if o.skill == PonytailSkill && name == "LICENSE" {
+			path = filepath.Join(o.root, name)
+		}
+		writeFile(t, path, text)
 	}
 	for _, name := range removed {
-		if err := os.Remove(filepath.Join(root, name)); err != nil {
+		path := filepath.Join(root, name)
+		if o.skill == PonytailSkill && name == "LICENSE" {
+			path = filepath.Join(o.root, name)
+		}
+		if err := os.Remove(path); err != nil {
 			t.Fatal(err)
 		}
 	}
 	o.git(t, "add", "--all")
 	o.git(t, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", version)
-	paths, err := safeWalk(string(o), "skills/repo-polish")
+	paths, err := safeWalk(o.root, "skills/"+o.skill)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if o.skill == PonytailSkill {
+		license, err := os.ReadFile(filepath.Join(o.root, "LICENSE"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, filepath.Join(root, "LICENSE"), string(license))
+		paths = append(paths, "LICENSE")
+		defer os.Remove(filepath.Join(root, "LICENSE"))
 	}
 	digest, err := contentDigest(root, paths)
 	if err != nil {
 		t.Fatal(err)
 	}
-	thirdPartySkills[RepoPolishSkill] = ThirdPartySkill{Origin: string(o), License: "MIT", Version: version,
-		Revision: o.git(t, "rev-parse", "HEAD"), Path: "skills/repo-polish", Digest: digest}
+	entry := ThirdPartySkill{Origin: o.root, License: "MIT", Version: version,
+		Revision: o.git(t, "rev-parse", "HEAD"), Path: "skills/" + o.skill, Digest: digest}
+	if o.skill == PonytailSkill {
+		entry.LicensePath = "LICENSE"
+	}
+	thirdPartySkills[o.skill] = entry
 }
 
 func (o originRepository) git(t *testing.T, args ...string) string {
 	t.Helper()
-	output, err := exec.Command("git", append([]string{"-C", string(o), "-c", "core.autocrlf=false"}, args...)...).CombinedOutput()
+	output, err := exec.Command("git", append([]string{"-C", o.root, "-c", "core.autocrlf=false"}, args...)...).CombinedOutput()
 	if err != nil {
 		t.Fatalf("git %v: %v\n%s", args, err, output)
 	}

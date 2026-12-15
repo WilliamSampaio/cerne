@@ -5,7 +5,7 @@ var englishMessages = map[messageID]string{
 
 Usage:
   cerne skill install <codex|claude|antigravity>
-  cerne skill install <codex|claude|antigravity> <cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish>
+  cerne skill install <codex|claude|antigravity> <cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish|ponytail>
   cerne skill install --help
   cerne skill --help
 
@@ -30,6 +30,11 @@ Third-party skill:
   copy and downloads nothing. Without a skill name, it is installed after the official
   skills; if it fails, they stay installed and the command warns on stderr with
   status 0. When requested by name, failure returns status 1.
+  ponytail 5.4.0 (MIT) changes how the agent writes code in all your projects.
+  Origin: https://github.com/DietrichGebert/ponytail
+  "stop ponytail" turns it off in a conversation. Delete its skill folder to
+  remove it; installing the portfolio again brings it back. It follows the
+  same pinned download, integrity, and existing-copy rules.
 
 Destinations:
   codex:  ~/.codex/skills/cerne-context
@@ -42,6 +47,9 @@ Destinations:
   codex:  ~/.codex/skills/repo-polish
   claude: ~/.claude/skills/repo-polish
   antigravity: ~/.gemini/config/skills/repo-polish
+  codex:  ~/.codex/skills/ponytail
+  claude: ~/.claude/skills/ponytail
+  antigravity: ~/.gemini/config/skills/ponytail
 
 Output:
   Success and help use stdout. Failures use stderr.
@@ -57,6 +65,7 @@ Examples:
   cerne skill install claude cerne-product-discovery
   cerne skill install antigravity cerne-git-workflow
   cerne skill install claude repo-polish
+  cerne skill install claude ponytail
 `,
 	messageTriageHelp: `Triages each chat message in a Cerne workspace and delegates its flow.
 
@@ -608,7 +617,7 @@ Precedence:
 	messageConfigInvalid:                                      "error: invalid language configuration\ncorrection: use cerne --lang en config set language <en|pt-BR> to repair it\n",
 	messageConfigWrite:                                        "error: could not update the user configuration\ncorrection: check the permissions of ~/.cerne and try again\n",
 	messageHomeUnavailable:                                    "error: could not locate the home directory\ncorrection: configure an accessible home directory\n",
-	"skill.usage":                                             "error: invalid argument\nusage: cerne skill install <codex|claude|antigravity> [cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish]\n",
+	"skill.usage":                                             "error: invalid argument\nusage: cerne skill install <codex|claude|antigravity> [cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish|ponytail]\n",
 	"skill.installed":                                         "Installed skill: %s\n",
 	"skill.already":                                           "Skill already installed: %s\n",
 	"skill.upgraded":                                          "Upgraded skill: %s\n",
@@ -837,6 +846,7 @@ Effects:
 	"completion.desc.skillname.cerne-context":           "Structural workspace context skill",
 	"completion.desc.skillname.cerne-product-discovery": "Product and feature idea evaluation skill",
 	"completion.desc.skillname.repo-polish":             "Third-party GitHub repository presentation review skill",
+	"completion.desc.skillname.ponytail":                "Third-party skill for concise code in all projects",
 	"completion.desc.skillname.cerne-git-workflow":      "Safe Git inspection skill",
 	"completion.desc.triage":                            "Triages chat messages and delegates their flow",
 	"completion.desc.triage.install":                    "Adds the triage hook to a chat",

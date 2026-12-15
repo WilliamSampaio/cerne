@@ -13,13 +13,18 @@ func TestSkillInstallCommand(t *testing.T) {
 	t.Run("help", func(t *testing.T) {
 		status, stdout, stderr := executeCLI(t, binary, t.TempDir(), nil, "skill", "--help")
 		if status != 0 || stderr != "" || !strings.Contains(stdout, "cerne skill install <codex|claude|antigravity>") ||
-			!strings.Contains(stdout, "cerne skill install <codex|claude|antigravity> <cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish>") {
+			!strings.Contains(stdout, "cerne skill install <codex|claude|antigravity> <cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish|ponytail>") ||
+			!strings.Contains(stdout, "ponytail 5.4.0 (MIT)") || !strings.Contains(stdout, "https://github.com/DietrichGebert/ponytail") || !strings.Contains(stdout, "stop ponytail") {
 			t.Fatalf("help: status=%d stdout=%q stderr=%q", status, stdout, stderr)
 		}
 		status, stdout, stderr = executeCLI(t, binary, t.TempDir(), nil, "skill", "install", "--help")
 		if status != 0 || stderr != "" || !strings.Contains(stdout, "cerne skill install <codex|claude|antigravity>") ||
-			!strings.Contains(stdout, "cerne skill install <codex|claude|antigravity> <cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish>") {
+			!strings.Contains(stdout, "cerne skill install <codex|claude|antigravity> <cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish|ponytail>") {
 			t.Fatalf("install help: status=%d stdout=%q stderr=%q", status, stdout, stderr)
+		}
+		status, stdout, stderr = executeCLI(t, binary, t.TempDir(), nil, "--lang", "pt-BR", "skill", "--help")
+		if status != 0 || stderr != "" || !strings.Contains(stdout, "ponytail 5.4.0 (MIT)") || !strings.Contains(stdout, "todos os seus projetos") || !strings.Contains(stdout, "stop ponytail") {
+			t.Fatalf("Portuguese help: status=%d stdout=%q stderr=%q", status, stdout, stderr)
 		}
 	})
 
@@ -31,7 +36,9 @@ func TestSkillInstallCommand(t *testing.T) {
 			status, stdout, stderr := executeCLI(t, binary, t.TempDir(), env, "skill", "install", agent)
 			warning := "warning: repo-polish was not installed: Git was not found in PATH\n" +
 				"correction: install Git and run the command again\nretry: cerne skill install " + agent + " repo-polish\n"
-			if status != 0 || stderr != warning || strings.Contains(stdout, "repo-polish") || !strings.Contains(stdout, "Agent: "+agent+"\n") || !strings.Contains(stdout, "Version: 0.5.2\n") {
+			warning += "warning: ponytail was not installed: Git was not found in PATH\n" +
+				"correction: install Git and run the command again\nretry: cerne skill install " + agent + " ponytail\n"
+			if status != 0 || stderr != warning || strings.Contains(stdout, "repo-polish") || strings.Contains(stdout, "ponytail") || !strings.Contains(stdout, "Agent: "+agent+"\n") || !strings.Contains(stdout, "Version: 0.5.2\n") {
 				t.Fatalf("%s: status=%d stdout=%q stderr=%q", agent, status, stdout, stderr)
 			}
 			root := map[string]string{"codex": ".codex", "claude": ".claude", "antigravity": ".gemini"}[agent]
@@ -77,6 +84,15 @@ func TestSkillInstallCommand(t *testing.T) {
 		}
 	})
 
+	t.Run("named ponytail without Git", func(t *testing.T) {
+		home := t.TempDir()
+		env := replaceEnvironment(skillHomeEnvironment(home), "PATH", t.TempDir())
+		status, stdout, stderr := executeCLI(t, binary, t.TempDir(), env, "skill", "install", "codex", "ponytail")
+		if status != 1 || stdout != "" || stderr != "error: Git was not found in PATH\ncorrection: install Git and run the command again\n" {
+			t.Fatalf("status=%d stdout=%q stderr=%q", status, stdout, stderr)
+		}
+	})
+
 	t.Run("existing third-party copy", func(t *testing.T) {
 		skill := func(version string) string {
 			return "---\nname: repo-polish\nmetadata:\n  version: \"" + version + "\"\n---\n"
@@ -88,7 +104,7 @@ func TestSkillInstallCommand(t *testing.T) {
 			writeTestFile(t, filepath.Join(target, "SKILL.md"), skill("99.0.0"))
 			status, stdout, stderr := executeCLI(t, binary, t.TempDir(), env, "skill", "install", agent)
 			if want := "Skill already available: repo-polish\nAgent: " + agent + "\nVersion: 99.0.0\nDestination: " + target +
-				"\nNot installed by Cerne: this copy is used as is, and Cerne does not verify or update it\n"; status != 0 || stderr != "" || !strings.HasSuffix(stdout, want) {
+				"\nNot installed by Cerne: this copy is used as is, and Cerne does not verify or update it\n"; status != 0 || !strings.Contains(stderr, "warning: ponytail was not installed: Git was not found in PATH\n") || !strings.HasSuffix(stdout, want) {
 				t.Fatalf("%s available: status=%d stdout=%q stderr=%q", agent, status, stdout, stderr)
 			}
 
@@ -154,7 +170,7 @@ func TestSkillInstallCommand(t *testing.T) {
 		} {
 			home := t.TempDir()
 			status, stdout, stderr := executeCLI(t, binary, t.TempDir(), skillHomeEnvironment(home), args...)
-			if status != 2 || stdout != "" || stderr != "error: invalid argument\nusage: cerne skill install <codex|claude|antigravity> [cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish]\n" {
+			if status != 2 || stdout != "" || stderr != "error: invalid argument\nusage: cerne skill install <codex|claude|antigravity> [cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish|ponytail]\n" {
 				t.Fatalf("%v: status=%d stdout=%q stderr=%q", args, status, stdout, stderr)
 			}
 			if _, err := os.Stat(filepath.Join(home, ".cerne", "audit")); !os.IsNotExist(err) {

@@ -133,9 +133,9 @@ func TestBashCompletionSuggestsThirdAndFourthLevelValues(t *testing.T) {
 		{"cerne origin set", 3, []string{"source"}},
 		{"cerne origin unset", 3, []string{"source"}},
 		{"cerne skill install", 3, []string{"claude", "codex", "antigravity"}},
-		{"cerne skill install codex", 4, []string{"cerne-context", "cerne-git-workflow", "cerne-product-discovery", "repo-polish"}},
-		{"cerne skill install claude", 4, []string{"cerne-context", "cerne-git-workflow", "cerne-product-discovery", "repo-polish"}},
-		{"cerne skill install antigravity", 4, []string{"cerne-git-workflow", "repo-polish"}},
+		{"cerne skill install codex", 4, []string{"cerne-context", "cerne-git-workflow", "cerne-product-discovery", "repo-polish", "ponytail"}},
+		{"cerne skill install claude", 4, []string{"cerne-context", "cerne-git-workflow", "cerne-product-discovery", "repo-polish", "ponytail"}},
+		{"cerne skill install antigravity", 4, []string{"cerne-git-workflow", "repo-polish", "ponytail"}},
 		{"cerne workflow setup --runtime", 4, []string{"claude", "codex", "antigravity"}},
 		{"cerne git inspect --runtime", 4, []string{"claude", "codex", "antigravity"}},
 		{"cerne triage install", 3, []string{"claude", "codex"}},
@@ -294,7 +294,7 @@ func TestZshCompletionContainsSubcommandsAndIsValidSyntax(t *testing.T) {
 		}
 	}
 	for _, value := range []string{"language", "codex", "claude", "antigravity",
-		"cerne-context", "cerne-product-discovery", "cerne-git-workflow", "repo-polish"} {
+		"cerne-context", "cerne-product-discovery", "cerne-git-workflow", "repo-polish", "ponytail"} {
 		if !strings.Contains(script, value) {
 			t.Errorf("zshCompletionScriptText não contém o valor de terceiro/quarto nível %q", value)
 		}

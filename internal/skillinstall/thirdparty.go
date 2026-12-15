@@ -13,6 +13,7 @@ import (
 )
 
 const RepoPolishSkill = "repo-polish"
+const PonytailSkill = "ponytail"
 
 // ThirdPartySkill pins the only content Cerne accepts for a skill that is not embedded.
 type ThirdPartySkill struct {
@@ -21,6 +22,8 @@ type ThirdPartySkill struct {
 	Version  string
 	Revision string
 	Path     string
+	// LicensePath is the license file in the origin when it is outside Path.
+	LicensePath string
 	// Digest is contentDigest over every file under Path.
 	Digest string
 }
@@ -33,6 +36,15 @@ var thirdPartySkills = map[string]ThirdPartySkill{
 		Revision: "5383488ec9ff4eaa4891de175473686af8cc9366",
 		Path:     "skills/repo-polish",
 		Digest:   "3c8d812285c773de040fcb7aa0cddfe2249659907653c62bbbf3f17de231c4be",
+	},
+	PonytailSkill: {
+		Origin:      "https://github.com/DietrichGebert/ponytail",
+		License:     "MIT",
+		Version:     "5.4.0",
+		Revision:    "4b36f09c2754e7663f93afe1ee8b79b684e59356",
+		Path:        "skills/ponytail",
+		LicensePath: "LICENSE",
+		Digest:      "632702ebf21de92c7a8b315c3c603fb54f458189e7e8d9370c31872c74500f07",
 	},
 }
 
@@ -63,6 +75,29 @@ func loadThirdPartyPackage(root, skill string, entry ThirdPartySkill, fetch func
 	}
 	mismatch := failure("integrity-mismatch", "o conteúdo baixado difere do fixado pelo Cerne", "atualize o Cerne e tente novamente")
 	files, err := safeWalk(checkout, entry.Path)
+	if err != nil {
+		return Package{}, mismatch
+	}
+	if entry.LicensePath != "" {
+		license := filepath.FromSlash(entry.LicensePath)
+		if unsafeRelative(license) || filepath.Clean(license) != license {
+			return Package{}, mismatch
+		}
+		for path := license; path != "."; path = filepath.Dir(path) {
+			info, err := os.Lstat(filepath.Join(checkout, path))
+			if err != nil || info.Mode()&os.ModeSymlink != 0 || (path == license && !info.Mode().IsRegular()) || (path != license && !info.IsDir()) {
+				return Package{}, mismatch
+			}
+		}
+		target := filepath.Join(checkout, filepath.FromSlash(entry.Path), "LICENSE")
+		if _, err := os.Lstat(target); !errors.Is(err, os.ErrNotExist) {
+			return Package{}, mismatch
+		}
+		if err := copyFile(filepath.Join(checkout, license), target); err != nil {
+			return Package{}, mismatch
+		}
+	}
+	files, err = safeWalk(checkout, entry.Path)
 	if err != nil || !containsFile(files, "SKILL.md") || !containsFile(files, "LICENSE") {
 		return Package{}, mismatch
 	}

@@ -55,9 +55,9 @@ func TestTargetPathSupportsAgentsAndSkills(t *testing.T) {
 
 func TestSupportedSkillsByAgent(t *testing.T) {
 	for agent, want := range map[string][]string{
-		"codex":       {SkillName, ProductDiscoverySkill, GitWorkflowSkill, RepoPolishSkill},
-		"claude":      {SkillName, ProductDiscoverySkill, GitWorkflowSkill, RepoPolishSkill},
-		"antigravity": {GitWorkflowSkill, RepoPolishSkill},
+		"codex":       {SkillName, ProductDiscoverySkill, GitWorkflowSkill, RepoPolishSkill, PonytailSkill},
+		"claude":      {SkillName, ProductDiscoverySkill, GitWorkflowSkill, RepoPolishSkill, PonytailSkill},
+		"antigravity": {GitWorkflowSkill, RepoPolishSkill, PonytailSkill},
 	} {
 		got := SupportedSkills(agent)
 		if strings.Join(got, ",") != strings.Join(want, ",") {
