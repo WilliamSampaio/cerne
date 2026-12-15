@@ -1,12 +1,80 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
 )
+
+func TestCLIPipelineShowKnowledgeDocuments(t *testing.T) {
+	fixture := newDelegationFixture(t)
+	for _, name := range []string{"product/regras-de-preco.md", "product/sub/extra.md", "policies/terms.md", "decisions/001-example.md", "specs/024-new/plan.md", "specs/003-old/plan.md"} {
+		fixture.define(t, name, "content")
+	}
+	fixture.define(t, "product/ignore.txt", "content")
+	fixture.define(t, "product/.hidden.md", "content")
+	fixture.define(t, "product/bad\nname.md", "content")
+	fixture.define(t, "product/price rule's.md", "content")
+	if err := os.Symlink(filepath.Join(fixture.root, "knowledge", "product", "regras-de-preco.md"), filepath.Join(fixture.root, "knowledge", "product", "link.md")); err != nil && runtime.GOOS != "windows" {
+		t.Fatal(err)
+	}
+	want := []string{"'knowledge/product/price rule'\"'\"'s.md'", "knowledge/product/regras-de-preco.md", "knowledge/product/sub/extra.md", "knowledge/policies/terms.md", "knowledge/decisions/001-example.md", "knowledge/specs/024-new/", "knowledge/specs/003-old/"}
+	for _, test := range []struct{ lang, heading string }{{"en", "Knowledge documents (pass with --ref those that apply):"}, {"pt-BR", "Documentos do knowledge (passe com --ref os que se aplicam):"}} {
+		status, output, stderr := fixture.run(t, fixture.root, []string{"CERNE_LANG=" + test.lang}, "pipeline", "show", "question")
+		if status != 0 || stderr != "" || !strings.Contains(output, test.heading) {
+			t.Fatalf("%s: %d %q %q", test.lang, status, output, stderr)
+		}
+		start := strings.Index(output, test.heading) + len(test.heading) + 1
+		end := strings.Index(output[start:], "\n\nHow to conduct")
+		if end < 0 {
+			t.Fatal(output)
+		}
+		got := strings.Split(strings.TrimSpace(output[start:start+end]), "\n")
+		for index := range got {
+			got[index] = strings.TrimPrefix(got[index], "  ")
+		}
+		if strings.Join(got, "|") != strings.Join(want, "|") {
+			t.Errorf("%s: got %q, want %q", test.lang, got, want)
+		}
+	}
+	fixture.mustRun(t, "runtime", "set", "analyst", "codex")
+	status, output, stderr := fixture.run(t, fixture.root, nil, "delegate", "read", "--pipeline", "question", "--stage", "analyze", "--task", "check", "--ref", want[1])
+	if status != 0 || stderr != "" || !strings.Contains(output, "regras-de-preco.md") {
+		t.Fatalf("printed --ref: %d %q %q", status, output, stderr)
+	}
+}
+
+func TestCLIPipelineShowSkipsUnreadableCollection(t *testing.T) {
+	fixture := newDelegationFixture(t)
+	fixture.define(t, "product/readable.md", "x")
+	path := filepath.Join(fixture.root, "knowledge", "policies")
+	if err := os.Rename(path, filepath.Join(t.TempDir(), "policies")); err != nil {
+		t.Fatal(err)
+	}
+	fixture.define(t, "decisions/kept.md", "x")
+	status, show, stderr := fixture.run(t, fixture.root, nil, "pipeline", "show", "question")
+	if status != 0 || stderr != "" || !strings.Contains(show, "knowledge/product/readable.md") || !strings.Contains(show, "knowledge/decisions/kept.md") {
+		t.Fatalf("unreadable collection: %d %q %q", status, show, stderr)
+	}
+}
+
+func TestCLIPipelineShowKnowledgeLimitAndEmpty(t *testing.T) {
+	fixture := newDelegationFixture(t)
+	show := fixture.mustRun(t, "pipeline", "show", "question")
+	if strings.Contains(show, "Documentos do knowledge") {
+		t.Fatal(show)
+	}
+	for index := range 42 {
+		fixture.define(t, fmt.Sprintf("specs/%03d-example/plan.md", index), "x")
+	}
+	show = fixture.mustRun(t, "pipeline", "show", "question")
+	if strings.Count(show, "  knowledge/specs/") != 38 || !strings.Contains(show, "knowledge/specs/041-example/") || strings.Contains(show, "knowledge/specs/003-example/") || !strings.Contains(show, "4 omitidos; veja knowledge/product/, knowledge/policies/, knowledge/decisions/, knowledge/specs/.") {
+		t.Fatal(show)
+	}
+}
 
 const pendingNotice = "aviso: este workspace tem fluxos ou papéis próprios"
 
@@ -48,6 +116,20 @@ func (fixture delegationFixture) unsafeGlobal(t *testing.T) {
 
 func TestCLIPipelineShowsFlowsRolesAndExecutors(t *testing.T) {
 	fixture := newDelegationFixture(t)
+	for _, test := range []struct{ language, description string }{
+		{"en", "Shows the flows and roles available for triage.\nShow also lists knowledge documents to pass with --ref when they apply.\n"},
+		{"pt-BR", "Mostra os fluxos e papéis disponíveis para a triagem.\nShow também lista documentos do knowledge para passar com --ref quando se\naplicam.\n"},
+	} {
+		status, help, stderr := fixture.run(t, fixture.root, []string{"CERNE_LANG=" + test.language}, "pipeline", "--help")
+		if status != 0 || stderr != "" || !strings.HasPrefix(help, test.description) {
+			t.Errorf("ajuda %s: status=%d stdout=%q stderr=%q", test.language, status, help, stderr)
+		}
+		for _, line := range strings.Split(test.description, "\n") {
+			if len([]rune(line)) > 80 {
+				t.Errorf("ajuda %s: linha com mais de 80 colunas: %q", test.language, line)
+			}
+		}
+	}
 	list := fixture.mustRun(t, "pipeline", "list")
 	for _, expected := range []string{"question", "fix", "improvement", "idea", "analyst", "advisor", "[inicial]"} {
 		if !strings.Contains(list, expected) {

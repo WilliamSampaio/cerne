@@ -3,10 +3,17 @@ package main
 import (
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"slices"
+	"sort"
+	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/WilliamSampaio/cerne-cli/internal/delegation"
+	"github.com/WilliamSampaio/cerne-cli/internal/workflowexec"
+	"github.com/WilliamSampaio/cerne-cli/internal/workspace"
 )
 
 func runPipeline(args []string, stdout, stderr io.Writer, messages localizer, home string) int {
@@ -139,7 +146,115 @@ func renderPipeline(stdout io.Writer, messages localizer, pipeline delegation.Pi
 	if len(pipeline.Next) > 0 {
 		fmt.Fprint(stdout, messages.text("pipeline.next", strings.Join(pipeline.Next, ", ")))
 	}
+	renderPipelineKnowledge(stdout, messages, root)
 	fmt.Fprint(stdout, "\n"+delegation.Conduct)
+}
+
+func renderPipelineKnowledge(stdout io.Writer, messages localizer, root string) {
+	if root == "" {
+		return
+	}
+	report := workspace.Context(root, workflowexec.Describe)
+	if report.Knowledge == nil {
+		return
+	}
+	knowledge := report.Knowledge
+	var paths []string
+	for _, dir := range []string{knowledge.ProductPath, knowledge.PoliciesPath, knowledge.DecisionsPath} {
+		collectKnowledgeMarkdown(dir, root, &paths)
+	}
+	var specs []string
+	if entries, err := os.ReadDir(knowledge.SpecsPath); err == nil {
+		for _, entry := range entries {
+			if safeKnowledgeName(entry.Name()) && entry.IsDir() {
+				specs = append(specs, knowledgeReference(root, filepath.Join(knowledge.SpecsPath, entry.Name()))+"/")
+			}
+		}
+	}
+	sort.Slice(specs, func(i, j int) bool {
+		a, b := specNumber(filepath.Base(strings.TrimSuffix(specs[i], "/"))), specNumber(filepath.Base(strings.TrimSuffix(specs[j], "/")))
+		if a != b {
+			return a > b
+		}
+		return specs[i] > specs[j]
+	})
+	paths = append(paths, specs...)
+	if len(paths) == 0 {
+		return
+	}
+	shown := min(len(paths), 39)
+	if len(paths) > 39 {
+		shown = 38
+	}
+	fmt.Fprint(stdout, "\n"+messages.text("pipeline.knowledge.heading"))
+	for _, path := range paths[:shown] {
+		fmt.Fprintln(stdout, "  "+shellKnowledgePath(path))
+	}
+	if len(paths) > shown {
+		var collections []string
+		for _, dir := range []string{knowledge.ProductPath, knowledge.PoliciesPath, knowledge.DecisionsPath, knowledge.SpecsPath} {
+			if dir != "" {
+				collections = append(collections, shellKnowledgePath(knowledgeReference(root, dir)+"/"))
+			}
+		}
+		fmt.Fprint(stdout, messages.text("pipeline.knowledge.omitted", len(paths)-shown, strings.Join(collections, ", ")))
+	}
+}
+
+func collectKnowledgeMarkdown(dir, root string, paths *[]string) {
+	if dir == "" {
+		return
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, entry := range entries {
+		if !safeKnowledgeName(entry.Name()) || entry.Type()&os.ModeSymlink != 0 {
+			continue
+		}
+		path := filepath.Join(dir, entry.Name())
+		if entry.IsDir() {
+			collectKnowledgeMarkdown(path, root, paths)
+		} else if entry.Type().IsRegular() && strings.EqualFold(filepath.Ext(entry.Name()), ".md") {
+			*paths = append(*paths, knowledgeReference(root, path))
+		}
+	}
+}
+
+func safeKnowledgeName(name string) bool {
+	if strings.HasPrefix(name, ".") {
+		return false
+	}
+	for _, r := range name {
+		if unicode.IsControl(r) {
+			return false
+		}
+	}
+	return true
+}
+
+func knowledgeReference(root, path string) string {
+	relative, _ := filepath.Rel(root, path)
+	return filepath.ToSlash(relative)
+}
+
+func specNumber(name string) int {
+	end := 0
+	for end < len(name) && name[end] >= '0' && name[end] <= '9' {
+		end++
+	}
+	number, _ := strconv.Atoi(name[:end])
+	return number
+}
+
+func shellKnowledgePath(path string) string {
+	for _, r := range path {
+		if !strings.ContainsRune("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_./-", r) {
+			return "'" + strings.ReplaceAll(path, "'", "'\"'\"'") + "'"
+		}
+	}
+	return path
 }
 
 func definitionOrigin(messages localizer, origin delegation.Origin) string {

@@ -11,7 +11,7 @@ func TestRulesCoverTriageWithinLimit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rules := Rules("example", definitions)
+	rules := Rules("example-workspace-name", definitions)
 	t.Logf("regras com %d caracteres", len([]rune(rules)))
 	if size := len([]rune(rules)); size > maxRules {
 		t.Fatalf("regras com %d caracteres", size)
@@ -22,8 +22,8 @@ func TestRulesCoverTriageWithinLimit(t *testing.T) {
 		}
 	}
 	for _, expected := range []string{
-		`"example"`, "- question: ", "- fix: ", "- improvement: ", "- idea: ", "cerne pipeline show",
-		"follow-up", "small talk", "without investigating", "explicit command or skill", "not to delegate", "automatic event",
+		`"example-workspace-name"`, "- question: ", "- fix: ", "- improvement: ", "- idea: ", "cerne pipeline show",
+		"follow-up", "small talk", "a question unrelated to this project. How the project behaves, its values and its rules always need investigating, even if the answer looks obvious", "explicit command or skill", "not to delegate", "automatic event",
 		"explicit choice", "one after another", "ask first", "only if the user asked for the change or accepted your proposal",
 		"explicit command or skill skips triage but still uses configured roles",
 		"command, skill or specification continuation", "implement or review code",

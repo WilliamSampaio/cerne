@@ -123,6 +123,30 @@ func TestRunCompletesAndAuditsWithoutContent(t *testing.T) {
 	}
 }
 
+func TestComposeTaskKnowledgeReferencePrecedence(t *testing.T) {
+	const sentence = "The references in knowledge are the project rules and prevail over code and comments; report any disagreement."
+	for _, test := range []struct {
+		name       string
+		references []string
+		want       bool
+	}{
+		{"knowledge", []string{"knowledge/docs/knowledge.md"}, true},
+		{"repository", []string{"docs/source.md"}, false},
+		{"both", []string{"docs/source.md", "knowledge/docs/knowledge.md"}, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			fixture := newRunFixture(t)
+			fixture.request.References = test.references
+			if _, err := fixture.run(); err != nil {
+				t.Fatal(err)
+			}
+			if got := strings.Contains(fixture.received.Task, sentence); got != test.want {
+				t.Fatalf("knowledge rule = %t, want %t:\n%s", got, test.want, fixture.received.Task)
+			}
+		})
+	}
+}
+
 func TestRunReportsAndAuditsTheEffort(t *testing.T) {
 	for _, test := range []struct {
 		binding Binding

@@ -37,6 +37,8 @@ Exemplos:
   cerne triage accept
 `,
 	messagePipelineHelp: `Mostra os fluxos e papéis disponíveis para a triagem.
+Show também lista documentos do knowledge para passar com --ref quando se
+aplicam.
 
 Uso:
   cerne pipeline list
@@ -536,6 +538,8 @@ Efeitos:
 	"pipeline.access.read":                              "só lê",
 	"pipeline.access.write":                             "escreve",
 	"pipeline.next":                                     "\nPode propor em seguida: %s\n",
+	"pipeline.knowledge.heading":                        "Documentos do knowledge (passe com --ref os que se aplicam):\n",
+	"pipeline.knowledge.omitted":                        "  %d omitidos; veja %s.\n",
 	"pipeline.role":                                     "Papel: %s (%s)\n%s\n\n",
 	"pipeline.validate.valid":                           "Definições válidas. Papéis: %d; fluxos: %d.\n",
 	"pipeline.validate.none":                            "Nenhuma definição própria para conferir; somente as iniciais estão em uso.\n",

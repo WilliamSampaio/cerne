@@ -305,9 +305,10 @@ clasificar la solicitud y elegir un flujo. Fuera de un workspace, o con el triaj
 nada. Cerne descarta el mensaje sin leerlo ni guardarlo.
 
 Las reglas indican al agente que atienda por sí mismo las continuaciones de la conversación, las preguntas
-que no exigen investigar y las solicitudes de no delegar. Un comando o skill explícito tampoco pasa por el
+ajenas al proyecto y las solicitudes de no delegar. Un comando o skill explícito tampoco pasa por el
 triaje, pero sus pasos que implementan o revisan código usan los roles que configuraste. Un flujo que
-escribe solo comienza si pediste el cambio o aceptaste la propuesta.
+escribe solo comienza si pediste el cambio o aceptaste la propuesta. Las preguntas sobre el comportamiento,
+los valores o las reglas del proyecto exigen investigar incluso si la respuesta parece obvia.
 
 | Chat | Archivo modificado por `install` | Qué se añade |
 | --- | --- | --- |
@@ -403,6 +404,9 @@ cerne pipeline list
 cerne pipeline show question
 cerne pipeline role analyst
 ```
+
+`pipeline show` lista documentos de knowledge y directorios de especificaciones que pueden aplicarse al flujo.
+Antes del primer paso, pasa las rutas pertinentes con `--ref`; knowledge prevalece sobre comentarios del código.
 
 Estado 0: éxito o ayuda. Estado 1: fallo operativo o definición inválida. Estado 2: uso inválido.
 

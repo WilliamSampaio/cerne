@@ -298,10 +298,11 @@ message sent inside a Cerne workspace, the hook gives the chat agent short rules
 request and choose a flow. Outside a workspace, or with triage off, it adds nothing. Cerne discards the
 message without reading or storing it.
 
-Under these rules, the agent itself handles follow-ups, questions that need no investigation, and
+Under these rules, the agent itself handles follow-ups, questions unrelated to the project, and
 requests not to delegate. An explicit command or skill is not triaged either, but its steps that implement or
 review code use the roles you configured. A flow that writes starts only if you asked for the change or
-accepted the proposal.
+accepted the proposal. Questions about how the project behaves, its values, or its rules require investigation
+even when the answer looks obvious.
 
 | Chat | File changed by `install` | What is added |
 | --- | --- | --- |
@@ -395,6 +396,9 @@ cerne pipeline list
 cerne pipeline show question
 cerne pipeline role analyst
 ```
+
+`pipeline show` lists knowledge documents and specification directories that may apply to the flow.
+Before the first stage, pass the relevant paths with `--ref`; knowledge prevails over code comments.
 
 Status 0: success or help. Status 1: operational failure or invalid definition. Status 2: invalid usage.
 

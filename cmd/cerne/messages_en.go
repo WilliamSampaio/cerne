@@ -93,6 +93,7 @@ Examples:
   cerne triage accept
 `,
 	messagePipelineHelp: `Shows the flows and roles available for triage.
+Show also lists knowledge documents to pass with --ref when they apply.
 
 Usage:
   cerne pipeline list
@@ -928,6 +929,8 @@ Effects:
 	"pipeline.access.read":                              "reads only",
 	"pipeline.access.write":                             "writes",
 	"pipeline.next":                                     "\nMay propose next: %s\n",
+	"pipeline.knowledge.heading":                        "Knowledge documents (pass with --ref those that apply):\n",
+	"pipeline.knowledge.omitted":                        "  %d omitted; see %s.\n",
 	"pipeline.role":                                     "Role: %s (%s)\n%s\n\n",
 	"pipeline.validate.valid":                           "Valid definitions. Roles: %d; flows: %d.\n",
 	"pipeline.validate.none":                            "No definitions of your own to check; only the built-in ones are in use.\n",

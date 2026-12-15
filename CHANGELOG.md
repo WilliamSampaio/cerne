@@ -15,7 +15,8 @@ All notable changes to Cerne are documented in this file. This project follows
   `cerne triage on` and `off` apply to the current workspace, `status` shows when each chat last acted, and
   `uninstall` removes only what Cerne added.
 - Four built-in flows: `question`, `fix`, `improvement`, and `idea`. `cerne pipeline list`, `show`, and
-  `role` show their stages, roles, and instructions.
+  `role` show their stages, roles, and instructions. `show` also lists relevant knowledge paths to
+  pass with `--ref` before a stage.
 - `cerne delegate <read|write>` runs one stage in the agent chosen for its role, with the limits that agent
   offers. Afterwards, Cerne compares knowledge and every registered repository, reports anything forbidden
   without reverting it, and keeps a private record in `~/.cerne/audit`, without the task or the answer. The

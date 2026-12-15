@@ -13,7 +13,7 @@ const rulesStart = `Cerne triage. You are working in the Cerne workspace %q. Tri
 
 Except for the code steps below, handle it yourself without a flow only if it is:
 - a follow-up, confirmation or correction of ongoing work;
-- small talk, or a question you can answer now without investigating: no files, no commands;
+- small talk, or a question unrelated to this project. How the project behaves, its values and its rules always need investigating, even if the answer looks obvious;
 - an explicit command or skill, or a request not to delegate;
 - an automatic event instead of a user message.
 
@@ -40,7 +40,7 @@ const Conduct = `How to conduct this flow:
 - Codex chats only: request each cerne delegate write outside the sandbox on the first attempt (sandbox_permissions: "require_escalated"); the sandbox blocks audit and agent network. User approval is still required; if approval cannot be shown, stop and tell the user to launch codex -a on-request.
 - The delegate does not see this conversation. Write a complete task: what is wanted, relevant earlier results, how to verify. Never include secrets.
 - A stage that writes runs only if the user asked for the change (--authorized requested) or accepted your proposal (--authorized accepted). Put the value that is true.
-- Add --ref <path> for each knowledge document the stage needs, and --repo <name> for an additional repository. Never pass the whole workspace.
+- Before the first stage, choose listed documents that may define expected behavior and pass them with --ref; knowledge prevails over code or comments, and report disagreements to the user. Use --repo <name> for an additional repository. Never pass the whole workspace.
 - Pass --demand <id> from the first result to the following stages.
 - For a command, skill or specification continuation, use small groups of tasks that fit in one review, with one repository per group.
 - Start a new demand for each group: omit --demand for its first stage and pass --demand <id> only within that group.

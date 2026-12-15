@@ -301,10 +301,11 @@ chat. A cada mensagem enviada dentro de um workspace Cerne, o hook entrega ao ag
 para classificar o pedido e escolher um fluxo. Fora de um workspace, ou com a triagem desligada, não
 acrescenta nada. O Cerne descarta a mensagem sem lê-la nem guardá-la.
 
-As regras orientam o agente a atender sozinho continuações da conversa, perguntas que não exigem
-investigação e pedidos para não delegar. Um comando ou skill explícito também não passa pela triagem, mas
+As regras orientam o agente a atender sozinho continuações da conversa, perguntas sem relação com o
+projeto e pedidos para não delegar. Um comando ou skill explícito também não passa pela triagem, mas
 seus passos que implementam ou revisam código usam os papéis que você configurou. Um fluxo que escreve só
-começa se você pediu a alteração ou aceitou a proposta.
+começa se você pediu a alteração ou aceitou a proposta. Perguntas sobre o comportamento, os valores ou as
+regras do projeto exigem investigação mesmo quando a resposta parece óbvia.
 
 | Chat | Arquivo alterado por `install` | O que é acrescentado |
 | --- | --- | --- |
@@ -400,6 +401,9 @@ cerne pipeline list
 cerne pipeline show question
 cerne pipeline role analyst
 ```
+
+`pipeline show` lista documentos do knowledge e diretórios de especificações que podem se aplicar ao fluxo.
+Antes do primeiro passo, passe os caminhos relevantes com `--ref`; o knowledge prevalece sobre comentários no código.
 
 Status 0: sucesso ou ajuda. Status 1: falha operacional ou definição inválida. Status 2: uso inválido.
 

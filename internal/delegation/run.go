@@ -363,10 +363,15 @@ func composeTask(request Request, agent Agent, stage Stage, repository string, r
 	section("Repository", repository)
 	if len(references) > 0 {
 		var lines []string
+		knowledge := false
 		for _, reference := range references {
 			lines = append(lines, "- "+reference.path)
+			knowledge = knowledge || reference.outside
 		}
 		section("References to read first", strings.Join(lines, "\n"))
+		if knowledge {
+			task.WriteString("The references in knowledge are the project rules and prevail over code and comments; report any disagreement.\n\n")
+		}
 	}
 	section("Task", request.Task)
 	return task.String()
