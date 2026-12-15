@@ -74,7 +74,10 @@ var claude = adapter{
 			return "", ErrNoResult
 		}
 		if response.IsError {
-			return response.Result, errors.New("claude informou erro")
+			if response.Result != "" {
+				return response.Result, errors.New(response.Result)
+			}
+			return "", errors.New("claude informou erro")
 		}
 		return response.Result, nil
 	},

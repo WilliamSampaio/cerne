@@ -121,6 +121,50 @@ func TestCLIDelegateUsageUnknownAndFailure(t *testing.T) {
 	}
 }
 
+func TestCLIDelegateUsageLimitCauseBeforeAndAfterWrite(t *testing.T) {
+	fixture := newDelegationFixture(t)
+	for _, executable := range []string{"claude", "agy"} {
+		name := executable
+		if runtime.GOOS == "windows" {
+			name += ".exe"
+		}
+		installToolBinary(t, fakeAgentBinary, filepath.Join(filepath.Dir(fixture.binary), name))
+	}
+	userFile := filepath.Join(fixture.root, "source", "user.txt")
+	writeTestFile(t, userFile, "user change")
+	for _, agent := range []string{"codex", "claude", "antigravity"} {
+		t.Run(agent, func(t *testing.T) {
+			fixture.mustRun(t, "runtime", "set", "analyst", agent)
+			fixture.mustRun(t, "runtime", "set", "implementer", agent)
+			for _, test := range []struct {
+				mode    string
+				args    []string
+				changed bool
+			}{
+				{"quota", []string{"delegate", "read", "--pipeline", "question", "--stage", "analyze", "--task", "x"}, false},
+				{"quota-write", []string{"delegate", "write", "--pipeline", "fix", "--stage", "implement", "--authorized", "requested", "--task", "x"}, true},
+			} {
+				code, stdout, _ := fixture.run(t, fixture.root, []string{"FAKE_AGENT=" + test.mode}, test.args...)
+				var result delegation.StepResult
+				if err := json.Unmarshal([]byte(stdout), &result); err != nil || code != 1 || result.Status != "failed" || !strings.Contains(result.Error, "usage limit reached; returns at 18:00") {
+					t.Fatalf("%s: %d %q (%v)", test.mode, code, stdout, err)
+				}
+				if test.changed != (len(result.Changes) == 1 && result.Changes[0].Path == "partial.txt") {
+					t.Fatalf("changes = %+v", result.Changes)
+				}
+				if got := readTestFile(t, userFile); got != "user change" {
+					t.Fatalf("user file = %q", got)
+				}
+				if test.changed {
+					if err := os.Remove(filepath.Join(fixture.root, "source", "partial.txt")); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+		})
+	}
+}
+
 func TestCLIDelegateAntigravityReadAndWrite(t *testing.T) {
 	fixture := newDelegationFixture(t)
 	name := "agy"

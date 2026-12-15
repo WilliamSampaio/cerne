@@ -172,6 +172,9 @@ func Run(ctx context.Context, name string, declared []string, request Request) (
 		if adapter.usage != nil {
 			result.Usage = adapter.usage(stdout.data)
 		}
+		if parseErr != nil && !errors.Is(parseErr, ErrNoResult) {
+			result.Diagnostic = appendDiagnostic(result.Diagnostic, parseErr.Error())
+		}
 	}
 	if codexEvents != nil {
 		parseErr = codexEvents.failed

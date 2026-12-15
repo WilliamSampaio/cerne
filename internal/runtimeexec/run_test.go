@@ -73,6 +73,11 @@ func fakeRuntime(mode string) {
 		fmt.Fprintln(os.Stderr, "working")
 		time.Sleep(time.Minute)
 	case "empty":
+	case "exit":
+		if message := os.Getenv("FAKE_STDERR"); message != "" {
+			fmt.Fprintln(os.Stderr, message)
+		}
+		os.Exit(1)
 	case "invalid":
 		fmt.Println("not json")
 	case "large":
@@ -336,6 +341,21 @@ func TestRunReportsFailures(t *testing.T) {
 	}
 	if _, err := Run(context.Background(), "unknown", nil, Request{}); !errors.Is(err, ErrUnavailable) {
 		t.Errorf("desconhecido: %v", err)
+	}
+}
+
+func TestRunNoResultExitDiagnostic(t *testing.T) {
+	for _, name := range []string{"claude", "antigravity"} {
+		for _, stderr := range []string{"", "network unavailable"} {
+			t.Run(name+"/"+stderr, func(t *testing.T) {
+				installFake(t, name, "exit")
+				t.Setenv("FAKE_STDERR", stderr)
+				result, err := Run(context.Background(), name, nil, Request{Repository: t.TempDir()})
+				if err == nil || err.Error() != "exit status 1" || result.Diagnostic != stderr {
+					t.Errorf("erro = %v, diagnóstico = %q; esperado %q", err, result.Diagnostic, stderr)
+				}
+			})
+		}
 	}
 }
 

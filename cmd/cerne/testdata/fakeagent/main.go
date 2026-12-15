@@ -14,6 +14,23 @@ import (
 
 func main() {
 	task, _ := io.ReadAll(os.Stdin)
+	mode := os.Getenv("FAKE_AGENT")
+	if mode == "quota" || mode == "quota-write" {
+		if mode == "quota-write" {
+			_ = os.WriteFile("partial.txt", []byte("agent change"), 0o600)
+		}
+		message := "usage limit reached; returns at 18:00"
+		switch strings.TrimSuffix(filepath.Base(os.Args[0]), ".exe") {
+		case "agy":
+			fmt.Println(`{"event":"result","result":{"status":"ERROR","error":"` + message + `"}}`)
+		case "claude":
+			fmt.Println(`{"is_error":true,"result":"` + message + `"}`)
+		default:
+			fmt.Println(`{"type":"error","message":"` + message + `"}`)
+			fmt.Println(`{"type":"turn.failed","error":{"message":"` + message + `"}}`)
+		}
+		os.Exit(1)
+	}
 	if strings.TrimSuffix(filepath.Base(os.Args[0]), ".exe") == "agy" {
 		var event struct {
 			Message struct {

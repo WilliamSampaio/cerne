@@ -39,6 +39,7 @@ const Conduct = `How to conduct this flow:
 - Run the command exactly as shown, on its own: no pipes, redirection or variables. Put the whole task in single quotes.
 - Codex chats only: request each cerne delegate write outside the sandbox on the first attempt (sandbox_permissions: "require_escalated"); the sandbox blocks audit and agent network. User approval is still required; if approval cannot be shown, stop and tell the user to launch codex -a on-request.
 - The delegate does not see this conversation. Write a complete task: what is wanted, relevant earlier results, how to verify. Never include secrets.
+- Skip the read stage before implementation in fix or improvement only if this conversation has the cause or definition with project file:line evidence and those files have not changed. When unsure, run the stage. If skipped, tell the user and give the implementer the cause, evidence and knowledge references; ask it to stop and explain contrary evidence. Implementation starts the demand without --demand. Keep review, user request or acceptance to write, and the two writes per demand limit.
 - A stage that writes runs only if the user asked for the change (--authorized requested) or accepted your proposal (--authorized accepted). Put the value that is true.
 - Before the first stage, choose listed documents that may define expected behavior and pass them with --ref; knowledge prevails over code or comments, and report disagreements to the user. Use --repo <name> for an additional repository. Never pass the whole workspace.
 - Pass --demand <id> from the first result to the following stages.
@@ -48,7 +49,7 @@ const Conduct = `How to conduct this flow:
 - Keep conducting the skill and write in knowledge yourself. Never delegate tasks that change knowledge or the user's machine. Mark tasks done only after review.
 - A stage can take several minutes. If your shell tool has a time limit, run it in the background and wait. Do not edit files meanwhile.
 - If a stage has no executor, perform its role yourself (` + "`cerne pipeline role <role>`" + `) and say so.
-- If a stage is refused or fails, tell the user the cause. Never switch executors silently; you may offer to do the stage yourself.
+- If a stage is refused or fails, tell the user which agent stopped and why. Never switch executors silently; for other failures, you may offer to do the stage yourself. For a usage limit, include the return time if reported; offer to do all that agent's stages yourself for the rest of this conversation, say the configuration stays unchanged, and wait for acceptance. If refused, stop. Once accepted, do not retry that agent until the user asks to return to it. If a writing stage stopped, first check its changes; keep them and the user's changes, discarding nothing. If you review your own writing, say so and offer another available agent from cerne runtime list for review.
 - On a violation, stop and report it. Do not revert anything on your own.
 - If the review finds problems, return the work to implementation once at most. If they remain, stop and present the situation.
 - For an idea, present one recommendation. If specify, require fresh explicit authorization before starting a specification; the idea or prior consent does not count. Stop if declined or unanswered.

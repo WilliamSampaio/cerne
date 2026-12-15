@@ -188,3 +188,15 @@ func TestConductRequiresFreshAuthorizationForIdeaSpecification(t *testing.T) {
 	}
 	t.Fatal("condução sem regra para a ideia")
 }
+
+func TestConductReusesEvidenceAndHandlesUsageLimits(t *testing.T) {
+	for _, expected := range []string{
+		"read stage before implementation in fix or improvement", "cause or definition", "file:line evidence", "files have not changed", "When unsure, run the stage",
+		"tell the user", "knowledge references", "stop and explain contrary evidence", "without --demand", "Keep review, user request or acceptance to write, and the two writes per demand limit",
+		"which agent stopped and why", "usage limit", "return time if reported", "all that agent's stages", "rest of this conversation", "configuration stays unchanged", "wait for acceptance", "If refused, stop", "do not retry that agent", "user asks to return", "first check its changes", "user's changes", "discarding nothing", "review your own writing", "another available agent", "cerne runtime list", "other failures", "Never switch executors silently",
+	} {
+		if !strings.Contains(Conduct, expected) {
+			t.Errorf("condução sem %q", expected)
+		}
+	}
+}
