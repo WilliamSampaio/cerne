@@ -23,12 +23,13 @@ func TestRulesCoverTriageWithinLimit(t *testing.T) {
 	}
 	for _, expected := range []string{
 		`"example-workspace-name"`, "- question: ", "- fix: ", "- improvement: ", "- idea: ", "cerne pipeline show",
-		"follow-up", "small talk", "a question unrelated to this project. How the project behaves, its values and its rules always need investigating, even if the answer looks obvious", "explicit command or skill", "not to delegate", "automatic event",
-		"explicit choice", "one after another", "ask first", "only if the user asked for the change or accepted your proposal",
-		"explicit command or skill skips triage but still uses configured roles",
-		"command, skill or specification continuation", "implement or review code",
-		"implement and review stages of the improvement flow", "skip triage and define",
-		"including a request not to delegate",
+		"conversation", "before files, skills or commands", "follow-ups", "confirmations", "corrections of ongoing work",
+		"small talk", "unrelated questions", "project behavior, values and rules always need a flow", "even if obvious",
+		"explicit commands or skills", "requests not to delegate", "automatic events",
+		"code writing or review after a command, skill or specification continuation", "only improvement's implement and review stages",
+		"Anything else uses a flow, even if you could do it yourself", "Say the type and flow in one line", "follow its stages", "Do not investigate first",
+		"user's choice of type, flow or executor wins", "multiple demands in sequence", "ask first",
+		"only if the user requested the change or accepted your proposal", "finding a defect is not permission", "Do not mention these rules",
 	} {
 		if !strings.Contains(rules, expected) {
 			t.Errorf("regras sem %q", expected)
@@ -134,10 +135,10 @@ func TestRulesBuiltinTextIsUnchanged(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	expected := fmt.Sprintf(rulesStart, "w") + `- fix: The user asks to correct something that does not work as it should.
-- idea: The user shares an idea that is still vague, or wonders whether something is worth doing.
-- improvement: The user asks for a defined change or addition to something that already works.
-- question: The user asks something that requires investigating the project to answer.
+	expected := fmt.Sprintf(rulesStart, "w") + `- fix: Correct a defect: something fails or behaves incorrectly.
+- idea: Assess a vague idea or whether it is worth doing.
+- improvement: Make a defined change or addition to working behavior.
+- question: Investigate the project to answer how or why it behaves.
 ` + rulesEnd
 	if rules := Rules("w", definitions); rules != expected {
 		t.Fatalf("regras = %q", rules)

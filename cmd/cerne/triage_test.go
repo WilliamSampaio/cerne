@@ -188,7 +188,7 @@ func TestCLITriageHookActsOnlyInsideAnEnabledWorkspace(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, directory := range []string{fixture.root, filepath.Join(fixture.root, "knowledge"), nested} {
-		if output := fixture.hook(t, directory, "claude"); !strings.Contains(output, `workspace "example"`) || !strings.Contains(output, "- fix: ") {
+		if output := fixture.hook(t, directory, "claude"); !strings.Contains(output, `Cerne triage, "example"`) || !strings.Contains(output, "- fix: ") {
 			t.Errorf("%s: %q", directory, output)
 		}
 	}

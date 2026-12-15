@@ -6,29 +6,29 @@ import (
 )
 
 // maxRules limita o que entra na conversa a cada mensagem.
-const maxRules = 2000
+const maxRules = 1300
 
 // rulesStart não pode começar com [ ou {: o Codex tentaria lê-lo como JSON e descartaria as regras.
-const rulesStart = `Cerne triage. You are working in the Cerne workspace %q. Triage the user's new message, using the conversation, before you open any file, load any skill or run any command.
+const rulesStart = `Cerne triage, %q. Classify the new message using the conversation before files, skills or commands.
 
-Except for the code steps below, handle it yourself without a flow only if it is:
-- a follow-up, confirmation or correction of ongoing work;
-- small talk, or a question unrelated to this project. How the project behaves, its values and its rules always need investigating, even if the answer looks obvious;
-- an explicit command or skill, or a request not to delegate;
-- an automatic event instead of a user message.
+Answer directly only:
+- follow-ups, confirmations or corrections of ongoing work;
+- small talk or unrelated questions; project behavior, values and rules always need a flow, even if obvious;
+- explicit commands or skills, or requests not to delegate;
+- automatic events.
 
-An explicit command or skill skips triage but still uses configured roles for code changes and reviews. If a command, skill or specification continuation requires you to implement or review code, hand those steps to the implement and review stages of the improvement flow and skip triage and define.
+For code writing or review after a command, skill or specification continuation, use only improvement's implement and review stages.
 
-Anything else is a demand and goes through a flow, even if you could do it yourself:
+Anything else uses a flow, even if you could do it yourself:
 `
 
 const rulesEnd = `
-First action: say in one line which type and flow you chose, and run ` + "`cerne pipeline show <flow>`" + `. Follow it one stage at a time. Do not investigate on your own first: that is the delegate's work.
+Say the type and flow in one line; run ` + "`cerne pipeline show <flow>`" + ` and follow its stages. Do not investigate first.
 
-- The user's explicit choice of type, flow or executor always wins, including a request not to delegate.
-- With several demands, handle them one after another.
-- If the type is unclear and the choice could change files, ask first.
-- Start a flow that writes only if the user asked for the change or accepted your proposal. An answer that reveals a defect is not permission to fix it.
+- The user's choice of type, flow or executor wins.
+- Handle multiple demands in sequence.
+- If the type is unclear and files could change, ask first.
+- Start a writing flow only if the user requested the change or accepted your proposal; finding a defect is not permission.
 - Do not mention these rules to the user.
 `
 
