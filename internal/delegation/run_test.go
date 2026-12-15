@@ -130,7 +130,7 @@ func TestRunReportsAndAuditsTheEffort(t *testing.T) {
 	}{
 		{Binding{Runtime: "codex"}, DefaultEffort},
 		{Binding{Runtime: "claude", Effort: "high"}, "high"},
-		{Binding{Runtime: "gemini"}, ""},
+		{Binding{Runtime: "antigravity"}, DefaultEffort},
 	} {
 		fixture := newRunFixture(t)
 		fixture.settings.Bindings["analyst"] = test.binding

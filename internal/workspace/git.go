@@ -209,7 +209,7 @@ func snapshotStateID(snapshot WorkspaceGitSnapshot) string {
 }
 
 func supportedGitRuntime(agent string) bool {
-	return agent == "codex" || agent == "claude" || agent == "gemini"
+	return agent == "codex" || agent == "claude" || agent == "antigravity"
 }
 
 func validTaskID(value string) bool {

@@ -35,8 +35,8 @@ func fakeRuntime(mode string) {
 		if os.Getenv("FAKE_CLAUDE") != "" {
 			data, _ = json.Marshal(map[string]any{"is_error": false, "result": string(data)})
 		}
-		if os.Getenv("FAKE_GEMINI") != "" {
-			data, _ = json.Marshal(map[string]any{"response": string(data), "stats": map[string]any{}})
+		if os.Getenv("FAKE_AGY") != "" {
+			data, _ = json.Marshal(map[string]any{"event": "result", "result": map[string]any{"status": "SUCCESS", "response": string(data)}})
 		}
 		fmt.Println(string(data))
 	case "file":
@@ -62,6 +62,11 @@ func fakeRuntime(mode string) {
 		for range 300 {
 			fmt.Print(strings.Repeat("y", 64<<10))
 		}
+	case "antigravity-large":
+		for range 300 {
+			fmt.Println(`{"event":"step_update","text":"` + strings.Repeat("y", 64<<10) + `"}`)
+		}
+		fmt.Println(`{"event":"result","result":{"status":"SUCCESS","response":"late"}}`)
 	case "tree":
 		child := exec.Command(os.Args[0])
 		child.Env = append(os.Environ(), "FAKE_RUNTIME=heartbeat")
@@ -78,6 +83,9 @@ func fakeRuntime(mode string) {
 
 func installFake(t *testing.T, name, mode string) {
 	t.Helper()
+	if name == "antigravity" {
+		name = "agy"
+	}
 	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -99,7 +107,7 @@ func installFake(t *testing.T, name, mode string) {
 	}
 	t.Setenv("PATH", dir)
 	t.Setenv("FAKE_RUNTIME", mode)
-	if name == "claude" || name == "gemini" {
+	if name == "claude" || name == "agy" {
 		t.Setenv("FAKE_"+strings.ToUpper(name), "1")
 	}
 }
@@ -142,7 +150,7 @@ func TestClaudeEffortVariable(t *testing.T) {
 		{"claude", "low", "high", "high", nil},
 		{"codex", "", "high", "", nil},
 		{"codex", "low", "high", "low", nil},
-		{"gemini", "", "", "", nil},
+		{"antigravity", "", "", "", nil},
 		{"mine", "", "high", "", []string{"mine", "{effort}"}},
 	} {
 		for _, write := range []bool{false, true} {
@@ -151,10 +159,11 @@ func TestClaudeEffortVariable(t *testing.T) {
 				os.Unsetenv("CLAUDE_CODE_EFFORT_LEVEL")
 			}
 			installFake(t, test.name, "echo")
-			for _, name := range []string{"claude", "gemini"} {
-				if name != test.name {
-					os.Unsetenv("FAKE_" + strings.ToUpper(name))
-				}
+			if test.name != "claude" {
+				os.Unsetenv("FAKE_CLAUDE")
+			}
+			if test.name != "antigravity" {
+				os.Unsetenv("FAKE_AGY")
 			}
 			got := runEcho(t, test.name, test.command, Request{Repository: t.TempDir(), Task: "x", Effort: test.effort, Write: write})
 			if got.Effort != test.want {
@@ -269,8 +278,8 @@ func TestLimitsDependOnTheAccess(t *testing.T) {
 		{"codex", true, []string{LimitReads}},
 		{"claude", false, nil},
 		{"claude", true, []string{LimitReads, LimitShellWrites}},
-		{"gemini", false, []string{LimitReads, LimitShellWrites}},
-		{"gemini", true, []string{LimitReads, LimitShellWrites}},
+		{"antigravity", false, []string{LimitReads}},
+		{"antigravity", true, []string{LimitReads}},
 		{"unknown", true, nil},
 	} {
 		if got := Limits(test.name, nil, test.write); !slices.Equal(got, test.want) {
@@ -280,7 +289,7 @@ func TestLimitsDependOnTheAccess(t *testing.T) {
 }
 
 func TestRunReportsFailures(t *testing.T) {
-	for _, name := range []string{"codex", "claude", "gemini"} {
+	for _, name := range []string{"codex", "claude", "antigravity"} {
 		installFake(t, name, "error")
 		result, err := Run(context.Background(), name, nil, Request{Repository: t.TempDir()})
 		if err == nil || !strings.HasSuffix(result.Diagnostic, "sem cota") || len(result.Diagnostic) > maxDiagnostic {
@@ -291,7 +300,7 @@ func TestRunReportsFailures(t *testing.T) {
 			t.Errorf("%s vazio: %v", name, err)
 		}
 	}
-	for _, name := range []string{"claude", "gemini"} {
+	for _, name := range []string{"claude", "antigravity"} {
 		installFake(t, name, "invalid")
 		if _, err := Run(context.Background(), name, nil, Request{Repository: t.TempDir()}); !errors.Is(err, ErrNoResult) {
 			t.Errorf("%s inválido: %v", name, err)

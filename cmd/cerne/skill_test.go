@@ -12,19 +12,19 @@ func TestSkillInstallCommand(t *testing.T) {
 
 	t.Run("help", func(t *testing.T) {
 		status, stdout, stderr := executeCLI(t, binary, t.TempDir(), nil, "skill", "--help")
-		if status != 0 || stderr != "" || !strings.Contains(stdout, "cerne skill install <codex|claude|gemini>") ||
-			!strings.Contains(stdout, "cerne skill install <codex|claude|gemini> <cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish>") {
+		if status != 0 || stderr != "" || !strings.Contains(stdout, "cerne skill install <codex|claude|antigravity>") ||
+			!strings.Contains(stdout, "cerne skill install <codex|claude|antigravity> <cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish>") {
 			t.Fatalf("help: status=%d stdout=%q stderr=%q", status, stdout, stderr)
 		}
 		status, stdout, stderr = executeCLI(t, binary, t.TempDir(), nil, "skill", "install", "--help")
-		if status != 0 || stderr != "" || !strings.Contains(stdout, "cerne skill install <codex|claude|gemini>") ||
-			!strings.Contains(stdout, "cerne skill install <codex|claude|gemini> <cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish>") {
+		if status != 0 || stderr != "" || !strings.Contains(stdout, "cerne skill install <codex|claude|antigravity>") ||
+			!strings.Contains(stdout, "cerne skill install <codex|claude|antigravity> <cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish>") {
 			t.Fatalf("install help: status=%d stdout=%q stderr=%q", status, stdout, stderr)
 		}
 	})
 
 	t.Run("default installs all supported skills", func(t *testing.T) {
-		for _, agent := range []string{"codex", "claude", "gemini"} {
+		for _, agent := range []string{"codex", "claude", "antigravity"} {
 			home := t.TempDir()
 			// Without Git the third-party skill cannot be downloaded, so this never uses the network.
 			env := replaceEnvironment(skillHomeEnvironment(home), "PATH", t.TempDir())
@@ -34,13 +34,16 @@ func TestSkillInstallCommand(t *testing.T) {
 			if status != 0 || stderr != warning || strings.Contains(stdout, "repo-polish") || !strings.Contains(stdout, "Agent: "+agent+"\n") || !strings.Contains(stdout, "Version: 0.5.2\n") {
 				t.Fatalf("%s: status=%d stdout=%q stderr=%q", agent, status, stdout, stderr)
 			}
-			root := map[string]string{"codex": ".codex", "claude": ".claude", "gemini": ".gemini"}[agent]
+			root := map[string]string{"codex": ".codex", "claude": ".claude", "antigravity": ".gemini"}[agent]
 			want := []string{"cerne-git-workflow"}
-			if agent != "gemini" {
+			if agent != "antigravity" {
 				want = append([]string{"cerne-context", "cerne-product-discovery"}, want...)
 			}
 			for _, skill := range want {
 				target := filepath.Join(home, root, "skills", skill)
+				if agent == "antigravity" {
+					target = filepath.Join(home, root, "config", "skills", skill)
+				}
 				if !strings.Contains(stdout, "Installed skill: "+skill+"\n") || !strings.Contains(stdout, "Destination: "+target+"\n") {
 					t.Fatalf("%s/%s não apareceu no output: %q", agent, skill, stdout)
 				}
@@ -78,7 +81,7 @@ func TestSkillInstallCommand(t *testing.T) {
 		skill := func(version string) string {
 			return "---\nname: repo-polish\nmetadata:\n  version: \"" + version + "\"\n---\n"
 		}
-		for agent, folder := range map[string]string{"claude": ".claude", "codex": ".agents", "gemini": ".agents"} {
+		for agent, folder := range map[string]string{"claude": ".claude", "codex": ".agents", "antigravity": ".agents"} {
 			home := t.TempDir()
 			env := replaceEnvironment(skillHomeEnvironment(home), "PATH", t.TempDir())
 			target := filepath.Join(home, folder, "skills", "repo-polish")
@@ -117,14 +120,17 @@ func TestSkillInstallCommand(t *testing.T) {
 	})
 
 	t.Run("named git workflow skill", func(t *testing.T) {
-		for _, agent := range []string{"codex", "claude", "gemini"} {
+		for _, agent := range []string{"codex", "claude", "antigravity"} {
 			home := t.TempDir()
 			status, stdout, stderr := executeCLI(t, binary, t.TempDir(), skillHomeEnvironment(home), "skill", "install", agent, "cerne-git-workflow")
 			target := filepath.Join(home, map[string]string{
-				"codex":  ".codex",
-				"claude": ".claude",
-				"gemini": ".gemini",
+				"codex":       ".codex",
+				"claude":      ".claude",
+				"antigravity": ".gemini",
 			}[agent], "skills", "cerne-git-workflow")
+			if agent == "antigravity" {
+				target = filepath.Join(home, ".gemini", "config", "skills", "cerne-git-workflow")
+			}
 			if status != 0 || stderr != "" || !strings.Contains(stdout, "Installed skill: cerne-git-workflow\n") ||
 				!strings.Contains(stdout, "Agent: "+agent+"\n") || !strings.Contains(stdout, "Destination: "+target+"\n") {
 				t.Fatalf("%s: status=%d stdout=%q stderr=%q", agent, status, stdout, stderr)
@@ -141,13 +147,14 @@ func TestSkillInstallCommand(t *testing.T) {
 			{"skill", "install", "generic"},
 			{"skill", "install", "Codex"},
 			{"skill", "install", "codex", "extra"},
-			{"skill", "install", "gemini", "cerne-context"},
-			{"skill", "install", "gemini", "cerne-product-discovery"},
+			{"skill", "install", "antigravity", "cerne-context"},
+			{"skill", "install", "gemini"},
+			{"skill", "install", "antigravity", "cerne-product-discovery"},
 			{"skill", "install", "codex", "Cerne-Git-Workflow"},
 		} {
 			home := t.TempDir()
 			status, stdout, stderr := executeCLI(t, binary, t.TempDir(), skillHomeEnvironment(home), args...)
-			if status != 2 || stdout != "" || stderr != "error: invalid argument\nusage: cerne skill install <codex|claude|gemini> [cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish]\n" {
+			if status != 2 || stdout != "" || stderr != "error: invalid argument\nusage: cerne skill install <codex|claude|antigravity> [cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish]\n" {
 				t.Fatalf("%v: status=%d stdout=%q stderr=%q", args, status, stdout, stderr)
 			}
 			if _, err := os.Stat(filepath.Join(home, ".cerne", "audit")); !os.IsNotExist(err) {

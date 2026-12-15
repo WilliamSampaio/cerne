@@ -4,8 +4,8 @@ var englishMessages = map[messageID]string{
 	messageSkillHelp: `Installs the Cerne skill portfolio in an agent profile.
 
 Usage:
-  cerne skill install <codex|claude|gemini>
-  cerne skill install <codex|claude|gemini> <cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish>
+  cerne skill install <codex|claude|antigravity>
+  cerne skill install <codex|claude|antigravity> <cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish>
   cerne skill install --help
   cerne skill --help
 
@@ -26,7 +26,7 @@ Third-party skill:
   checks the revision and integrity pinned in this version before installing.
   Nothing in it runs during installation. Using it requires Python 3.11+, Git,
   and internet access. If you already have the same version or a newer one in
-  the agent profile, or in ~/.agents/skills for codex and gemini, Cerne uses your
+  the agent profile, or in ~/.agents/skills for codex and antigravity, Cerne uses your
   copy and downloads nothing. Without a skill name, it is installed after the official
   skills; if it fails, they stay installed and the command warns on stderr with
   status 0. When requested by name, failure returns status 1.
@@ -38,8 +38,10 @@ Destinations:
   claude: ~/.claude/skills/cerne-product-discovery
   codex:  ~/.codex/skills/cerne-git-workflow
   claude: ~/.claude/skills/cerne-git-workflow
-  gemini: ~/.gemini/skills/cerne-git-workflow
-  all:    ~/.<agent>/skills/repo-polish
+  antigravity: ~/.gemini/config/skills/cerne-git-workflow
+  codex:  ~/.codex/skills/repo-polish
+  claude: ~/.claude/skills/repo-polish
+  antigravity: ~/.gemini/config/skills/repo-polish
 
 Output:
   Success and help use stdout. Failures use stderr.
@@ -53,7 +55,7 @@ Effects:
 Examples:
   cerne skill install codex
   cerne skill install claude cerne-product-discovery
-  cerne skill install gemini cerne-git-workflow
+  cerne skill install antigravity cerne-git-workflow
   cerne skill install claude repo-polish
 `,
 	messageTriageHelp: `Triages each chat message in a Cerne workspace and delegates its flow.
@@ -133,8 +135,9 @@ Scope:
   unblock always apply to the current workspace. A role without a runtime is
   performed by the chat itself.
   Without --model, Codex uses gpt-6-sol; others use their own defaults.
-  Without --effort, the reasoning effort is medium, whatever the model. Gemini
-  has no effort setting in Cerne, so set refuses --effort for it.
+  Without --effort, the reasoning effort is medium, except for Antigravity
+  models ending in a level, such as gemini-4-hydrogen-high. The model sets it.
+  Declared commands without {effort} do not receive an effort level.
 
 Privacy:
   The task and the files an agent reads may be sent to its vendor.
@@ -604,7 +607,7 @@ Precedence:
 	messageConfigInvalid:                                      "error: invalid language configuration\ncorrection: use cerne --lang en config set language <en|pt-BR> to repair it\n",
 	messageConfigWrite:                                        "error: could not update the user configuration\ncorrection: check the permissions of ~/.cerne and try again\n",
 	messageHomeUnavailable:                                    "error: could not locate the home directory\ncorrection: configure an accessible home directory\n",
-	"skill.usage":                                             "error: invalid argument\nusage: cerne skill install <codex|claude|gemini> [cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish]\n",
+	"skill.usage":                                             "error: invalid argument\nusage: cerne skill install <codex|claude|antigravity> [cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish]\n",
 	"skill.installed":                                         "Installed skill: %s\n",
 	"skill.already":                                           "Skill already installed: %s\n",
 	"skill.upgraded":                                          "Upgraded skill: %s\n",
@@ -708,8 +711,8 @@ Effects:
   Read-only. Does not require an initialized workspace and does not read or
   write any file.
 `,
-	"git.usage":                                         "error: invalid argument\nusage: cerne git inspect --runtime <codex|claude|gemini> --task <task-id> --json\n",
-	"git.inspect.usage":                                 "error: invalid argument\nusage: cerne git inspect --runtime <codex|claude|gemini> --task <task-id> --json\n",
+	"git.usage":                                         "error: invalid argument\nusage: cerne git inspect --runtime <codex|claude|antigravity> --task <task-id> --json\n",
+	"git.inspect.usage":                                 "error: invalid argument\nusage: cerne git inspect --runtime <codex|claude|antigravity> --task <task-id> --json\n",
 	"git.inspect.agent-deprecated":                      "warning: --agent is deprecated; use --runtime %s instead\n",
 	"git.failure":                                       "error: could not inspect workspace Git\ncorrection: check the workspace and try again\n",
 	"command.missing":                                   "error: provide a command\nusage: cerne <init|restore|doctor|status|link|workflow|context|skill|git|config>\n",
@@ -829,7 +832,7 @@ Effects:
 	"completion.desc.config.language":                   "The only key config manages",
 	"completion.desc.agent.codex":                       "Codex agent runtime",
 	"completion.desc.agent.claude":                      "Claude agent runtime",
-	"completion.desc.agent.gemini":                      "Gemini agent runtime",
+	"completion.desc.agent.antigravity":                 "Antigravity agent runtime",
 	"completion.desc.skillname.cerne-context":           "Structural workspace context skill",
 	"completion.desc.skillname.cerne-product-discovery": "Product and feature idea evaluation skill",
 	"completion.desc.skillname.repo-polish":             "Third-party GitHub repository presentation review skill",

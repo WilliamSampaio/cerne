@@ -134,7 +134,7 @@ func TestFailureCodesAreTranslatedInBothLanguages(t *testing.T) {
 			"definition-invalid", "definition-not-neutral", "settings-unsafe",
 			"settings-invalid", "settings-write-failed", "runtime-not-found",
 			"runtime-invalid", "runtime-exists", "runtime-in-use",
-			"runtime-model-required", "runtime-model-unsupported", "runtime-effort-unsupported",
+			"runtime-model-required", "runtime-model-unsupported", "runtime-effort-unsupported", "runtime-effort-conflict",
 			"runtime-unavailable", "runtime-blocked", "role-unbound",
 			"access-mismatch", "nested-delegation", "repository-not-registered",
 			"repository-unreadable", "reference-invalid", "task-invalid",
@@ -189,8 +189,8 @@ func TestRepositoryMessageKeysExistInBothLanguages(t *testing.T) {
 func TestRuntimeHelpExplainsTheEffort(t *testing.T) {
 	levels := strings.Join(delegation.EffortLevels, "|")
 	for language, required := range map[localization.Language][]string{
-		localization.English:          {"[--effort <" + levels + ">]", "Without --effort, the reasoning effort is medium", "only when the command uses {effort}", "Gemini has no effort setting in Cerne"},
-		localization.PortugueseBrazil: {"[--effort <" + levels + ">]", "Sem --effort, o nível de esforço é medium", "quando o comando usa {effort}", "O Gemini não tem nível de esforço no Cerne"},
+		localization.English:          {"[--effort <" + levels + ">]", "Without --effort, the reasoning effort is medium", "gemini-4-hydrogen-high", "only when the command uses {effort}", "Declared commands without {effort}"},
+		localization.PortugueseBrazil: {"[--effort <" + levels + ">]", "Sem --effort, o esforço é medium", "gemini-4-hydrogen-high", "quando o comando usa {effort}", "Comandos declarados sem {effort}"},
 	} {
 		help := strings.Join(strings.Fields(localizer{language: language}.text(messageRuntimeHelp)), " ")
 		for _, text := range required {

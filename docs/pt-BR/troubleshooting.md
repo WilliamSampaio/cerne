@@ -122,9 +122,9 @@ durante a recuperação.
 
 ## O pacote da skill do agente não está disponível
 
-`erro: pacote oficial cerne-skills incorporado está inacessível` significa que o pacote incorporado
-não pôde ser materializado ou validado. Verifique o acesso ao diretório temporário do sistema e
-reinstale o Cerne antes de repetir `cerne skill install <codex|claude|gemini>`.
+`erro: pacote oficial cerne-skills incorporado está inacessível` significa que o pacote incorporado não
+pôde ser materializado ou validado. Verifique o acesso ao diretório temporário do sistema e reinstale o
+Cerne antes de repetir `cerne skill install <codex|claude|antigravity>`.
 
 ## A triagem está instalada no Codex, mas nunca agiu
 

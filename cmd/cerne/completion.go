@@ -94,7 +94,7 @@ var originSourceCompletionItems = []completionItem{{"source", "completion.desc.o
 var agentCompletionItems = []completionItem{
 	{"codex", "completion.desc.agent.codex"},
 	{"claude", "completion.desc.agent.claude"},
-	{"gemini", "completion.desc.agent.gemini"},
+	{"antigravity", "completion.desc.agent.antigravity"},
 }
 
 // Fourth level: the skill name accepted by "skill install <agent>", which depends on the agent.
@@ -105,7 +105,7 @@ var skillNameCompletionItems = []completionItem{
 	{"repo-polish", "completion.desc.skillname.repo-polish"},
 }
 
-var geminiSkillNameCompletionItems = []completionItem{
+var antigravitySkillNameCompletionItems = []completionItem{
 	{"cerne-git-workflow", "completion.desc.skillname.cerne-git-workflow"},
 	{"repo-polish", "completion.desc.skillname.repo-polish"},
 }
@@ -169,7 +169,7 @@ const bashCompletionTemplate = `_cerne_completions() {
       COMPREPLY=( $(compgen -W "%s" -- "${COMP_WORDS[4]}") )
     elif [ "${COMP_WORDS[1]}" = "skill" ] && [ "${COMP_WORDS[2]}" = "install" ]; then
       case "${COMP_WORDS[3]}" in
-        gemini) COMPREPLY=( $(compgen -W "%s" -- "${COMP_WORDS[4]}") ) ;;
+        antigravity) COMPREPLY=( $(compgen -W "%s" -- "${COMP_WORDS[4]}") ) ;;
         codex|claude) COMPREPLY=( $(compgen -W "%s" -- "${COMP_WORDS[4]}") ) ;;
       esac
     elif [ "${COMP_WORDS[1]}" = "runtime" ] && [ "${COMP_WORDS[2]}" = "set" ]; then
@@ -187,6 +187,7 @@ func bashCompletionScriptText() string {
 			entry.parent, completionNames(entry.items))
 	}
 	agentNames := completionNames(agentCompletionItems)
+	runtimeNames := completionNames(agentCompletionItems)
 	return fmt.Sprintf(bashCompletionTemplate,
 		completionSubcommands,
 		strings.TrimSuffix(cases.String(), "\n"),
@@ -196,11 +197,11 @@ func bashCompletionScriptText() string {
 		completionNames(triageChatCompletionItems),
 		completionNames(flowCompletionItems),
 		completionNames(roleCompletionItems),
+		runtimeNames,
 		agentNames,
-		agentNames,
-		completionNames(geminiSkillNameCompletionItems),
+		completionNames(antigravitySkillNameCompletionItems),
 		completionNames(skillNameCompletionItems),
-		agentNames,
+		runtimeNames,
 	)
 }
 
@@ -257,7 +258,7 @@ _cerne() {
       )
     elif [[ ${words[2]} == skill && ${words[3]} == install ]]; then
       case ${words[4]} in
-        gemini) values=(
+        antigravity) values=(
 %s
         ) ;;
         codex|claude) values=(
@@ -312,6 +313,7 @@ func zshCompletionScriptText(messages localizer) string {
 	}
 
 	agentBlock := zshDescribeBlock(agentCompletionItems, messages)
+	runtimeBlock := zshDescribeBlock(agentCompletionItems, messages)
 	return fmt.Sprintf(zshCompletionTemplate,
 		subcommands.String(),
 		strings.TrimSuffix(cases.String(), "\n"),
@@ -321,11 +323,11 @@ func zshCompletionScriptText(messages localizer) string {
 		zshDescribeBlock(triageChatCompletionItems, messages),
 		zshDescribeBlock(flowCompletionItems, messages),
 		zshDescribeBlock(roleCompletionItems, messages),
+		runtimeBlock,
 		agentBlock,
-		agentBlock,
-		zshDescribeBlock(geminiSkillNameCompletionItems, messages),
+		zshDescribeBlock(antigravitySkillNameCompletionItems, messages),
 		zshDescribeBlock(skillNameCompletionItems, messages),
-		agentBlock,
+		runtimeBlock,
 	)
 }
 

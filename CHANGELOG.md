@@ -22,9 +22,8 @@ All notable changes to Cerne are documented in this file. This project follows
   task and the files the agent reads may be sent to its vendor.
 - `cerne runtime` chooses the agent, model, and reasoning effort of each role, for every workspace or only the
   current one, and blocks an agent in a workspace. The effort is `medium` unless you choose another level with
-  `--effort`; Gemini has no effort setting in Cerne. Codex, Claude, and Gemini are supported, and other
-  commands can be declared with `cerne runtime add`. Gemini support follows its documentation and was not
-  tested with the real tool.
+  `--effort`. For Antigravity, a level at the end of a model name sets that effort. Codex, Claude, and
+  Antigravity are supported; other commands can be declared with `cerne runtime add`.
 - Your own flows and roles, in `pipelines/<flow>.json` and `agents/<role>.md`, in the workspace knowledge or
   in `~/.cerne`. `cerne pipeline validate` checks them. Those of the workspace are used only after
   `cerne triage accept` on each machine.
@@ -33,8 +32,12 @@ All notable changes to Cerne are documented in this file. This project follows
 
 ### Changed
 
+- **Incompatible:** Antigravity replaces Gemini in `cerne skill install`, `cerne git inspect`, and
+  `install.sh --runtime`. Run `cerne skill install antigravity` and use `--runtime antigravity` now. Old
+  copies in `~/.gemini/skills` are no longer used and can be deleted.
+
 - The official skills package is now 0.5.2: `cerne-context` describes the optional `agents/` and `pipelines/`
-  paths. Run `cerne skill install <codex|claude|gemini>` again to update installed copies.
+  paths. Run `cerne skill install <codex|claude|antigravity>` again to update installed copies.
 
 ### Fixed
 

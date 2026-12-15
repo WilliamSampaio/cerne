@@ -293,11 +293,10 @@ curl --proto '=https' --tlsv1.2 -fsSL \
   sh -s -- --runtime codex
 ```
 
-`--runtime codex` and `--runtime claude` install every compatible official skill. `--runtime gemini`
-installs the Git workflow skill. All of them also receive the third-party skill
-[`repo-polish`](https://github.com/WilliamSampaio/repo-polish), downloaded in a pinned version.
-If Cerne is already installed, run
-`cerne skill install <codex|claude|gemini>` instead.
+`--runtime codex` and `--runtime claude` install every compatible official skill. `--runtime
+antigravity` installs the Git workflow skill. All of them also receive the third-party skill
+[`repo-polish`](https://github.com/WilliamSampaio/repo-polish), downloaded in a pinned version. If
+Cerne is already installed, run `cerne skill install <codex|claude|antigravity>` instead.
 
 ### 8. Triage requests and delegate to agents (optional)
 
@@ -310,11 +309,11 @@ cerne runtime set implementer codex
 cerne triage status
 ```
 
-Then open a new chat in the workspace root and ask for what you need. To chat in Codex, use
-`cerne triage install codex` and approve the hook with `/hooks`. Gemini can also perform roles; its
-support follows its documentation and was not tested with the real tool. See
-[Delegate your first request](docs/en/getting-started.md#delegate-your-first-request) for the
-complete steps.
+Then open a new chat in the workspace root and ask for what you need. To chat in Codex, use `cerne
+triage install codex` and approve the hook with `/hooks`. Antigravity can also perform roles through
+`agy`. Install it and sign in first. It was checked with real `agy` 1.5.31 on Linux; Windows and macOS
+follow its documentation. See [Delegate your first
+request](docs/en/getting-started.md#delegate-your-first-request) for the complete steps.
 
 ## Manifest
 

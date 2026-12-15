@@ -63,8 +63,9 @@ func TestCLIRuntimeEffort(t *testing.T) {
 		{[]string{"analyst", "claude"}, "claude (medium), global", ""},
 		{[]string{"analyst", "with"}, "with (medium), global", ""},
 		{[]string{"analyst", "with", "--effort", "medium"}, "with (medium), global", "medium"},
-		{[]string{"analyst", "gemini", "--model", "m1"}, "gemini (m1), global", ""},
-		{[]string{"analyst", "gemini"}, "gemini, global", ""},
+		{[]string{"analyst", "antigravity", "--model", "m1"}, "antigravity (m1, medium), global", ""},
+		{[]string{"analyst", "antigravity", "--model", "gemini-4-hydrogen-xhigh"}, "antigravity (gemini-4-hydrogen-xhigh), global", ""},
+		{[]string{"analyst", "antigravity"}, "antigravity (medium), global", ""},
 		{[]string{"analyst", "without"}, "without, global", ""},
 		{[]string{"--workspace", "--effort", "max", "analyst", "claude"}, "claude (max), workspace", ""},
 	} {
@@ -82,7 +83,7 @@ func TestCLIRuntimeEffort(t *testing.T) {
 	before := readTestFile(t, delegation.SettingsPath(fixture.home))
 	for _, language := range []string{"pt-BR", "en"} {
 		text := localizedFailure(localizer{language: localization.Language(language)}, "delegation", "runtime-effort-unsupported", "", "").Cause
-		for _, runtime := range []string{"gemini", "without"} {
+		for _, runtime := range []string{"without"} {
 			status, stdout, stderr := fixture.run(t, fixture.root, []string{"CERNE_LANG=" + language}, "runtime", "set", "analyst", runtime, "--effort", "high")
 			if status != 1 || stdout != "" || !strings.Contains(stderr, "runtime-effort-unsupported") || !strings.Contains(stderr, text) || !strings.Contains(stderr, runtime) {
 				t.Errorf("%s %s: %d %q %q", language, runtime, status, stdout, stderr)
@@ -91,6 +92,44 @@ func TestCLIRuntimeEffort(t *testing.T) {
 	}
 	if readTestFile(t, delegation.SettingsPath(fixture.home)) != before {
 		t.Error("recusa alterou as configurações")
+	}
+}
+
+func TestCLIRuntimeAntigravityEffortDisplay(t *testing.T) {
+	fixture := newDelegationFixture(t)
+	fixture.mustRun(t, "runtime", "add", "mine", "--", "tool", "{model}", "{effort}")
+	for _, test := range []struct {
+		runtime, model, want string
+	}{
+		{"antigravity", "gemini-4-hydrogen-high", "antigravity (gemini-4-hydrogen-high), global"},
+		{"antigravity", "gemini-4-hydrogen", "antigravity (gemini-4-hydrogen, medium), global"},
+		{"codex", "gpt-high", "codex (gpt-high, medium), global"},
+		{"mine", "custom-high", "mine (custom-high, medium), global"},
+	} {
+		fixture.mustRun(t, "runtime", "set", "analyst", test.runtime, "--model", test.model)
+		for _, language := range []string{"pt-BR", "en"} {
+			for _, command := range [][]string{{"runtime", "list"}, {"pipeline", "show", "question"}} {
+				status, output, stderr := fixture.run(t, fixture.root, []string{"CERNE_LANG=" + language}, command...)
+				if status != 0 || stderr != "" || !strings.Contains(output, " "+test.want+"\n") {
+					t.Errorf("%s %v %s: %d %q %q", language, command, test.runtime, status, output, stderr)
+				}
+			}
+		}
+	}
+}
+
+func TestCLIRuntimeAntigravityEffortConflict(t *testing.T) {
+	fixture := newDelegationFixture(t)
+	model := "gemini-4-hydrogen-xhigh"
+	for _, language := range []string{"pt-BR", "en"} {
+		status, stdout, stderr := fixture.run(t, fixture.root, []string{"CERNE_LANG=" + language}, "runtime", "set", "analyst", "antigravity", "--model", model, "--effort", "high")
+		message := localizedFailure(localizer{language: localization.Language(language)}, "delegation", "runtime-effort-conflict", "", "").Cause
+		if status != 1 || stdout != "" || !strings.Contains(stderr, "runtime-effort-conflict") || !strings.Contains(stderr, model) || !strings.Contains(stderr, message) {
+			t.Errorf("%s: %d %q %q", language, status, stdout, stderr)
+		}
+	}
+	if _, err := os.Stat(delegation.SettingsPath(fixture.home)); !os.IsNotExist(err) {
+		t.Error("conflict wrote settings")
 	}
 }
 
@@ -168,20 +207,20 @@ func TestCLIRuntimeDeclaredAvailabilityAndNotices(t *testing.T) {
 		t.Errorf("estados = %v", states)
 	}
 
-	for _, test := range []struct{ language, unknown, limit, unavailable string }{
-		{"pt-BR", "não consegue limitar o que mine", "podem gravar fora do repositório", "ainda não é possível executar missing"},
-		{"en", "cannot limit what mine", "can write outside the repository", "missing cannot be run yet"},
+	for _, test := range []struct{ language, unknown, readLimit, writeLimit, unavailable string }{
+		{"pt-BR", "não consegue limitar o que mine", "consegue ler arquivos fora do repositório", "podem gravar fora do repositório", "ainda não é possível executar missing"},
+		{"en", "cannot limit what mine", "can read files outside the repository", "can write outside the repository", "missing cannot be run yet"},
 	} {
 		environment := []string{"CERNE_LANG=" + test.language}
 		status, stdout, stderr := fixture.run(t, fixture.root, environment, "runtime", "set", "analyst", "mine", "--model", "m")
-		if status != 0 || stderr != "" || !strings.Contains(stdout, test.unknown) || strings.Contains(stdout, test.limit) {
+		if status != 0 || stderr != "" || !strings.Contains(stdout, test.unknown) || strings.Contains(stdout, test.writeLimit) {
 			t.Errorf("%s declarado: %d %q %q", test.language, status, stdout, stderr)
 		}
 		if status, _, stderr := fixture.run(t, fixture.root, environment, "runtime", "set", "analyst", "missing"); status != 0 || !strings.Contains(stderr, test.unavailable) {
 			t.Errorf("%s ausente: %d %q", test.language, status, stderr)
 		}
-		if _, stdout, _ := fixture.run(t, fixture.root, environment, "runtime", "set", "analyst", "gemini"); !strings.Contains(stdout, test.limit) {
-			t.Errorf("%s gemini: %q", test.language, stdout)
+		if _, stdout, _ := fixture.run(t, fixture.root, environment, "runtime", "set", "analyst", "antigravity"); !strings.Contains(stdout, test.readLimit) || strings.Contains(stdout, test.writeLimit) {
+			t.Errorf("%s antigravity: %q", test.language, stdout)
 		}
 		for code, args := range map[string][]string{
 			"runtime-model-required":    {"set", "analyst", "mine"},

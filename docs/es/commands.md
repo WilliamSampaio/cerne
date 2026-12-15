@@ -12,10 +12,10 @@ La CLI admite inglés y portugués de Brasil para los mensajes dirigidos a perso
 ## Instalador standalone
 
 Las releases para Linux y macOS publican `install.sh`, `checksums.txt` y binarios para `amd64` y
-`arm64`. El instalador acepta `--version <version>`, `--runtime <codex|claude|gemini>` y `--help`.
-Instala solo `~/.local/bin/cerne`, verifica SHA-256 y que el binario instalado reporte exactamente
-la versión solicitada antes de promoverlo, rechaza destinos que sean directorios o symlinks, nunca
-usa `sudo` y nunca edita archivos de perfil del shell.
+`arm64`. El instalador acepta `--version <version>`, `--runtime <codex|claude|antigravity>` y `--help`.
+Instala solo `~/.local/bin/cerne`, verifica SHA-256 y que el binario instalado reporte exactamente la
+versión solicitada antes de promoverlo, rechaza destinos que sean directorios o symlinks, nunca usa
+`sudo` y nunca edita archivos de perfil del shell.
 
 ```sh
 curl --proto '=https' --tlsv1.2 -fsSL \
@@ -119,21 +119,19 @@ clon, se revierte toda la restauración. Los adicionales no obtenidos se listan 
 `cerne link` que los registra de nuevo. Se rechaza un knowledge cuyo manifiesto aún usa el formato
 anterior; consulta la [solución de problemas](troubleshooting.md#el-manifiesto-usa-el-formato-anterior).
 
-## `cerne skill install <codex|claude|gemini> [cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish]`
+## `cerne skill install <codex|claude|antigravity> [cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish]`
 
-Sin argumento de skill, instala todo el portafolio compatible en el perfil del agente del
-usuario actual. Codex y Claude reciben `cerne-context`, `cerne-product-discovery` y
-`cerne-git-workflow`; Gemini recibe `cerne-git-workflow`. Todos los agentes reciben también la skill
-de terceros `repo-polish`. Con argumento de skill, instala
-exactamente esa skill. Los destinos son
-`~/.codex/skills/<skill>`, `~/.claude/skills/<skill>` o
-`~/.gemini/skills/<skill>`.
+Sin argumento de skill, instala todo el portafolio compatible en el perfil del agente del usuario
+actual. Codex y Claude reciben `cerne-context`, `cerne-product-discovery` y `cerne-git-workflow`;
+Antigravity recibe `cerne-git-workflow`. Todos los agentes reciben también la skill de terceros
+`repo-polish`. Con argumento de skill, instala exactamente esa skill. Los destinos son
+`~/.codex/skills/<skill>`, `~/.claude/skills/<skill>` o `~/.gemini/config/skills/<skill>`.
 
 `cerne-product-discovery` evalúa críticamente ideas de producto y features sin crear archivos ni
-iniciar un workflow por defecto. Cuando una idea está lista y Spec Kit está configurado, solicita
-una autorización nueva antes de entregar el resumen mínimo del descubrimiento a `speckit-specify`.
-La skill no está disponible para Gemini en esta versión porque el puente Spec Kit de Cerne soporta
-Codex y Claude.
+iniciar un workflow por defecto. Cuando una idea está lista y Spec Kit está configurado, solicita una
+autorización nueva antes de entregar el resumen mínimo del descubrimiento a `speckit-specify`. La skill
+no está disponible para Antigravity en esta versión porque el puente Spec Kit de Cerne soporta Codex y
+Claude.
 
 [`repo-polish`](https://github.com/WilliamSampaio/repo-polish) (versión 0.1.2, MIT) evalúa la presentación de un repositorio GitHub. No viene en
 el binario: Cerne la descarga con Git, sin usar credenciales, y solo la instala si el contenido
@@ -142,7 +140,7 @@ se ejecuta durante la instalación. Cerne nunca busca versiones más nuevas; una
 llega con una nueva release. Para usar la skill se necesita Python 3.11+, Git e internet.
 
 Si ya tienes `repo-polish`, Cerne compara el `metadata.version` de tu copia con la versión fijada.
-Busca en el perfil del agente, siguiendo enlaces simbólicos, y para Codex y Gemini también en
+Busca en el perfil del agente, siguiendo enlaces simbólicos, y para Codex y Antigravity también en
 `~/.agents/skills`, que ambos leen. Con la misma versión o una más nueva, Cerne usa tu copia, no
 descarga nada y devuelve estado `0`. Una copia más antigua, o sin versión legible, se mantiene intacta
 y se trata como fallo, según se describe abajo. Cerne no verifica ni actualiza copias que no instaló.
@@ -410,9 +408,9 @@ Estado 0: éxito o ayuda. Estado 1: fallo operativo o definición inválida. Est
 
 ## `cerne runtime <list|set|unset|add|remove|block|unblock>`
 
-Elige qué agente cumple cada rol. Codex, Claude y Gemini son compatibles; se pueden declarar otras
-herramientas. Un rol sin runtime lo cumple el propio chat. Las elecciones se guardan solo en esta máquina, en
-`~/.cerne/delegation.json`, y nunca van al repositorio knowledge.
+Elige qué agente cumple cada rol. Codex, Claude y Antigravity son compatibles; se pueden declarar otras
+herramientas. Un rol sin runtime lo cumple el propio chat. Las elecciones se guardan solo en esta
+máquina, en `~/.cerne/delegation.json`, y nunca van al repositorio knowledge.
 
 | Comando | Efecto |
 | --- | --- |
@@ -426,9 +424,12 @@ herramientas. Un rol sin runtime lo cumple el propio chat. Las elecciones se gua
 Sin `--workspace`, `set` y `unset` se aplican a todos los workspaces. Con él, se aplican al actual y
 prevalecen. Sin `--model`, Codex usa `gpt-6-sol`; los demás usan su propio valor predeterminado.
 
-Sin `--effort`, Codex y Claude usan el nivel de esfuerzo `medium`, sea cual sea el modelo. Este nivel
-prevalece sobre el del `config.toml` de Codex y el de la variable `CLAUDE_CODE_EFFORT_LEVEL`. Gemini no tiene
-nivel de esfuerzo en Cerne, así que `set` rechaza `--effort` para él, con `runtime-effort-unsupported`.
+Sin `--effort`, Codex y Claude usan `medium` con cualquier modelo. El nivel que usa Cerne prevalece
+sobre el del `config.toml` de Codex y el de la variable `CLAUDE_CODE_EFFORT_LEVEL`. Antigravity usa
+`medium` salvo si el nombre del modelo termina en un nivel, como `gemini-4-hydrogen-high`; entonces usa
+ese nivel. `--effort` funciona con Antigravity. Si pides un nivel distinto del sufijo del modelo, se
+rechaza con `runtime-effort-conflict`. En `runtime list` y `pipeline show`, un modelo Antigravity que
+termina en su nivel de esfuerzo muestra ese nivel una sola vez.
 
 Un runtime declarado es un comando que recibe la tarea, trabaja sin interacción en el repositorio del paso y
 escribe la respuesta en stdout. `--` es obligatorio antes del comando, que es un nombre del `PATH` o una ruta
@@ -443,7 +444,7 @@ cerne runtime set analyst codex
 cerne runtime set reviewer claude --model opus --effort high --workspace
 cerne runtime add my-tool -- my-tool run --model '{model}' '{task_file}'
 cerne runtime set implementer my-tool --model large
-cerne runtime block gemini
+cerne runtime block antigravity
 ```
 
 Cada runtime ofrece límites distintos, y `list` no los muestra:
@@ -452,18 +453,21 @@ Cada runtime ofrece límites distintos, y `list` no los muestra:
 | --- | --- | --- | --- |
 | Codex | Su sandbox impide escribir; puede leer otros archivos de la máquina | Su sandbox limita la escritura al repositorio; puede leer otros archivos de la máquina | `reads-not-contained` |
 | Claude | Lee solo el repositorio y las referencias | Las ediciones se limitan al repositorio y se deniegan los comandos Git que escriben, pero los comandos de shell alcanzan otros archivos | Al escribir: `reads-not-contained` y `shell-writes-not-contained` |
-| Gemini | Usa el modo de aprobación `default` | Usa el modo de aprobación `auto_edit` | `reads-not-contained` y `shell-writes-not-contained` |
+| Antigravity | Lee archivos; los permisos que Cerne pasa a `agy` deniegan ediciones y comandos, así que como revisor no puede ejecutar `git diff` ni pruebas | Las ediciones quedan en el repositorio. Los comandos se ejecutan en el sandbox de `agy` y pueden usar la carpeta temporal del sistema. Las escrituras directas en Git se deniegan; las opciones Git antes del verbo solo las detecta Cerne en la revisión posterior al paso. | `reads-not-contained` |
 | Declarado | Ningún límite garantizado | Ningún límite garantizado | `reads-not-contained` y `shell-writes-not-contained` |
 
 `reads-not-contained` significa que el agente puede leer archivos fuera del repositorio y de las referencias;
 `shell-writes-not-contained`, que los comandos que ejecuta pueden escribir fuera del repositorio. En Linux,
 con `bwrap` y `socat` instalados, un paso que escribe con Claude usa un sandbox adicional, que reduce ese
-alcance sin eliminarlo; sin ellos, la escritura también funciona. El soporte de Gemini sigue su documentación
-y no se probó con la herramienta real. En él, la referencia a un archivo de knowledge da acceso al directorio
-completo de ese archivo.
+alcance sin eliminarlo; sin ellos, la escritura también funciona.
 
-**Privacidad:** la tarea y los archivos que lee un agente pueden enviarse al proveedor de su runtime. Usa
-`block` para impedir un runtime en un workspace.
+Antigravity ejecuta `agy`. Instálalo e inicia sesión primero. Se comprobó con `agy` 1.5.31 real en
+Linux; Windows y macOS siguen su documentación. Las copias antiguas en `~/.gemini/skills` no se usan ni
+se cuentan; puedes borrarlas.
+
+**Privacidad:** la tarea y los archivos que lee un agente pueden enviarse al proveedor de su runtime.
+Usa `block` para impedir un runtime en un workspace. `agy` guarda la conversación en tu máquina, en
+`~/.gemini/antigravity-cli`. Cerne no encontró ninguna opción para desactivarlo.
 
 Estado 0: éxito o ayuda. Estado 1: fallo operativo. Estado 2: uso inválido.
 
@@ -532,23 +536,23 @@ Imprime en stdout un script de completion de shell que completa los nombres de s
 además de la segunda palabra de `config` (`set`/`get`/`unset`), `skill` (`install`), `workflow`
 (`setup`), `git` (`inspect`), `origin` (`set`/`unset`), `triage`
 (`install`/`uninstall`/`on`/`off`/`accept`/`status`), `pipeline` (`list`/`show`/`role`/`validate`),
-`runtime` (`list`/`set`/`unset`/`add`/`remove`/`block`/`unblock`) y `delegate` (`read`/`write`). Después
-de `origin set` u `origin unset`, sugiere solo `source` (el repositorio principal). También completa un
-tercer y, cuando aplica, un cuarto nivel en los demás puntos de vocabulario cerrado: `language` después
-de `config set|get|unset`; el runtime (`codex`/`claude`/`gemini`) después de `skill install`, y el nombre
-de la skill después de eso (según el runtime elegido — `cerne-context`, `cerne-product-discovery`,
-`cerne-git-workflow` y `repo-polish` para `codex`/`claude`; `cerne-git-workflow` y `repo-polish` para
-`gemini`); y el runtime después de la flag `--runtime` en `workflow setup --runtime` y `git inspect
---runtime`. Para el triaje, sugiere `codex` y `claude` después de `triage install|uninstall`; los flujos
-iniciales después de `pipeline show`; los roles iniciales después de `pipeline role` y `runtime
-set|unset`; y `codex`, `claude` y `gemini` después de `runtime block|unblock` y `runtime set <rol>`. Tus
-propios flujos y roles y los runtimes declarados no se sugieren, porque la completion no lee archivos.
-Otras flags y argumentos libres (rutas, nombres de proyecto) no se completan. En zsh, el ítem resaltado
-en la lista de sugerencias muestra una descripción de una línea en el idioma efectivo de la invocación;
-bash no tiene descripción por ítem en su API de completion. Cárgalo en la sesión actual con `eval
-"$(cerne completion bash)"` o `eval "$(cerne completion zsh)"`; para persistirlo, agrega la misma salida
-al archivo de inicio de tu shell (`~/.bashrc` o `~/.zshrc`) tú mismo — Cerne nunca escribe en ese
-archivo. No requiere un workspace inicializado. Un shell no soportado o ausente falla como uso inválido
-con status 2.
+`runtime` (`list`/`set`/`unset`/`add`/`remove`/`block`/`unblock`) y `delegate` (`read`/`write`).
+Después de `origin set` u `origin unset`, sugiere solo `source` (el repositorio principal). También
+completa un tercer y, cuando aplica, un cuarto nivel en los demás puntos de vocabulario cerrado:
+`language` después de `config set|get|unset`; el runtime (`codex`/`claude`/`antigravity`) después de
+`skill install`, y el nombre de la skill después de eso (según el runtime elegido — `cerne-context`,
+`cerne-product-discovery`, `cerne-git-workflow` y `repo-polish` para `codex`/`claude`;
+`cerne-git-workflow` y `repo-polish` para `antigravity`); y el runtime después de la flag `--runtime`
+en `workflow setup --runtime` y `git inspect --runtime`. Para el triaje, sugiere `codex` y `claude`
+después de `triage install|uninstall`; los flujos iniciales después de `pipeline show`; los roles
+iniciales después de `pipeline role` y `runtime set|unset`; y `codex`, `claude` y `antigravity` después
+de `runtime block|unblock` y `runtime set <rol>`. Tus propios flujos y roles y los runtimes declarados
+no se sugieren, porque la completion no lee archivos. Otras flags y argumentos libres (rutas, nombres
+de proyecto) no se completan. En zsh, el ítem resaltado en la lista de sugerencias muestra una
+descripción de una línea en el idioma efectivo de la invocación; bash no tiene descripción por ítem en
+su API de completion. Cárgalo en la sesión actual con `eval "$(cerne completion bash)"` o `eval
+"$(cerne completion zsh)"`; para persistirlo, agrega la misma salida al archivo de inicio de tu shell
+(`~/.bashrc` o `~/.zshrc`) tú mismo — Cerne nunca escribe en ese archivo. No requiere un workspace
+inicializado. Un shell no soportado o ausente falla como uso inválido con status 2.
 
 <!-- END AUTO-GENERATED -->

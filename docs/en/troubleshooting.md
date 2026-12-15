@@ -123,9 +123,9 @@ recovery.
 
 ## The agent skill package is unavailable
 
-`error: the embedded official cerne-skills package is unavailable` means the embedded package could
-not be materialized or validated. Check access to the system temporary directory and reinstall
-Cerne before retrying `cerne skill install <codex|claude|gemini>`.
+`error: the embedded official cerne-skills package is unavailable` means the embedded package could not
+be materialized or validated. Check access to the system temporary directory and reinstall Cerne before
+retrying `cerne skill install <codex|claude|antigravity>`.
 
 ## Triage is installed in Codex but has never acted
 

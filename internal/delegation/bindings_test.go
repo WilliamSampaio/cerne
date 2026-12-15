@@ -52,7 +52,7 @@ func TestResolveCodexDefaultModel(t *testing.T) {
 		{"", "implementer", Binding{Runtime: "codex", Model: "chosen"}},
 		{root, "implementer", Binding{Runtime: "codex", Model: "workspace-model"}},
 		{"", "reviewer", Binding{Runtime: "claude"}},
-		{"", "advisor", Binding{Runtime: "gemini"}},
+		{"", "advisor", Binding{Runtime: "antigravity"}},
 		{"", "custom", Binding{Runtime: "mine"}},
 	} {
 		if err := settings.Bind(entry.root, entry.agent, entry.binding); err != nil {
@@ -70,7 +70,7 @@ func TestResolveCodexDefaultModel(t *testing.T) {
 		{root, "implementer", ResolvedBinding{Binding{Runtime: "codex", Model: "workspace-model", Effort: DefaultEffort}, OriginWorkspace}, true},
 		{other, "implementer", ResolvedBinding{Binding{Runtime: "codex", Model: "chosen", Effort: DefaultEffort}, OriginGlobal}, true},
 		{root, "reviewer", ResolvedBinding{Binding{Runtime: "claude", Effort: DefaultEffort}, OriginGlobal}, true},
-		{root, "advisor", ResolvedBinding{Binding{Runtime: "gemini"}, OriginGlobal}, true},
+		{root, "advisor", ResolvedBinding{Binding{Runtime: "antigravity", Effort: DefaultEffort}, OriginGlobal}, true},
 		{root, "custom", ResolvedBinding{Binding{Runtime: "mine"}, OriginGlobal}, true},
 		{root, "unbound", ResolvedBinding{Origin: OriginGlobal}, false},
 	} {
@@ -125,7 +125,7 @@ func TestEffortByRuntimeAndScope(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, runtime := range []string{"gemini", "without", "first"} {
+	for _, runtime := range []string{"without", "first"} {
 		// O executável nunca é substituído, então {effort} nele não conta.
 		expectFailure(t, settings.Bind("", "analyst", Binding{Runtime: runtime, Effort: "high"}), "runtime-effort-unsupported", "", runtime)
 		expectFailure(t, settings.Bind(root, "analyst", Binding{Runtime: runtime, Effort: DefaultEffort}), "runtime-effort-unsupported", "", runtime)
@@ -133,7 +133,7 @@ func TestEffortByRuntimeAndScope(t *testing.T) {
 	if len(settings.Bindings) != 0 || len(settings.Workspaces) != 0 {
 		t.Fatalf("recusa alterou as ligações: %#v", settings)
 	}
-	for runtime, want := range map[string]string{"codex": "medium", "claude": "medium", "with": "medium", "gemini": "", "without": "", "first": ""} {
+	for runtime, want := range map[string]string{"codex": "medium", "claude": "medium", "with": "medium", "antigravity": "medium", "without": "", "first": ""} {
 		if err := settings.Bind("", "analyst", Binding{Runtime: runtime}); err != nil {
 			t.Fatal(err)
 		}
@@ -141,7 +141,7 @@ func TestEffortByRuntimeAndScope(t *testing.T) {
 			t.Errorf("%s: esforço = %q, armazenado = %q", runtime, got.Effort, settings.Bindings["analyst"].Effort)
 		}
 	}
-	for _, runtime := range []string{"codex", "claude", "with"} {
+	for _, runtime := range []string{"codex", "claude", "antigravity", "with"} {
 		for _, level := range EffortLevels {
 			if err := settings.Bind("", "analyst", Binding{Runtime: runtime, Effort: level}); err != nil {
 				t.Fatal(err)
@@ -165,6 +165,46 @@ func TestEffortByRuntimeAndScope(t *testing.T) {
 	}
 	if problem := settings.problem(); problem != "" {
 		t.Errorf("níveis aceitos são inválidos em %s", problem)
+	}
+}
+
+func TestAntigravityReplacesGemini(t *testing.T) {
+	settings := Settings{Version: 1}
+	if !settings.KnownRuntime("antigravity") || settings.KnownRuntime("gemini") {
+		t.Fatalf("known runtimes: %v", BuiltinRuntimes)
+	}
+	if err := settings.Bind("", "analyst", Binding{Runtime: "antigravity", Effort: "high"}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := settings.Resolve("", "analyst"); got.Effort != "high" {
+		t.Fatalf("effort = %q", got.Effort)
+	}
+}
+
+func TestAntigravityModelEffortSuffix(t *testing.T) {
+	settings := Settings{Version: 1}
+	for _, level := range EffortLevels {
+		model := "gemini-4-hydrogen-" + level
+		if err := settings.Bind("", "analyst", Binding{Runtime: "antigravity", Model: model}); err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := settings.Resolve("", "analyst"); got.Effort != level || settings.Bindings["analyst"].Effort != "" {
+			t.Errorf("%s: resolved = %q, stored = %q", model, got.Effort, settings.Bindings["analyst"].Effort)
+		}
+		if err := settings.Bind("", "analyst", Binding{Runtime: "antigravity", Model: model, Effort: level}); err != nil {
+			t.Errorf("same level %s: %v", level, err)
+		}
+		other := "high"
+		if level == other {
+			other = "xhigh"
+		}
+		expectFailure(t, settings.Bind("", "analyst", Binding{Runtime: "antigravity", Model: model, Effort: other}), "runtime-effort-conflict", "", model)
+	}
+	if err := settings.Bind("", "analyst", Binding{Runtime: "antigravity", Model: "gemini-4-hydrogen", Effort: "high"}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := settings.Resolve("", "analyst"); got.Effort != "high" {
+		t.Errorf("base model effort = %q", got.Effort)
 	}
 }
 
@@ -231,7 +271,7 @@ func TestDeclaredRuntimeModelRules(t *testing.T) {
 	}
 	// Um nome pronto declarado à mão continua sendo o runtime pronto.
 	settings.Runtimes["claude"] = CustomRuntime{Command: []string{"other", "{model}"}}
-	for _, binding := range []Binding{{Runtime: "with", Model: "m"}, {Runtime: "without"}, {Runtime: "claude"}, {Runtime: "gemini", Model: "m"}} {
+	for _, binding := range []Binding{{Runtime: "with", Model: "m"}, {Runtime: "without"}, {Runtime: "claude"}, {Runtime: "antigravity", Model: "m"}} {
 		if err := settings.Bind("", "analyst", binding); err != nil {
 			t.Errorf("%#v: %v", binding, err)
 		}

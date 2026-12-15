@@ -42,8 +42,8 @@ func TestInstallNamedProductDiscoverySkill(t *testing.T) {
 		})
 	}
 	home := t.TempDir()
-	if _, err := Install("gemini", Options{HomeDir: home, PackageDir: packageFixture(t, "1.0.0"), Skill: ProductDiscoverySkill}); err == nil {
-		t.Fatal("gemini should reject product discovery skill")
+	if _, err := Install("antigravity", Options{HomeDir: home, PackageDir: packageFixture(t, "1.0.0"), Skill: ProductDiscoverySkill}); err == nil {
+		t.Fatal("antigravity should reject product discovery skill")
 	}
 	if _, err := os.Stat(filepath.Join(home, ".cerne", "audit")); !os.IsNotExist(err) {
 		t.Fatalf("rejected product skill created audit: %v", err)
@@ -51,7 +51,7 @@ func TestInstallNamedProductDiscoverySkill(t *testing.T) {
 }
 
 func TestInstallNamedGitWorkflowSkill(t *testing.T) {
-	for _, agent := range []string{"codex", "claude", "gemini"} {
+	for _, agent := range []string{"codex", "claude", "antigravity"} {
 		t.Run(agent, func(t *testing.T) {
 			home := t.TempDir()
 			result, err := Install(agent, Options{HomeDir: home, PackageDir: packageFixture(t, "1.0.0"), Skill: GitWorkflowSkill})

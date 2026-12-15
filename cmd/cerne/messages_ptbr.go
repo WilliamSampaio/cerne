@@ -79,8 +79,9 @@ Alcance:
   sempre para o workspace atual. Um papel sem runtime é cumprido pelo próprio
   chat.
   Sem --model, o Codex usa gpt-6-sol; os demais usam o próprio padrão.
-  Sem --effort, o nível de esforço é medium, qualquer que seja o modelo. O
-  Gemini não tem nível de esforço no Cerne, e set recusa --effort para ele.
+  Sem --effort, o esforço é medium, exceto em modelos do Antigravity cujo
+  nome termina em um nível, como gemini-4-hydrogen-high. O modelo define o nível.
+  Comandos declarados sem {effort} não recebem nível de esforço.
 
 Privacidade:
   A tarefa e os arquivos que um agente lê podem ser enviados ao fornecedor dele.
@@ -214,7 +215,7 @@ Precedência:
 	messageConfigInvalid:                                      "erro: configuração de idioma inválida\ncorreção: use cerne --lang pt-BR config set language <en|pt-BR> para repará-la\n",
 	messageConfigWrite:                                        "erro: não foi possível atualizar a configuração do usuário\ncorreção: verifique as permissões de ~/.cerne e tente novamente\n",
 	messageHomeUnavailable:                                    "erro: não foi possível localizar o diretório pessoal\ncorreção: configure um diretório pessoal acessível\n",
-	"skill.usage":                                             "erro: argumento inválido\nuso: cerne skill install <codex|claude|gemini> [cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish]\n",
+	"skill.usage":                                             "erro: argumento inválido\nuso: cerne skill install <codex|claude|antigravity> [cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish]\n",
 	"skill.installed":                                         "Skill instalada: %s\n",
 	"skill.already":                                           "Skill já instalada: %s\n",
 	"skill.upgraded":                                          "Skill atualizada: %s\n",
@@ -318,8 +319,8 @@ Efeitos:
   Somente leitura. Não exige workspace inicializado e não lê nem grava
   nenhum arquivo.
 `,
-	"git.usage":                                         "erro: argumento inválido\nuso: cerne git inspect --runtime <codex|claude|gemini> --task <task-id> --json\n",
-	"git.inspect.usage":                                 "erro: argumento inválido\nuso: cerne git inspect --runtime <codex|claude|gemini> --task <task-id> --json\n",
+	"git.usage":                                         "erro: argumento inválido\nuso: cerne git inspect --runtime <codex|claude|antigravity> --task <task-id> --json\n",
+	"git.inspect.usage":                                 "erro: argumento inválido\nuso: cerne git inspect --runtime <codex|claude|antigravity> --task <task-id> --json\n",
 	"git.inspect.agent-deprecated":                      "aviso: --agent está depreciada; use --runtime %s\n",
 	"git.failure":                                       "erro: não foi possível consultar o Git do workspace\ncorreção: verifique o workspace e tente novamente\n",
 	"command.missing":                                   "erro: informe um comando\nuso: cerne <init|restore|doctor|status|link|workflow|context|skill|git|config>\n",
@@ -439,7 +440,7 @@ Efeitos:
 	"completion.desc.config.language":                   "A única chave que o config administra",
 	"completion.desc.agent.codex":                       "Runtime do agente Codex",
 	"completion.desc.agent.claude":                      "Runtime do agente Claude",
-	"completion.desc.agent.gemini":                      "Runtime do agente Gemini",
+	"completion.desc.agent.antigravity":                 "Runtime do agente Antigravity",
 	"completion.desc.skillname.cerne-context":           "Skill de contexto estrutural do workspace",
 	"completion.desc.skillname.cerne-product-discovery": "Skill de avaliação de ideias de produto e feature",
 	"completion.desc.skillname.repo-polish":             "Skill de terceiros que avalia a apresentação de repositórios GitHub",

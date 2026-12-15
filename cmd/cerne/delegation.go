@@ -159,6 +159,10 @@ func executorLabel(messages localizer, settings delegation.Settings, root, agent
 	}
 	label := binding.Runtime
 	options := slices.DeleteFunc([]string{binding.Model, binding.Effort}, func(value string) bool { return value == "" })
+	if binding.Runtime == "antigravity" && binding.Model != "" && binding.Effort != "" &&
+		strings.HasSuffix(binding.Model, "-"+binding.Effort) {
+		options = options[:1]
+	}
 	if len(options) > 0 {
 		label += " (" + strings.Join(options, ", ") + ")"
 	}

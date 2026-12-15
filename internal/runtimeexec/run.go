@@ -4,6 +4,7 @@ package runtimeexec
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -63,12 +64,15 @@ type adapter struct {
 	environment func(Request) []string
 }
 
-var adapters = map[string]adapter{"codex": codex, "claude": claude, "gemini": gemini}
+var adapters = map[string]adapter{"codex": codex, "claude": claude, "antigravity": antigravity}
 
 // find devolve o adaptador e o executável. command é o comando declarado pelo usuário, ou nil; um nome
 // com suporte pronto nunca o usa.
 func find(name string, command []string) (adapter, string) {
 	if builtin, ok := adapters[name]; ok {
+		if name == "antigravity" {
+			return builtin, "agy"
+		}
 		return builtin, name
 	}
 	if len(command) == 0 {
@@ -118,6 +122,12 @@ func Run(ctx context.Context, name string, declared []string, request Request) (
 		defer finish()
 	}
 	stdout, stderr := &limitedBuffer{limit: maxOutput}, &tailBuffer{limit: maxDiagnostic}
+	var output io.Writer = stdout
+	var results *resultLineBuffer
+	if name == "antigravity" {
+		results = &resultLineBuffer{}
+		output = results
+	}
 	command := exec.CommandContext(ctx, executable, adapter.arguments(request)...)
 	command.Dir = request.Repository
 	// Em uma variável repetida, vale o último valor.
@@ -126,15 +136,19 @@ func Run(ctx context.Context, name string, declared []string, request Request) (
 		command.Env = append(command.Env, adapter.environment(request)...)
 	}
 	command.Stdin = strings.NewReader(request.Task)
-	command.Stdout, command.Stderr = stdout, stderr
+	command.Stdout, command.Stderr = output, stderr
 	command.WaitDelay = killDelay
 	err = runTree(command)
 	result := Result{Diagnostic: strings.TrimSpace(strings.ToValidUTF8(string(stderr.data), ""))}
 	if ctx.Err() != nil {
 		return result, ctx.Err()
 	}
-	output, parseErr := adapter.parse(stdout.data)
-	result.Output = strings.TrimSpace(strings.ToValidUTF8(output, "�"))
+	if results != nil {
+		results.finish()
+		stdout.data = results.data
+	}
+	parsed, parseErr := adapter.parse(stdout.data)
+	result.Output = strings.TrimSpace(strings.ToValidUTF8(parsed, "�"))
 	if err != nil {
 		return result, err
 	}

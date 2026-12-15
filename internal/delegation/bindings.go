@@ -14,7 +14,7 @@ const (
 )
 
 // BuiltinRuntimes são os runtimes com suporte pronto.
-var BuiltinRuntimes = []string{"claude", "codex", "gemini"}
+var BuiltinRuntimes = []string{"antigravity", "claude", "codex"}
 
 // EffortLevels são os níveis de esforço aceitos, do menor ao maior.
 var EffortLevels = []string{"low", "medium", "high", "xhigh", "max"}
@@ -40,6 +40,11 @@ func (settings Settings) Resolve(root, agent string) (ResolvedBinding, bool) {
 	}
 	if ok && binding.Effort == "" && settings.acceptsEffort(binding.Runtime) {
 		binding.Effort = DefaultEffort
+		if binding.Runtime == "antigravity" {
+			if level := antigravityModelEffort(binding.Model); level != "" {
+				binding.Effort = level
+			}
+		}
 	}
 	return ResolvedBinding{Binding: binding, Origin: origin}, ok
 }
@@ -67,12 +72,21 @@ func (settings Settings) acceptsEffort(name string) bool {
 	if command := settings.Command(name); command != nil {
 		return usesPlaceholder(command, "{effort}")
 	}
-	return name == "codex" || name == "claude"
+	return name == "codex" || name == "claude" || name == "antigravity"
 }
 
 // usesPlaceholder não considera o executável, que nunca é substituído.
 func usesPlaceholder(command []string, placeholder string) bool {
 	return slices.ContainsFunc(command[1:], func(argument string) bool { return strings.Contains(argument, placeholder) })
+}
+
+func antigravityModelEffort(model string) string {
+	for _, level := range EffortLevels {
+		if strings.HasSuffix(model, "-"+level) {
+			return level
+		}
+	}
+	return ""
 }
 
 // Bind liga agent globalmente ou, com root, em um workspace.
@@ -92,6 +106,11 @@ func (settings *Settings) Bind(root, agent string, binding Binding) error {
 	}
 	if binding.Effort != "" && !settings.acceptsEffort(binding.Runtime) {
 		return Failure{Code: "runtime-effort-unsupported", Detail: binding.Runtime}
+	}
+	if binding.Runtime == "antigravity" && binding.Effort != "" {
+		if level := antigravityModelEffort(binding.Model); level != "" && level != binding.Effort {
+			return Failure{Code: "runtime-effort-conflict", Detail: binding.Model}
+		}
 	}
 	if root == "" {
 		if settings.Bindings == nil {

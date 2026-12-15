@@ -46,77 +46,6 @@ func expectEmpty(t *testing.T, dir string) {
 	}
 }
 
-func TestGeminiArguments(t *testing.T) {
-	repository, reference, comma := t.TempDir(), t.TempDir(), filepath.Join(t.TempDir(), "a,b")
-	if err := os.Mkdir(comma, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	file, second := filepath.Join(reference, "file.md"), filepath.Join(reference, "second.md")
-	for _, path := range []string{file, second, filepath.Join(comma, "file.md")} {
-		if err := os.WriteFile(path, nil, 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	base := func(mode string, extra ...string) []string {
-		return append([]string{"-p", geminiPrompt, "--output-format", "json", "--approval-mode", mode}, extra...)
-	}
-	for name, test := range map[string]struct {
-		request Request
-		want    []string
-	}{
-		"leitura":         {Request{}, base("default")},
-		"escrita":         {Request{Write: true}, base("auto_edit")},
-		"modelo":          {Request{Model: "any/model"}, base("default", "-m", "any/model")},
-		"diretório":       {Request{References: []string{reference}}, base("default", "--include-directories", reference)},
-		"arquivo":         {Request{References: []string{file}}, base("default", "--include-directories", reference)},
-		"mesmo diretório": {Request{References: []string{file, reference, second}}, base("default", "--include-directories", reference)},
-		"vírgula":         {Request{References: []string{comma, filepath.Join(comma, "file.md"), reference}}, base("default", "--include-directories", reference)},
-		"tudo": {Request{Write: true, Model: "m", References: []string{reference, filepath.Dir(comma)}},
-			base("auto_edit", "-m", "m", "--include-directories", reference, "--include-directories", filepath.Dir(comma))},
-	} {
-		t.Run(name, func(t *testing.T) {
-			installFake(t, "gemini", "echo")
-			test.request.Repository, test.request.Task = repository, "linha 1\n\"linha\" $2"
-			got := runEcho(t, "gemini", nil, test.request)
-			if !slices.Equal(got.Args, test.want) || got.Task != test.request.Task || got.Delegation != "1" {
-				t.Fatalf("recebido = %#v", got)
-			}
-			for _, refused := range []string{"plan", "yolo", "--yolo", "-y", "--skip-trust"} {
-				if slices.Contains(got.Args, refused) {
-					t.Errorf("argumento proibido %q", refused)
-				}
-			}
-		})
-	}
-}
-
-func TestGeminiParse(t *testing.T) {
-	for name, test := range map[string]struct{ output, want, failure string }{
-		"sucesso":      {`{"response":"ok","stats":{}}`, "ok", ""},
-		"erro nulo":    {`{"response":"ok","error":null}`, "ok", ""},
-		"erro":         {"{\"error\": {\n\"message\": \"sem cota\" }}", `{"message":"sem cota"}`, `{"message":"sem cota"}`},
-		"erro longo":   {`{"error":{"m":"` + strings.Repeat("é", 5000) + `"}}`, "", "éé"},
-		"com ambos":    {`{"response":"parcial","error":{"code":1}}`, "parcial", `{"code":1}`},
-		"malformada":   {"not json", "", ErrNoResult.Error()},
-		"outro tipo":   {`{"response":1}`, "", ErrNoResult.Error()},
-		"vazia":        {"", "", ErrNoResult.Error()},
-		"sem resposta": {`{"stats":{}}`, "", ""},
-	} {
-		t.Run(name, func(t *testing.T) {
-			output, err := gemini.parse([]byte(test.output))
-			if name != "erro longo" && output != test.want {
-				t.Errorf("resposta = %q", output)
-			}
-			if (err != nil) != (test.failure != "") || err != nil && !strings.Contains(err.Error(), test.failure) {
-				t.Errorf("erro = %v", err)
-			}
-			if err != nil && len([]rune(err.Error())) > maxDiagnostic+100 {
-				t.Errorf("erro não foi encurtado: %d", len(err.Error()))
-			}
-		})
-	}
-}
-
 func TestDeclaredCommandArguments(t *testing.T) {
 	parent := t.TempDir()
 	// O caminho contém o texto de outro marcador e caracteres que um shell interpretaria.
@@ -164,7 +93,7 @@ func TestDeclaredCommandEffort(t *testing.T) {
 }
 
 func TestEffortIsRefusedBeforeStarting(t *testing.T) {
-	for name, command := range map[string][]string{"gemini": nil, "mine": {"mine", "x"}} {
+	for name, command := range map[string][]string{"mine": {"mine", "x"}} {
 		for _, write := range []bool{false, true} {
 			installFake(t, name, "echo")
 			result, err := Run(context.Background(), name, command, Request{Repository: t.TempDir(), Effort: "high", Write: write})

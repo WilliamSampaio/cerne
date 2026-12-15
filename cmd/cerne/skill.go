@@ -12,8 +12,8 @@ import (
 const skillHelp = `Instala o portfólio de skills do Cerne no perfil do agente.
 
 Uso:
-  cerne skill install <codex|claude|gemini>
-  cerne skill install <codex|claude|gemini> <cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish>
+  cerne skill install <codex|claude|antigravity>
+  cerne skill install <codex|claude|antigravity> <cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish>
   cerne skill install --help
   cerne skill --help
 
@@ -34,7 +34,7 @@ Skill de terceiros:
   revisão e a integridade fixadas nesta versão antes de instalar. Nada dela é
   executado na instalação. Para usá-la é preciso Python 3.11+, Git e internet.
   Se você já tem a mesma versão ou uma mais nova no perfil do agente, ou em
-  ~/.agents/skills para codex e gemini, o Cerne usa a sua cópia e não baixa nada.
+  ~/.agents/skills para codex e antigravity, o Cerne usa a sua cópia e não baixa nada.
   Sem o nome de uma skill, ela é instalada depois das oficiais; se falhar, as
   oficiais permanecem e o comando avisa em stderr com status 0. Pedida pelo
   nome, a falha retorna status 1.
@@ -46,8 +46,10 @@ Destinos:
   claude: ~/.claude/skills/cerne-product-discovery
   codex:  ~/.codex/skills/cerne-git-workflow
   claude: ~/.claude/skills/cerne-git-workflow
-  gemini: ~/.gemini/skills/cerne-git-workflow
-  todos:  ~/.<agente>/skills/repo-polish
+  antigravity: ~/.gemini/config/skills/cerne-git-workflow
+  codex:  ~/.codex/skills/repo-polish
+  claude: ~/.claude/skills/repo-polish
+  antigravity: ~/.gemini/config/skills/repo-polish
 
 Saídas:
   Sucesso e ajuda usam stdout. Falhas usam stderr.
@@ -61,7 +63,7 @@ Efeitos:
 Exemplos:
   cerne skill install codex
   cerne skill install claude cerne-product-discovery
-  cerne skill install gemini cerne-git-workflow
+  cerne skill install antigravity cerne-git-workflow
   cerne skill install claude repo-polish
 `
 

@@ -55,8 +55,8 @@
           "installTarget": "~/.claude/skills/cerne-git-workflow",
           "invoke": "/cerne-git-workflow"
         },
-        "gemini": {
-          "installTarget": "~/.gemini/skills/cerne-git-workflow"
+        "antigravity": {
+          "installTarget": "~/.gemini/config/skills/cerne-git-workflow"
         }
       },
       "requires": {

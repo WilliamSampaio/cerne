@@ -132,22 +132,22 @@ func TestBashCompletionSuggestsThirdAndFourthLevelValues(t *testing.T) {
 		{"cerne config unset", 3, []string{"language"}},
 		{"cerne origin set", 3, []string{"source"}},
 		{"cerne origin unset", 3, []string{"source"}},
-		{"cerne skill install", 3, []string{"claude", "codex", "gemini"}},
+		{"cerne skill install", 3, []string{"claude", "codex", "antigravity"}},
 		{"cerne skill install codex", 4, []string{"cerne-context", "cerne-git-workflow", "cerne-product-discovery", "repo-polish"}},
 		{"cerne skill install claude", 4, []string{"cerne-context", "cerne-git-workflow", "cerne-product-discovery", "repo-polish"}},
-		{"cerne skill install gemini", 4, []string{"cerne-git-workflow", "repo-polish"}},
-		{"cerne workflow setup --runtime", 4, []string{"claude", "codex", "gemini"}},
-		{"cerne git inspect --runtime", 4, []string{"claude", "codex", "gemini"}},
+		{"cerne skill install antigravity", 4, []string{"cerne-git-workflow", "repo-polish"}},
+		{"cerne workflow setup --runtime", 4, []string{"claude", "codex", "antigravity"}},
+		{"cerne git inspect --runtime", 4, []string{"claude", "codex", "antigravity"}},
 		{"cerne triage install", 3, []string{"claude", "codex"}},
 		{"cerne triage uninstall", 3, []string{"claude", "codex"}},
 		{"cerne pipeline show", 3, []string{"question", "fix", "improvement", "idea"}},
 		{"cerne pipeline role", 3, []string{"advisor", "analyst", "implementer", "reviewer"}},
 		{"cerne runtime set", 3, []string{"advisor", "analyst", "implementer", "reviewer"}},
 		{"cerne runtime unset", 3, []string{"advisor", "analyst", "implementer", "reviewer"}},
-		{"cerne runtime block", 3, []string{"claude", "codex", "gemini"}},
-		{"cerne runtime unblock", 3, []string{"claude", "codex", "gemini"}},
-		{"cerne runtime set analyst", 4, []string{"claude", "codex", "gemini"}},
-		{"cerne runtime set my-role", 4, []string{"claude", "codex", "gemini"}},
+		{"cerne runtime block", 3, []string{"claude", "codex", "antigravity"}},
+		{"cerne runtime unblock", 3, []string{"claude", "codex", "antigravity"}},
+		{"cerne runtime set analyst", 4, []string{"claude", "codex", "antigravity"}},
+		{"cerne runtime set my-role", 4, []string{"claude", "codex", "antigravity"}},
 	}
 	for _, c := range cases {
 		want := append([]string(nil), c.want...)
@@ -222,8 +222,8 @@ func TestZshCompletionSuggestsTriageValues(t *testing.T) {
 			{"chats", third, `"triage install"|"triage uninstall") values=(`, "agent.", []string{"claude", "codex"}},
 			{"flows", third, `"pipeline show") values=(`, "flow.", []string{"question", "fix", "improvement", "idea"}},
 			{"roles", third, `"pipeline role"|"runtime set"|"runtime unset") values=(`, "role.", []string{"advisor", "analyst", "implementer", "reviewer"}},
-			{"blocked", third, `"runtime block"|"runtime unblock") values=(`, "agent.", []string{"codex", "claude", "gemini"}},
-			{"bound", fourth, "${words[2]} == runtime && ${words[3]} == set ]]; then\n      values=(", "agent.", []string{"codex", "claude", "gemini"}},
+			{"blocked", third, `"runtime block"|"runtime unblock") values=(`, "agent.", []string{"codex", "claude", "antigravity"}},
+			{"bound", fourth, "${words[2]} == runtime && ${words[3]} == set ]]; then\n      values=(", "agent.", []string{"codex", "claude", "antigravity"}},
 		} {
 			_, block, found := strings.Cut(c.section, c.opening)
 			block, _, _ = strings.Cut(block, "\n      )")
@@ -293,7 +293,7 @@ func TestZshCompletionContainsSubcommandsAndIsValidSyntax(t *testing.T) {
 			t.Errorf("zshCompletionScriptText não contém a ação de segundo nível %q", action)
 		}
 	}
-	for _, value := range []string{"language", "codex", "claude", "gemini",
+	for _, value := range []string{"language", "codex", "claude", "antigravity",
 		"cerne-context", "cerne-product-discovery", "cerne-git-workflow", "repo-polish"} {
 		if !strings.Contains(script, value) {
 			t.Errorf("zshCompletionScriptText não contém o valor de terceiro/quarto nível %q", value)

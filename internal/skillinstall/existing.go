@@ -18,7 +18,7 @@ type existingCopy struct {
 // wins; otherwise the first one found is returned.
 func findExisting(home, agent, skill, destination, minimum string) (existingCopy, bool) {
 	paths := []string{destination}
-	if agent == "codex" || agent == "gemini" {
+	if agent == "codex" || agent == "antigravity" {
 		// Folder shared by agents; Claude does not read it.
 		paths = append(paths, filepath.Join(home, ".agents", "skills", skill))
 	}

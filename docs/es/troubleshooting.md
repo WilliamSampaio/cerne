@@ -125,9 +125,9 @@ durante la recuperación.
 
 ## El paquete de la skill del agente no está disponible
 
-`error: the embedded official cerne-skills package is unavailable` significa que el paquete
-incorporado no pudo materializarse o validarse. Comprueba el acceso al directorio temporal del
-sistema y reinstala Cerne antes de repetir `cerne skill install <codex|claude|gemini>`.
+`error: the embedded official cerne-skills package is unavailable` significa que el paquete incorporado
+no pudo materializarse o validarse. Comprueba el acceso al directorio temporal del sistema y reinstala
+Cerne antes de repetir `cerne skill install <codex|claude|antigravity>`.
 
 ## El triaje está instalado en Codex, pero nunca actuó
 

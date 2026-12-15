@@ -132,11 +132,10 @@ curl --proto '=https' --tlsv1.2 -fsSL \
   sh -s -- --runtime codex
 ```
 
-`--runtime codex` and `--runtime claude` install every compatible official skill; `--runtime gemini`
-installs the Git workflow skill. All of them also receive the third-party skill
-[`repo-polish`](https://github.com/WilliamSampaio/repo-polish), downloaded in a pinned version.
-If Cerne is already installed, run
-`cerne skill install <codex|claude|gemini>` instead.
+`--runtime codex` and `--runtime claude` install every compatible official skill; `--runtime
+antigravity` installs the Git workflow skill. All of them also receive the third-party skill
+[`repo-polish`](https://github.com/WilliamSampaio/repo-polish), downloaded in a pinned version. If
+Cerne is already installed, run `cerne skill install <codex|claude|antigravity>` instead.
 
 ## Restore an existing workspace
 
@@ -188,9 +187,10 @@ Run the commands in the root of the workspace:
    ```
 
    The agent must appear as `available`. This means that its command was found, not that you are signed
-   in. A role without a runtime is performed by the chat itself. `claude` and `gemini` can also be chosen;
-   Gemini support follows its documentation and was not tested with the real tool. Add `--model` to choose
-   the model and, except for Gemini, `--effort` to choose the effort level.
+   in. A role without a runtime is performed by the chat itself. `claude` and `antigravity` can also be
+   chosen; Antigravity runs `agy`. Install it and sign in first. It was checked with real `agy` 1.5.31
+   on Linux; Windows and macOS follow its documentation. Add `--model` to choose the model and
+   `--effort` to choose the effort level.
 
 4. Open a new chat in the root of the workspace and ask for a correction in plain words, for example: "The
    discount is applied twice. Fix it." The chat says which flow it chose and asks for your approval before

@@ -132,11 +132,10 @@ curl --proto '=https' --tlsv1.2 -fsSL \
   sh -s -- --runtime codex
 ```
 
-`--runtime codex` e `--runtime claude` instalam todas as skills oficiais compatíveis; `--runtime gemini`
-instala a skill de fluxo Git. Todos também recebem a skill de terceiros
-[`repo-polish`](https://github.com/WilliamSampaio/repo-polish), baixada em versão fixada.
-Se o Cerne já estiver instalado, rode
-`cerne skill install <codex|claude|gemini>`.
+`--runtime codex` e `--runtime claude` instalam todas as skills oficiais compatíveis; `--runtime
+antigravity` instala a skill de fluxo Git. Todos também recebem a skill de terceiros
+[`repo-polish`](https://github.com/WilliamSampaio/repo-polish), baixada em versão fixada. Se o Cerne já
+estiver instalado, rode `cerne skill install <codex|claude|antigravity>`.
 
 ## Restaure um workspace existente
 
@@ -189,9 +188,9 @@ Execute os comandos na raiz do workspace:
 
    O agente deve aparecer como `disponível` (`available` em inglês). Isso indica que o comando dele foi
    encontrado, não que o login foi feito. Um papel sem runtime é cumprido pelo próprio chat. Também é
-   possível escolher `claude` e `gemini`; o suporte ao Gemini segue a documentação dele e não foi testado
-   com a ferramenta real. Acrescente `--model` para escolher o modelo e, exceto no Gemini, `--effort` para
-   escolher o nível de esforço.
+   possível escolher `claude` e `antigravity`. O Antigravity executa `agy`. Instale-o e faça login
+   antes. Ele foi verificado com o `agy` 1.5.31 real no Linux; Windows e macOS seguem a documentação
+   dele. Acrescente `--model` para escolher o modelo e `--effort` para escolher o nível de esforço.
 
 4. Abra um chat novo na raiz do workspace e peça uma correção em palavras simples, por exemplo: "O
    desconto está sendo aplicado duas vezes. Corrija." O chat diz qual fluxo escolheu e pede sua aprovação

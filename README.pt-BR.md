@@ -293,11 +293,10 @@ curl --proto '=https' --tlsv1.2 -fsSL \
   sh -s -- --runtime codex
 ```
 
-`--runtime codex` e `--runtime claude` instalam todas as skills oficiais compatíveis. `--runtime gemini`
-instala a skill de fluxo Git. Todos também recebem a skill de terceiros
-[`repo-polish`](https://github.com/WilliamSampaio/repo-polish), baixada em versão fixada.
-Se o Cerne já estiver instalado, rode
-`cerne skill install <codex|claude|gemini>`.
+`--runtime codex` e `--runtime claude` instalam todas as skills oficiais compatíveis. `--runtime
+antigravity` instala a skill de fluxo Git. Todos também recebem a skill de terceiros
+[`repo-polish`](https://github.com/WilliamSampaio/repo-polish), baixada em versão fixada. Se o Cerne já
+estiver instalado, rode `cerne skill install <codex|claude|antigravity>`.
 
 ### 8. Faça a triagem de pedidos e delegue a agentes (opcional)
 
@@ -311,10 +310,10 @@ cerne triage status
 ```
 
 Depois, abra um chat novo na raiz do workspace e peça o que precisa. Para conversar no Codex, use
-`cerne triage install codex` e aprove o hook com `/hooks`. O Gemini também pode cumprir papéis; o
-suporte a ele segue a documentação e não foi testado com a ferramenta real. Veja
-[Delegue seu primeiro pedido](docs/pt-BR/getting-started.md#delegue-seu-primeiro-pedido) para o passo
-a passo completo.
+`cerne triage install codex` e aprove o hook com `/hooks`. O Antigravity também pode cumprir papéis
+pelo `agy`. Instale-o e faça login antes. Ele foi verificado com o `agy` 1.5.31 real no Linux; Windows
+e macOS seguem a documentação dele. Veja [Delegue seu primeiro
+pedido](docs/pt-BR/getting-started.md#delegue-seu-primeiro-pedido) para o passo a passo completo.
 
 ## Manifesto
 

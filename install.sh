@@ -33,7 +33,7 @@ esac
 usage() {
 	cat <<'EOF'
 Usage:
-  install.sh [--version <version>] [--runtime <codex|claude|gemini>]
+  install.sh [--version <version>] [--runtime <codex|claude|antigravity>]
   install.sh --help
 
 Installs cerne to ~/.local/bin/cerne without sudo.
@@ -125,7 +125,7 @@ while test "$#" -gt 0; do
 			test -z "$runtime" || fail "--runtime and --agent are mutually exclusive"
 			runtime=$2
 			case "$runtime" in
-				codex|claude|gemini) ;;
+				codex|claude|antigravity) ;;
 				*) fail "unsupported runtime: $runtime" ;;
 			esac
 			shift 2
@@ -135,7 +135,7 @@ while test "$#" -gt 0; do
 			test -z "$runtime" || fail "--runtime and --agent are mutually exclusive"
 			runtime=$2
 			case "$runtime" in
-				codex|claude|gemini) ;;
+				codex|claude|antigravity) ;;
 				*) fail "unsupported runtime: $runtime" ;;
 			esac
 			agent_deprecated=1

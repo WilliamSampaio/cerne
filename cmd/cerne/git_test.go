@@ -69,6 +69,8 @@ func TestCLIGitInspectUsageHelpAndFailures(t *testing.T) {
 		{"git"},
 		{"git", "inspect", "--runtime", "codex", "--json"},
 		{"git", "inspect", "--agent", "Codex", "--task", "task", "--json"},
+		{"git", "inspect", "--runtime", "gemini", "--task", "task", "--json"},
+		{"git", "inspect", "--agent", "gemini", "--task", "task", "--json"},
 		{"git", "inspect", "--runtime", "codex", "--task", "bad task", "--json"},
 		{"git", "merge"},
 	} {

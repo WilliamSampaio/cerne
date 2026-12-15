@@ -92,6 +92,39 @@ func TestCLIDelegateReadReturnsResultWithoutStoringIt(t *testing.T) {
 	}
 }
 
+func TestCLIDelegateAntigravityReadAndWrite(t *testing.T) {
+	fixture := newDelegationFixture(t)
+	name := "agy"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	data, err := os.ReadFile(filepath.Join(filepath.Dir(fixture.binary), "codex"+strings.TrimPrefix(name, "agy")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(filepath.Dir(fixture.binary), name), data, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct{ role, access, stage string }{
+		{"analyst", "read", "investigate"},
+		{"implementer", "write", "implement"},
+	} {
+		fixture.mustRun(t, "runtime", "set", test.role, "antigravity", "--model", "gemini-4-hydrogen-high")
+		args := []string{"delegate", test.access, "--pipeline", "fix", "--stage", test.stage, "--task", "SENTINEL-AGY"}
+		if test.access == "write" {
+			args = append(args, "--authorized", "requested")
+		}
+		status, stdout, stderr := fixture.run(t, fixture.root, nil, args...)
+		var result delegation.StepResult
+		if err := json.Unmarshal([]byte(stdout), &result); err != nil || status != 0 || stderr != "" || result.Status != "completed" || result.Runtime != "antigravity" || result.Effort != "high" || !strings.Contains(result.Result, "SENTINEL-AGY") || strings.Join(result.Limits, " ") != "reads-not-contained" {
+			t.Fatalf("%s: %d %q %q (%v)", test.access, status, stdout, stderr, err)
+		}
+		if record := readTestFile(t, filepath.Join(fixture.home, ".cerne", "audit", "delegation-"+result.ID+".json")); !strings.Contains(record, `"effort": "high"`) {
+			t.Errorf("audit effort: %s", record)
+		}
+	}
+}
+
 func TestCLIDelegatePassesCodexDefaults(t *testing.T) {
 	fixture := newDelegationFixture(t)
 	fixture.mustRun(t, "runtime", "set", "analyst", "codex")

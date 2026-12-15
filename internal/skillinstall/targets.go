@@ -16,7 +16,7 @@ const (
 var ErrInvalidAgent = errors.New("invalid agent")
 
 func SupportedRuntime(agent string) bool {
-	return agent == "codex" || agent == "claude" || agent == "gemini"
+	return agent == "codex" || agent == "claude" || agent == "antigravity"
 }
 
 func SupportedSkill(skill string) bool {
@@ -28,7 +28,7 @@ func SupportedSkills(agent string) []string {
 	switch agent {
 	case "codex", "claude":
 		return []string{SkillName, ProductDiscoverySkill, GitWorkflowSkill, RepoPolishSkill}
-	case "gemini":
+	case "antigravity":
 		return []string{GitWorkflowSkill, RepoPolishSkill}
 	default:
 		return nil
@@ -59,9 +59,9 @@ func TargetPath(home, runtime string, skill ...string) (string, error) {
 		return "", ErrInvalidAgent
 	}
 	parts := map[string][]string{
-		"codex":  {".codex", "skills", skillName},
-		"claude": {".claude", "skills", skillName},
-		"gemini": {".gemini", "skills", skillName},
+		"codex":       {".codex", "skills", skillName},
+		"claude":      {".claude", "skills", skillName},
+		"antigravity": {".gemini", "config", "skills", skillName},
 	}[runtime]
 	target := filepath.Join(append([]string{home}, parts...)...)
 	if inside, err := pathInside(home, target); err != nil || !inside {

@@ -134,11 +134,10 @@ curl --proto '=https' --tlsv1.2 -fsSL \
   sh -s -- --runtime codex
 ```
 
-`--runtime codex` y `--runtime claude` instalan todas las skills oficiales compatibles; `--runtime gemini`
-instala la skill de flujo Git. Todos reciben también la skill de terceros
-[`repo-polish`](https://github.com/WilliamSampaio/repo-polish), descargada en una versión fijada.
-Si Cerne ya está instalado, ejecuta
-`cerne skill install <codex|claude|gemini>`.
+`--runtime codex` y `--runtime claude` instalan todas las skills oficiales compatibles; `--runtime
+antigravity` instala la skill de flujo Git. Todos reciben también la skill de terceros
+[`repo-polish`](https://github.com/WilliamSampaio/repo-polish), descargada en una versión fijada. Si
+Cerne ya está instalado, ejecuta `cerne skill install <codex|claude|antigravity>`.
 
 ## Restaura un espacio de trabajo existente
 
@@ -189,10 +188,11 @@ Ejecuta los comandos en la raíz del workspace:
    cerne runtime list
    ```
 
-   El agente debe aparecer como `available`. Esto indica que se encontró su comando, no que hayas iniciado
-   sesión. Un rol sin runtime lo cumple el propio chat. También puedes elegir `claude` y `gemini`; el
-   soporte de Gemini sigue su documentación y no se probó con la herramienta real. Añade `--model` para
-   elegir el modelo y, salvo en Gemini, `--effort` para elegir el nivel de esfuerzo.
+   El agente debe aparecer como `available`. Esto indica que se encontró su comando, no que hayas
+   iniciado sesión. Un rol sin runtime lo cumple el propio chat. También puedes elegir `claude` y
+   `antigravity`; Antigravity ejecuta `agy`. Instálalo e inicia sesión primero. Se comprobó con `agy`
+   1.5.31 real en Linux; Windows y macOS siguen su documentación. Añade `--model` para elegir el modelo
+   y `--effort` para elegir el nivel de esfuerzo.
 
 4. Abre un chat nuevo en la raíz del workspace y pide una corrección con palabras sencillas, por ejemplo:
    "El descuento se aplica dos veces. Corrígelo". El chat dice qué flujo eligió y pide tu aprobación antes
