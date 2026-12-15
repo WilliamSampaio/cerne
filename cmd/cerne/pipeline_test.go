@@ -16,7 +16,9 @@ func TestCLIPipelineShowKnowledgeDocuments(t *testing.T) {
 	}
 	fixture.define(t, "product/ignore.txt", "content")
 	fixture.define(t, "product/.hidden.md", "content")
-	fixture.define(t, "product/bad\nname.md", "content")
+	if runtime.GOOS != "windows" {
+		fixture.define(t, "product/bad\nname.md", "content")
+	}
 	fixture.define(t, "product/price rule's.md", "content")
 	if err := os.Symlink(filepath.Join(fixture.root, "knowledge", "product", "regras-de-preco.md"), filepath.Join(fixture.root, "knowledge", "product", "link.md")); err != nil && runtime.GOOS != "windows" {
 		t.Fatal(err)
