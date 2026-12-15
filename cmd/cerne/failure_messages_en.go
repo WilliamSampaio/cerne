@@ -138,6 +138,7 @@ var englishFailureMessages = map[string]failureMessage{
 	"delegation.runtime-invalid":                  {"the name or command is invalid", "use lowercase letters, numbers and hyphens in the name, and a command in PATH or with an absolute path"},
 	"delegation.runtime-model-required":           {"the command of this runtime uses {model}, but no model was given", "repeat cerne runtime set with --model"},
 	"delegation.runtime-model-unsupported":        {"the command of this runtime does not use {model}, so the model would be ignored", "repeat cerne runtime set without --model, or declare the runtime with {model}"},
+	"delegation.runtime-effort-unsupported":       {"this runtime does not receive an effort level from Cerne, so it would be ignored", "repeat cerne runtime set without --effort, or use a declared runtime whose command has {effort}"},
 	"delegation.runtime-exists":                   {"the runtime already exists", "choose another name or remove it first"},
 	"delegation.runtime-in-use":                   {"a role still uses this runtime", "change the choice with cerne runtime set or unset"},
 	"delegation.runtime-unavailable":              {"the runtime is not installed or not supported in this version", "install it or choose another with cerne runtime set"},

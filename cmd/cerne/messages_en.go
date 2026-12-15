@@ -119,7 +119,8 @@ Example:
 
 Usage:
   cerne runtime list
-  cerne runtime set <role> <runtime> [--model <model>] [--workspace]
+  cerne runtime set <role> <runtime> [--model <model>]
+                    [--effort <low|medium|high|xhigh|max>] [--workspace]
   cerne runtime unset <role> [--workspace]
   cerne runtime add <name> -- <command> [arguments]
   cerne runtime remove <name>
@@ -132,23 +133,26 @@ Scope:
   unblock always apply to the current workspace. A role without a runtime is
   performed by the chat itself.
   Without --model, Codex uses gpt-6-sol; others use their own defaults.
+  Without --effort, the reasoning effort is medium, whatever the model. Gemini
+  has no effort setting in Cerne, so set refuses --effort for it.
 
 Privacy:
   The task and the files an agent reads may be sent to its vendor.
 
 Declared runtimes:
   add registers a command that receives the task and ends without interaction.
-  {model}, {repository} and {task_file} are replaced in the arguments. Without
-  {task_file}, the task is sent to stdin. Cerne cannot limit what it does.
-  The command is a name in PATH or an absolute path. set requires --model when
-  the command uses {model}, and refuses it otherwise.
+  {model}, {effort}, {repository} and {task_file} are replaced in the arguments.
+  Without {task_file}, the task is sent to stdin. Cerne cannot limit what the
+  command does. It is a name in PATH or an absolute path. set requires --model
+  when the command uses {model}, and refuses it otherwise. set accepts --effort
+  only when the command uses {effort}; without it, {effort} becomes medium.
 
 Output:
   Status 0: success or help; 1: operational failure; 2: invalid usage.
 
 Examples:
   cerne runtime set analyst codex
-  cerne runtime set reviewer claude --model opus --workspace
+  cerne runtime set reviewer claude --model opus --effort high --workspace
 `,
 	messageDelegateHelp: `Runs one stage of a flow in the agent bound to its role.
 

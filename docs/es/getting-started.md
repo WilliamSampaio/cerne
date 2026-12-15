@@ -191,7 +191,8 @@ Ejecuta los comandos en la raíz del workspace:
 
    El agente debe aparecer como `available`. Esto indica que se encontró su comando, no que hayas iniciado
    sesión. Un rol sin runtime lo cumple el propio chat. También puedes elegir `claude` y `gemini`; el
-   soporte de Gemini sigue su documentación y no se probó con la herramienta real.
+   soporte de Gemini sigue su documentación y no se probó con la herramienta real. Añade `--model` para
+   elegir el modelo y, salvo en Gemini, `--effort` para elegir el nivel de esfuerzo.
 
 4. Abre un chat nuevo en la raíz del workspace y pide una corrección con palabras sencillas, por ejemplo:
    "El descuento se aplica dos veces. Corrígelo". El chat dice qué flujo eligió y pide tu aprobación antes

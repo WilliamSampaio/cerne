@@ -17,6 +17,12 @@ const geminiPrompt = "Carry out the task above."
 // sem interação, ele passa sozinho para yolo quando o agente termina de planejar. --skip-trust também
 // não, porque carregaria configurações, hooks e servidores de um repositório em que o usuário não confiou.
 var gemini = adapter{
+	prepare: func(request *Request) (func(), error) {
+		if request.Effort != "" {
+			return nil, ErrEffortUnsupported
+		}
+		return func() {}, nil
+	},
 	arguments: func(request Request) []string {
 		mode := "default"
 		if request.Write {

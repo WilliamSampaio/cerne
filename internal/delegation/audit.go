@@ -25,6 +25,7 @@ type auditRecord struct {
 	Access        string      `json:"access"`
 	Runtime       string      `json:"runtime"`
 	Model         string      `json:"model,omitempty"`
+	Effort        string      `json:"effort,omitempty"`
 	Repository    string      `json:"repository"`
 	References    []string    `json:"references,omitempty"`
 	Authorization string      `json:"authorization"`

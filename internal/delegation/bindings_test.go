@@ -23,9 +23,9 @@ func TestBindingPrecedence(t *testing.T) {
 		root string
 		want ResolvedBinding
 	}{
-		{root, ResolvedBinding{Binding{Runtime: "claude"}, OriginWorkspace}},
-		{other, ResolvedBinding{Binding{Runtime: "codex", Model: "any/Model:1"}, OriginGlobal}},
-		{"", ResolvedBinding{Binding{Runtime: "codex", Model: "any/Model:1"}, OriginGlobal}},
+		{root, ResolvedBinding{Binding{Runtime: "claude", Effort: DefaultEffort}, OriginWorkspace}},
+		{other, ResolvedBinding{Binding{Runtime: "codex", Model: "any/Model:1", Effort: DefaultEffort}, OriginGlobal}},
+		{"", ResolvedBinding{Binding{Runtime: "codex", Model: "any/Model:1", Effort: DefaultEffort}, OriginGlobal}},
 	} {
 		if got, ok := settings.Resolve(test.root, "analyst"); !ok || got != test.want {
 			t.Errorf("%q: %#v", test.root, got)
@@ -64,12 +64,12 @@ func TestResolveCodexDefaultModel(t *testing.T) {
 		want        ResolvedBinding
 		bound       bool
 	}{
-		{root, "analyst", ResolvedBinding{Binding{Runtime: "codex", Model: DefaultCodexModel}, OriginWorkspace}, true},
-		{other, "analyst", ResolvedBinding{Binding{Runtime: "codex", Model: DefaultCodexModel}, OriginGlobal}, true},
-		{"", "analyst", ResolvedBinding{Binding{Runtime: "codex", Model: DefaultCodexModel}, OriginGlobal}, true},
-		{root, "implementer", ResolvedBinding{Binding{Runtime: "codex", Model: "workspace-model"}, OriginWorkspace}, true},
-		{other, "implementer", ResolvedBinding{Binding{Runtime: "codex", Model: "chosen"}, OriginGlobal}, true},
-		{root, "reviewer", ResolvedBinding{Binding{Runtime: "claude"}, OriginGlobal}, true},
+		{root, "analyst", ResolvedBinding{Binding{Runtime: "codex", Model: DefaultCodexModel, Effort: DefaultEffort}, OriginWorkspace}, true},
+		{other, "analyst", ResolvedBinding{Binding{Runtime: "codex", Model: DefaultCodexModel, Effort: DefaultEffort}, OriginGlobal}, true},
+		{"", "analyst", ResolvedBinding{Binding{Runtime: "codex", Model: DefaultCodexModel, Effort: DefaultEffort}, OriginGlobal}, true},
+		{root, "implementer", ResolvedBinding{Binding{Runtime: "codex", Model: "workspace-model", Effort: DefaultEffort}, OriginWorkspace}, true},
+		{other, "implementer", ResolvedBinding{Binding{Runtime: "codex", Model: "chosen", Effort: DefaultEffort}, OriginGlobal}, true},
+		{root, "reviewer", ResolvedBinding{Binding{Runtime: "claude", Effort: DefaultEffort}, OriginGlobal}, true},
 		{root, "advisor", ResolvedBinding{Binding{Runtime: "gemini"}, OriginGlobal}, true},
 		{root, "custom", ResolvedBinding{Binding{Runtime: "mine"}, OriginGlobal}, true},
 		{root, "unbound", ResolvedBinding{Origin: OriginGlobal}, false},
@@ -83,7 +83,7 @@ func TestResolveCodexDefaultModel(t *testing.T) {
 	}
 }
 
-func TestCodexDefaultModelIsNotPersisted(t *testing.T) {
+func TestDefaultsAreNotPersisted(t *testing.T) {
 	home, root := t.TempDir(), t.TempDir()
 	if err := UpdateSettings(home, func(settings *Settings) error {
 		if err := settings.Bind("", "analyst", Binding{Runtime: "codex"}); err != nil {
@@ -105,12 +105,66 @@ func TestCodexDefaultModelIsNotPersisted(t *testing.T) {
 	if strings.Contains(string(data), `"model"`) || strings.Contains(string(data), DefaultCodexModel) {
 		t.Fatalf("modelo padrão gravado em delegation.json: %s", data)
 	}
+	if strings.Contains(string(data), `"effort"`) || strings.Contains(string(data), DefaultEffort) {
+		t.Fatalf("esforço padrão gravado em delegation.json: %s", data)
+	}
 	settings, err := LoadSettings(home)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if settings.Bindings["analyst"].Model != "" || settings.Workspaces[CanonicalRoot(root)].Bindings["implementer"].Model != "" {
 		t.Fatal("modelo padrão apareceu nos mapas de Settings")
+	}
+}
+
+func TestEffortByRuntimeAndScope(t *testing.T) {
+	settings := Settings{Version: 1}
+	root, other := t.TempDir(), t.TempDir()
+	for name, command := range map[string][]string{"with": {"tool", "--e={effort}"}, "without": {"tool"}, "first": {"{effort}"}} {
+		if err := settings.AddRuntime(name, command); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, runtime := range []string{"gemini", "without", "first"} {
+		// O executável nunca é substituído, então {effort} nele não conta.
+		expectFailure(t, settings.Bind("", "analyst", Binding{Runtime: runtime, Effort: "high"}), "runtime-effort-unsupported", "", runtime)
+		expectFailure(t, settings.Bind(root, "analyst", Binding{Runtime: runtime, Effort: DefaultEffort}), "runtime-effort-unsupported", "", runtime)
+	}
+	if len(settings.Bindings) != 0 || len(settings.Workspaces) != 0 {
+		t.Fatalf("recusa alterou as ligações: %#v", settings)
+	}
+	for runtime, want := range map[string]string{"codex": "medium", "claude": "medium", "with": "medium", "gemini": "", "without": "", "first": ""} {
+		if err := settings.Bind("", "analyst", Binding{Runtime: runtime}); err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := settings.Resolve(root, "analyst"); got.Effort != want || settings.Bindings["analyst"].Effort != "" {
+			t.Errorf("%s: esforço = %q, armazenado = %q", runtime, got.Effort, settings.Bindings["analyst"].Effort)
+		}
+	}
+	for _, runtime := range []string{"codex", "claude", "with"} {
+		for _, level := range EffortLevels {
+			if err := settings.Bind("", "analyst", Binding{Runtime: runtime, Effort: level}); err != nil {
+				t.Fatal(err)
+			}
+			if err := settings.Bind(root, "analyst", Binding{Runtime: runtime}); err != nil {
+				t.Fatal(err)
+			}
+			global, _ := settings.Resolve(other, "analyst")
+			// A ligação do workspace substitui a global inteira, inclusive o esforço.
+			workspace, _ := settings.Resolve(root, "analyst")
+			if global.Effort != level || global.Origin != OriginGlobal || workspace.Effort != DefaultEffort || workspace.Origin != OriginWorkspace {
+				t.Errorf("%s %s: %#v, %#v", runtime, level, global, workspace)
+			}
+			if err := settings.Bind(root, "analyst", Binding{Runtime: runtime, Effort: level}); err != nil {
+				t.Fatal(err)
+			}
+			if got, _ := settings.Resolve(root, "analyst"); got.Effort != level {
+				t.Errorf("%s %s no workspace: %#v", runtime, level, got)
+			}
+		}
+	}
+	if problem := settings.problem(); problem != "" {
+		t.Errorf("níveis aceitos são inválidos em %s", problem)
 	}
 }
 

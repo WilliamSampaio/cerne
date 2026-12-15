@@ -55,13 +55,15 @@ func TestSettingsAbsentAndUpdatePreservesOtherEntries(t *testing.T) {
 
 func TestSettingsRefuseInvalidContent(t *testing.T) {
 	for name, content := range map[string]string{
-		"json":      "{",
-		"versão":    `{"version":2}`,
-		"campo":     `{"version":1,"extra":true}`,
-		"ligação":   `{"version":1,"bindings":{"analyst":{"runtime":"--x"}}}`,
-		"comando":   `{"version":1,"runtimes":{"x":{"command":[]}}}`,
-		"workspace": `{"version":1,"workspaces":{"relative":{}}}`,
-		"tempo":     `{"version":1,"workspaces":{"/w":{"timeout_minutes":999}}}`,
+		"json":                 "{",
+		"versão":               `{"version":2}`,
+		"campo":                `{"version":1,"extra":true}`,
+		"ligação":              `{"version":1,"bindings":{"analyst":{"runtime":"--x"}}}`,
+		"esforço":              `{"version":1,"bindings":{"analyst":{"runtime":"codex","effort":"extreme"}}}`,
+		"esforço no workspace": `{"version":1,"workspaces":{"/w":{"bindings":{"analyst":{"runtime":"claude","effort":"High"}}}}}`,
+		"comando":              `{"version":1,"runtimes":{"x":{"command":[]}}}`,
+		"workspace":            `{"version":1,"workspaces":{"relative":{}}}`,
+		"tempo":                `{"version":1,"workspaces":{"/w":{"timeout_minutes":999}}}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			home := t.TempDir()
@@ -76,6 +78,22 @@ func TestSettingsRefuseInvalidContent(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestSettingsWithAndWithoutEffort(t *testing.T) {
+	home := t.TempDir()
+	// Arquivo gravado antes de o esforço existir.
+	writeSettings(t, home, `{"version":1,"bindings":{"analyst":{"runtime":"codex","model":"m"},"reviewer":{"runtime":"claude","effort":"max"}}}`)
+	settings, err := LoadSettings(home)
+	if err != nil || settings.Bindings["analyst"] != (Binding{Runtime: "codex", Model: "m"}) || settings.Bindings["reviewer"].Effort != "max" {
+		t.Fatalf("settings = %#v, %v", settings, err)
+	}
+	if got, _ := settings.Resolve("", "analyst"); got.Effort != DefaultEffort {
+		t.Errorf("esforço = %q", got.Effort)
+	}
+	expectFailure(t, UpdateSettings(home, func(settings *Settings) error {
+		return settings.Bind("", "analyst", Binding{Runtime: "codex", Effort: "extreme"})
+	}), "settings-invalid", "invalid-value", "bindings")
 }
 
 func TestSettingsInstallationDirectory(t *testing.T) {

@@ -53,7 +53,17 @@ var claude = adapter{
 		if request.Model != "" {
 			arguments = append(arguments, "--model", request.Model)
 		}
+		if request.Effort != "" {
+			arguments = append(arguments, "--effort", request.Effort)
+		}
 		return append(arguments, "--output-format", "json")
+	},
+	// A variável prevalece sobre --effort; um valor herdado mudaria o nível escolhido.
+	environment: func(request Request) []string {
+		if request.Effort == "" {
+			return nil
+		}
+		return []string{"CLAUDE_CODE_EFFORT_LEVEL=" + request.Effort}
 	},
 	parse: func(output []byte) (string, error) {
 		var response struct {

@@ -18,11 +18,11 @@ func TestCLIRuntimeBindingsByScope(t *testing.T) {
 	if output := fixture.mustRun(t, "runtime", "set", "analyst", "claude", "--workspace"); !strings.Contains(output, "podem gravar fora do repositório") {
 		t.Errorf("aviso de escrita ausente: %q", output)
 	}
-	if list := fixture.mustRun(t, "runtime", "list"); !strings.Contains(list, "claude, workspace") || !strings.Contains(list, "reviewer     este chat") {
+	if list := fixture.mustRun(t, "runtime", "list"); !strings.Contains(list, "claude (medium), workspace") || !strings.Contains(list, "reviewer     este chat") {
 		t.Errorf("no workspace:\n%s", list)
 	}
 	outside := t.TempDir()
-	if status, list, _ := fixture.run(t, outside, nil, "runtime", "list"); status != 0 || !strings.Contains(list, "codex (m1), global") {
+	if status, list, _ := fixture.run(t, outside, nil, "runtime", "list"); status != 0 || !strings.Contains(list, "codex (m1, medium), global") {
 		t.Errorf("fora: %d\n%s", status, list)
 	}
 	fixture.mustRun(t, "runtime", "block", "claude")
@@ -31,7 +31,7 @@ func TestCLIRuntimeBindingsByScope(t *testing.T) {
 	}
 	fixture.mustRun(t, "runtime", "unblock", "claude")
 	fixture.mustRun(t, "runtime", "unset", "analyst", "--workspace")
-	if list := fixture.mustRun(t, "runtime", "list"); !strings.Contains(list, "codex (m1), global") {
+	if list := fixture.mustRun(t, "runtime", "list"); !strings.Contains(list, "codex (m1, medium), global") {
 		t.Errorf("após remover:\n%s", list)
 	}
 	if content := readTestFile(t, filepath.Join(fixture.root, "knowledge", "cerne.json")); strings.Contains(content, "codex") {
@@ -46,6 +46,52 @@ func TestCLIRuntimeBindingsByScope(t *testing.T) {
 		t.Fatalf("declarado = %#v, %v", settings.Runtimes, err)
 	}
 	fixture.mustRun(t, "runtime", "remove", "mine")
+}
+
+func TestCLIRuntimeEffort(t *testing.T) {
+	fixture := newDelegationFixture(t)
+	fixture.mustRun(t, "runtime", "add", "with", "--", "tool", "{effort}")
+	fixture.mustRun(t, "runtime", "add", "without", "--", "tool")
+	for _, test := range []struct {
+		args         []string
+		want, stored string
+	}{
+		{[]string{"analyst", "codex"}, "codex (gpt-6-sol, medium), global", ""},
+		{[]string{"analyst", "codex", "--effort", "low"}, "codex (gpt-6-sol, low), global", "low"},
+		{[]string{"--effort", "high", "analyst", "--model", "m1", "codex"}, "codex (m1, high), global", "high"},
+		{[]string{"analyst", "--model", "m1", "codex", "--effort", "xhigh"}, "codex (m1, xhigh), global", "xhigh"},
+		{[]string{"analyst", "claude"}, "claude (medium), global", ""},
+		{[]string{"analyst", "with"}, "with (medium), global", ""},
+		{[]string{"analyst", "with", "--effort", "medium"}, "with (medium), global", "medium"},
+		{[]string{"analyst", "gemini", "--model", "m1"}, "gemini (m1), global", ""},
+		{[]string{"analyst", "gemini"}, "gemini, global", ""},
+		{[]string{"analyst", "without"}, "without, global", ""},
+		{[]string{"--workspace", "--effort", "max", "analyst", "claude"}, "claude (max), workspace", ""},
+	} {
+		fixture.mustRun(t, append([]string{"runtime", "set"}, test.args...)...)
+		for _, display := range [][]string{{"runtime", "list"}, {"pipeline", "show", "question"}, {"triage", "status"}} {
+			if output := fixture.mustRun(t, display...); !strings.Contains(output, " "+test.want+"\n") {
+				t.Errorf("%v: %v sem %q:\n%s", test.args, display, test.want, output)
+			}
+		}
+		settings, err := delegation.LoadSettings(fixture.home)
+		if err != nil || settings.Bindings["analyst"].Effort != test.stored {
+			t.Errorf("%v: gravado = %#v, %v", test.args, settings.Bindings, err)
+		}
+	}
+	before := readTestFile(t, delegation.SettingsPath(fixture.home))
+	for _, language := range []string{"pt-BR", "en"} {
+		text := localizedFailure(localizer{language: localization.Language(language)}, "delegation", "runtime-effort-unsupported", "", "").Cause
+		for _, runtime := range []string{"gemini", "without"} {
+			status, stdout, stderr := fixture.run(t, fixture.root, []string{"CERNE_LANG=" + language}, "runtime", "set", "analyst", runtime, "--effort", "high")
+			if status != 1 || stdout != "" || !strings.Contains(stderr, "runtime-effort-unsupported") || !strings.Contains(stderr, text) || !strings.Contains(stderr, runtime) {
+				t.Errorf("%s %s: %d %q %q", language, runtime, status, stdout, stderr)
+			}
+		}
+	}
+	if readTestFile(t, delegation.SettingsPath(fixture.home)) != before {
+		t.Error("recusa alterou as configurações")
+	}
 }
 
 func TestCLIRuntimeRefusals(t *testing.T) {
@@ -65,7 +111,10 @@ func TestCLIRuntimeRefusals(t *testing.T) {
 	if _, err := os.Stat(delegation.SettingsPath(fixture.home)); !os.IsNotExist(err) {
 		t.Error("recusa gravou configuração")
 	}
-	for _, args := range [][]string{{}, {"list", "x"}, {"set", "analyst"}, {"set", "analyst", "codex", "--model"}, {"unset", "analyst", "--model", "x"}, {"add", "x", "tool"}, {"add", "x", "--"}, {"block", "codex", "--workspace"}, {"x"}} {
+	for _, args := range [][]string{{}, {"list", "x"}, {"set", "analyst"}, {"set", "analyst", "codex", "--model"},
+		{"set", "analyst", "codex", "--effort"}, {"set", "analyst", "codex", "--effort", ""}, {"set", "analyst", "codex", "--effort", "extreme"}, {"set", "analyst", "codex", "--effort", "High"},
+		{"set", "analyst", "codex", "--effort", "--workspace"}, {"set", "analyst", "codex", "--effort", "low", "--effort", "low"}, {"unset", "analyst", "--effort", "low"}, {"list", "--effort", "low"},
+		{"unset", "analyst", "--model", "x"}, {"add", "x", "tool"}, {"add", "x", "--"}, {"block", "codex", "--workspace"}, {"x"}} {
 		if status, stdout, stderr := fixture.run(t, fixture.root, nil, append([]string{"runtime"}, args...)...); status != 2 || stdout != "" || stderr == "" {
 			t.Errorf("%v: %d %q", args, status, stdout)
 		}
@@ -77,7 +126,7 @@ func TestCLIRuntimeUsesAcceptedRolesOnlyWhenNeeded(t *testing.T) {
 	fixture.define(t, "agents/releaser.md", roleDefinition("Prepara versões."))
 	fixture.mustRun(t, "triage", "accept")
 	fixture.mustRun(t, "runtime", "set", "releaser", "codex", "--workspace")
-	if list := fixture.mustRun(t, "runtime", "list"); !strings.Contains(list, "releaser     codex (gpt-6-sol), workspace") {
+	if list := fixture.mustRun(t, "runtime", "list"); !strings.Contains(list, "releaser     codex (gpt-6-sol, medium), workspace") {
 		t.Errorf("papel do workspace:\n%s", list)
 	}
 	if status, _, stderr := fixture.run(t, t.TempDir(), nil, "runtime", "set", "releaser", "codex"); status != 1 || !strings.Contains(stderr, "agent-not-found") {

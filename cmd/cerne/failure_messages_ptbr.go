@@ -138,6 +138,7 @@ var portugueseFailureMessages = map[string]failureMessage{
 	"delegation.runtime-invalid":                  {"o nome ou o comando é inválido", "use letras minúsculas, números e hífens no nome, e um comando do PATH ou com caminho absoluto"},
 	"delegation.runtime-model-required":           {"o comando deste runtime usa {model}, mas nenhum modelo foi informado", "repita cerne runtime set com --model"},
 	"delegation.runtime-model-unsupported":        {"o comando deste runtime não usa {model}, então o modelo seria ignorado", "repita cerne runtime set sem --model, ou declare o runtime com {model}"},
+	"delegation.runtime-effort-unsupported":       {"este runtime não recebe um nível de esforço do Cerne, então ele seria ignorado", "repita cerne runtime set sem --effort, ou use um runtime declarado cujo comando tenha {effort}"},
 	"delegation.runtime-exists":                   {"o runtime já existe", "escolha outro nome ou remova-o antes"},
 	"delegation.runtime-in-use":                   {"um papel ainda usa este runtime", "mude a escolha com cerne runtime set ou unset"},
 	"delegation.runtime-unavailable":              {"o runtime não está instalado ou não tem suporte nesta versão", "instale-o ou escolha outro com cerne runtime set"},

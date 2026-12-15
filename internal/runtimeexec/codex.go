@@ -13,6 +13,10 @@ var codex = adapter{
 		if request.Model != "" {
 			arguments = append(arguments, "-m", request.Model)
 		}
+		if request.Effort != "" {
+			// Prevalece sobre o nível do config.toml do usuário.
+			arguments = append(arguments, "-c", "model_reasoning_effort="+request.Effort)
+		}
 		return append(arguments, "-")
 	},
 	parse:       func(output []byte) (string, error) { return string(output), nil },

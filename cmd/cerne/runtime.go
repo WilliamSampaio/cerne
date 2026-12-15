@@ -119,6 +119,9 @@ func parseRuntimeArgs(args []string) (runtimeRequest, bool) {
 		case args[index] == "--model" && !modelSet && request.action == "set" && index+1 < len(args) && args[index+1] != "" && !strings.HasPrefix(args[index+1], "-"):
 			index++
 			request.binding.Model, modelSet = args[index], true
+		case args[index] == "--effort" && request.binding.Effort == "" && request.action == "set" && index+1 < len(args) && slices.Contains(delegation.EffortLevels, args[index+1]):
+			index++
+			request.binding.Effort = args[index]
 		case args[index] == "" || strings.HasPrefix(args[index], "-"):
 			return request, false
 		default:

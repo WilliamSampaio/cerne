@@ -20,9 +20,11 @@ All notable changes to Cerne are documented in this file. This project follows
   offers. Afterwards, Cerne compares knowledge and every registered repository, reports anything forbidden
   without reverting it, and keeps a private record in `~/.cerne/audit`, without the task or the answer. The
   task and the files the agent reads may be sent to its vendor.
-- `cerne runtime` chooses the agent and model of each role, for every workspace or only the current one, and
-  blocks an agent in a workspace. Codex, Claude, and Gemini are supported, and other commands can be declared
-  with `cerne runtime add`. Gemini support follows its documentation and was not tested with the real tool.
+- `cerne runtime` chooses the agent, model, and reasoning effort of each role, for every workspace or only the
+  current one, and blocks an agent in a workspace. The effort is `medium` unless you choose another level with
+  `--effort`; Gemini has no effort setting in Cerne. Codex, Claude, and Gemini are supported, and other
+  commands can be declared with `cerne runtime add`. Gemini support follows its documentation and was not
+  tested with the real tool.
 - Your own flows and roles, in `pipelines/<flow>.json` and `agents/<role>.md`, in the workspace knowledge or
   in `~/.cerne`. `cerne pipeline validate` checks them. Those of the workspace are used only after
   `cerne triage accept` on each machine.

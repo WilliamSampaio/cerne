@@ -190,7 +190,8 @@ Execute os comandos na raiz do workspace:
    O agente deve aparecer como `disponível` (`available` em inglês). Isso indica que o comando dele foi
    encontrado, não que o login foi feito. Um papel sem runtime é cumprido pelo próprio chat. Também é
    possível escolher `claude` e `gemini`; o suporte ao Gemini segue a documentação dele e não foi testado
-   com a ferramenta real.
+   com a ferramenta real. Acrescente `--model` para escolher o modelo e, exceto no Gemini, `--effort` para
+   escolher o nível de esforço.
 
 4. Abra um chat novo na raiz do workspace e peça uma correção em palavras simples, por exemplo: "O
    desconto está sendo aplicado duas vezes. Corrija." O chat diz qual fluxo escolheu e pede sua aprovação

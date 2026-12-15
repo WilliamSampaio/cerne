@@ -59,7 +59,7 @@ func TestCLIPipelineShowsFlowsRolesAndExecutors(t *testing.T) {
 	}
 	fixture.mustRun(t, "runtime", "set", "analyst", "codex")
 	show := fixture.mustRun(t, "pipeline", "show", "question")
-	for _, expected := range []string{"Fluxo: question (inicial)", "1. analyze: analyst, só lê, codex (gpt-6-sol), global", "cerne delegate read --pipeline question --stage analyze --task", "Pode propor em seguida: fix, improvement, idea", "How to conduct"} {
+	for _, expected := range []string{"Fluxo: question (inicial)", "1. analyze: analyst, só lê, codex (gpt-6-sol, medium), global", "cerne delegate read --pipeline question --stage analyze --task", "Pode propor em seguida: fix, improvement, idea", "How to conduct"} {
 		if !strings.Contains(show, expected) {
 			t.Errorf("fluxo sem %q:\n%s", expected, show)
 		}

@@ -14,14 +14,16 @@ import (
 // Marcadores substituídos nos argumentos de um runtime declarado.
 const (
 	placeholderModel      = "{model}"
+	placeholderEffort     = "{effort}"
 	placeholderRepository = "{repository}"
 	placeholderTaskFile   = "{task_file}"
 )
 
 // Os textos são os códigos das recusas equivalentes de cerne runtime set.
 var (
-	ErrModelRequired    = errors.New("runtime-model-required")
-	ErrModelUnsupported = errors.New("runtime-model-unsupported")
+	ErrModelRequired     = errors.New("runtime-model-required")
+	ErrModelUnsupported  = errors.New("runtime-model-unsupported")
+	ErrEffortUnsupported = errors.New("runtime-effort-unsupported")
 )
 
 // custom executa o comando declarado pelo usuário, sem shell. O primeiro item é o executável e nunca é
@@ -39,6 +41,9 @@ func custom(command []string) adapter {
 				}
 				return nil, ErrModelUnsupported
 			}
+			if request.Effort != "" && !uses(placeholderEffort) {
+				return nil, ErrEffortUnsupported
+			}
 			if !uses(placeholderTaskFile) {
 				return func() {}, nil
 			}
@@ -51,7 +56,7 @@ func custom(command []string) adapter {
 		},
 		arguments: func(request Request) []string {
 			// Replacer percorre o texto uma vez: um valor substituído não é expandido de novo.
-			replacer := strings.NewReplacer(placeholderModel, request.Model, placeholderRepository, request.Repository, placeholderTaskFile, taskFile)
+			replacer := strings.NewReplacer(placeholderModel, request.Model, placeholderEffort, request.Effort, placeholderRepository, request.Repository, placeholderTaskFile, taskFile)
 			arguments := make([]string, 0, len(command)-1)
 			for _, argument := range command[1:] {
 				arguments = append(arguments, replacer.Replace(argument))

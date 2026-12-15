@@ -189,7 +189,8 @@ Run the commands in the root of the workspace:
 
    The agent must appear as `available`. This means that its command was found, not that you are signed
    in. A role without a runtime is performed by the chat itself. `claude` and `gemini` can also be chosen;
-   Gemini support follows its documentation and was not tested with the real tool.
+   Gemini support follows its documentation and was not tested with the real tool. Add `--model` to choose
+   the model and, except for Gemini, `--effort` to choose the effort level.
 
 4. Open a new chat in the root of the workspace and ask for a correction in plain words, for example: "The
    discount is applied twice. Fix it." The chat says which flow it chose and asks for your approval before

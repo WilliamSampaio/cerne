@@ -407,7 +407,7 @@ machine, in `~/.cerne/delegation.json`, and never go to the knowledge repository
 | Command | Effect |
 | --- | --- |
 | `list` | Shows whether each runtime is available and who performs each role |
-| `set <role> <runtime> [--model <model>] [--workspace]` | Chooses the runtime of a role |
+| `set <role> <runtime> [--model <model>] [--effort <low\|medium\|high\|xhigh\|max>] [--workspace]` | Chooses the runtime of a role, its model, and its reasoning effort |
 | `unset <role> [--workspace]` | Removes the choice |
 | `add <name> -- <command> [arguments]` | Declares a runtime |
 | `remove <name>` | Removes a declared runtime; refuses while a role uses it |
@@ -416,16 +416,21 @@ machine, in `~/.cerne/delegation.json`, and never go to the knowledge repository
 Without `--workspace`, `set` and `unset` apply to every workspace. With it, they apply to the current one
 and take precedence. Without `--model`, Codex uses `gpt-6-sol`; the others use their own defaults.
 
+Without `--effort`, Codex and Claude use the `medium` effort, whatever the model. This level prevails over
+the one in the Codex `config.toml` or in the `CLAUDE_CODE_EFFORT_LEVEL` variable. Gemini has no effort
+setting in Cerne, so `set` refuses `--effort` for it, with `runtime-effort-unsupported`.
+
 A declared runtime is a command that receives the task, works without interaction in the repository of the
 stage, and prints the answer to stdout. `--` is required before the command, which is a name in `PATH` or an
-absolute path and runs without a shell. `{model}`, `{repository}`, and `{task_file}` are replaced in the
-arguments; without `{task_file}`, the task is sent to stdin. `set` requires `--model` when the command uses
-`{model}` and refuses it otherwise. In the example, `my-tool` stands for your tool:
+absolute path and runs without a shell. `{model}`, `{effort}`, `{repository}`, and `{task_file}` are
+replaced in the arguments; without `{task_file}`, the task is sent to stdin. `set` requires `--model` when the
+command uses `{model}` and refuses it otherwise. It accepts `--effort` only when the command uses `{effort}`;
+without the option, `{effort}` becomes `medium`. In the example, `my-tool` stands for your tool:
 
 ```sh
 cerne runtime list
 cerne runtime set analyst codex
-cerne runtime set reviewer claude --model opus --workspace
+cerne runtime set reviewer claude --model opus --effort high --workspace
 cerne runtime add my-tool -- my-tool run --model '{model}' '{task_file}'
 cerne runtime set implementer my-tool --model large
 cerne runtime block gemini
@@ -478,9 +483,9 @@ cerne delegate write --pipeline fix --stage implement --authorized requested --t
 ```
 
 The result is JSON on stdout, including when the stage fails. Besides the flow, stage, role, runtime, model,
-and repository used, it has `id`, `demand`, `status`, `duration_ms`, `result` (the answer, with up to 48,000
-characters), `result_truncated`, `error` (only on failure), `changes`, `violations`, and `limits` (what the
-runtime does not guarantee).
+effort (`effort`, absent when the runtime does not receive it), and repository used, it has `id`, `demand`,
+`status`, `duration_ms`, `result` (the answer, with up to 48,000 characters), `result_truncated`, `error`
+(only on failure), `changes`, `violations`, and `limits` (what the runtime does not guarantee).
 
 | `status` | Meaning |
 | --- | --- |
@@ -502,8 +507,8 @@ violation is reported, never reverted. **The check does not detect changes in fi
 files outside the registered repositories.**
 
 **Audit:** each stage has a private record in `~/.cerne/audit`, with the workspace, flow, stage, role, access,
-runtime, model, repository, references, authorization, status, changed files, violations, and times. The task
-and the answer are never recorded. If the record cannot be created, the agent does not start.
+runtime, model, effort, repository, references, authorization, status, changed files, violations, and times.
+The task and the answer are never recorded. If the record cannot be created, the agent does not start.
 
 Status 0: completed or help. Status 1: refused, not completed, or with an unfinished audit record. Status 2:
 invalid usage.

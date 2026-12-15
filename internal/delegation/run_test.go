@@ -123,6 +123,41 @@ func TestRunCompletesAndAuditsWithoutContent(t *testing.T) {
 	}
 }
 
+func TestRunReportsAndAuditsTheEffort(t *testing.T) {
+	for _, test := range []struct {
+		binding Binding
+		want    string
+	}{
+		{Binding{Runtime: "codex"}, DefaultEffort},
+		{Binding{Runtime: "claude", Effort: "high"}, "high"},
+		{Binding{Runtime: "gemini"}, ""},
+	} {
+		fixture := newRunFixture(t)
+		fixture.settings.Bindings["analyst"] = test.binding
+		result, err := fixture.run()
+		if err != nil || result.Effort != test.want || fixture.received.Effort != test.want {
+			t.Fatalf("%#v: resultado = %#v, recebido = %#v, %v", test.binding, result, fixture.received, err)
+		}
+		encoded, err := json.Marshal(result)
+		if err != nil {
+			t.Fatal(err)
+		}
+		audits := fixture.audits(t)
+		if len(audits) != 1 {
+			t.Fatalf("registros = %v", audits)
+		}
+		for name, content := range map[string]string{"resultado": string(encoded), "registro": audits[0]} {
+			var fields map[string]any
+			if err := json.Unmarshal([]byte(content), &fields); err != nil {
+				t.Fatal(err)
+			}
+			if effort, found := fields["effort"]; found != (test.want != "") || found && effort != test.want {
+				t.Errorf("%#v: %s = %s", test.binding, name, content)
+			}
+		}
+	}
+}
+
 func TestRunRefusalsNeverStartTheAgent(t *testing.T) {
 	for code, change := range map[string]func(*testing.T, *runFixture){
 		"nested-delegation":  func(_ *testing.T, f *runFixture) { f.request.Nested = true },

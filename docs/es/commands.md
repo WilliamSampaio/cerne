@@ -417,7 +417,7 @@ herramientas. Un rol sin runtime lo cumple el propio chat. Las elecciones se gua
 | Comando | Efecto |
 | --- | --- |
 | `list` | Muestra si cada runtime está disponible y quién cumple cada rol |
-| `set <rol> <runtime> [--model <modelo>] [--workspace]` | Elige el runtime de un rol |
+| `set <rol> <runtime> [--model <modelo>] [--effort <low\|medium\|high\|xhigh\|max>] [--workspace]` | Elige el runtime de un rol, su modelo y su nivel de esfuerzo |
 | `unset <rol> [--workspace]` | Elimina la elección |
 | `add <nombre> -- <comando> [argumentos]` | Declara un runtime |
 | `remove <nombre>` | Elimina un runtime declarado; se niega mientras un rol lo use |
@@ -426,16 +426,21 @@ herramientas. Un rol sin runtime lo cumple el propio chat. Las elecciones se gua
 Sin `--workspace`, `set` y `unset` se aplican a todos los workspaces. Con él, se aplican al actual y
 prevalecen. Sin `--model`, Codex usa `gpt-6-sol`; los demás usan su propio valor predeterminado.
 
+Sin `--effort`, Codex y Claude usan el nivel de esfuerzo `medium`, sea cual sea el modelo. Este nivel
+prevalece sobre el del `config.toml` de Codex y el de la variable `CLAUDE_CODE_EFFORT_LEVEL`. Gemini no tiene
+nivel de esfuerzo en Cerne, así que `set` rechaza `--effort` para él, con `runtime-effort-unsupported`.
+
 Un runtime declarado es un comando que recibe la tarea, trabaja sin interacción en el repositorio del paso y
 escribe la respuesta en stdout. `--` es obligatorio antes del comando, que es un nombre del `PATH` o una ruta
-absoluta y se ejecuta sin shell. `{model}`, `{repository}` y `{task_file}` se sustituyen en los argumentos;
-sin `{task_file}`, la tarea se envía por stdin. `set` exige `--model` cuando el comando usa `{model}` y lo
-rechaza en los demás casos. En el ejemplo, `my-tool` representa tu herramienta:
+absoluta y se ejecuta sin shell. `{model}`, `{effort}`, `{repository}` y `{task_file}` se sustituyen en los
+argumentos; sin `{task_file}`, la tarea se envía por stdin. `set` exige `--model` cuando el comando usa
+`{model}` y lo rechaza en los demás casos. Solo acepta `--effort` cuando el comando usa `{effort}`; sin la
+opción, `{effort}` pasa a ser `medium`. En el ejemplo, `my-tool` representa tu herramienta:
 
 ```sh
 cerne runtime list
 cerne runtime set analyst codex
-cerne runtime set reviewer claude --model opus --workspace
+cerne runtime set reviewer claude --model opus --effort high --workspace
 cerne runtime add my-tool -- my-tool run --model '{model}' '{task_file}'
 cerne runtime set implementer my-tool --model large
 cerne runtime block gemini
@@ -487,10 +492,10 @@ cerne delegate read --pipeline question --stage analyze --task '¿Por qué ocurr
 cerne delegate write --pipeline fix --stage implement --authorized requested --task 'Corrige X.'
 ```
 
-El resultado es JSON en stdout, incluso cuando el paso falla. Además del flujo, paso, rol, runtime, modelo y
-repositorio usados, contiene `id`, `demand`, `status`, `duration_ms`, `result` (la respuesta, con hasta 48.000
-caracteres), `result_truncated`, `error` (solo en fallos), `changes`, `violations` y `limits` (lo que el
-runtime no garantiza).
+El resultado es JSON en stdout, incluso cuando el paso falla. Además del flujo, paso, rol, runtime, modelo,
+nivel de esfuerzo (`effort`, ausente cuando el runtime no lo recibe) y repositorio usados, contiene `id`,
+`demand`, `status`, `duration_ms`, `result` (la respuesta, con hasta 48.000 caracteres), `result_truncated`,
+`error` (solo en fallos), `changes`, `violations` y `limits` (lo que el runtime no garantiza).
 
 | `status` | Significado |
 | --- | --- |
@@ -514,8 +519,9 @@ revierte. **La verificación no detecta cambios en archivos ignorados por Git ni
 repositorios registrados.**
 
 **Auditoría:** cada paso tiene un registro privado en `~/.cerne/audit`, con workspace, flujo, paso, rol,
-acceso, runtime, modelo, repositorio, referencias, autorización, estado, archivos modificados, violaciones y
-horas. La tarea y la respuesta nunca se registran. Si no se puede crear el registro, el agente no se inicia.
+acceso, runtime, modelo, nivel de esfuerzo, repositorio, referencias, autorización, estado, archivos
+modificados, violaciones y horas. La tarea y la respuesta nunca se registran. Si no se puede crear el
+registro, el agente no se inicia.
 
 Estado 0: completado o ayuda. Estado 1: rechazado, no completado o con un registro de auditoría incompleto.
 Estado 2: uso inválido.

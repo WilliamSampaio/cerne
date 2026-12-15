@@ -55,6 +55,7 @@ type RuntimeRequest struct {
 	Repository string
 	Task       string
 	Model      string
+	Effort     string
 	References []string
 	Write      bool
 }
@@ -91,6 +92,7 @@ type StepResult struct {
 	Agent           string      `json:"agent"`
 	Runtime         string      `json:"runtime"`
 	Model           string      `json:"model,omitempty"`
+	Effort          string      `json:"effort,omitempty"`
 	Repository      string      `json:"repository"`
 	DurationMS      int64       `json:"duration_ms"`
 	Result          string      `json:"result"`
@@ -179,10 +181,10 @@ func Run(ctx context.Context, request Request, definitions Definitions, settings
 	record := auditRecord{
 		SchemaVersion: 1, ID: randomID(), Demand: request.Demand, Executor: "cerne-cli", Workspace: root,
 		Pipeline: pipeline.ID, Stage: stage.ID, Agent: agent.ID, Access: stage.Access,
-		Runtime: binding.Runtime, Model: binding.Model, Repository: request.Repository,
+		Runtime: binding.Runtime, Model: binding.Model, Effort: binding.Effort, Repository: request.Repository,
 		Authorization: authorization, Status: "started", StartedAt: timestamp(started),
 	}
-	runtimeRequest := RuntimeRequest{Repository: repository, Model: binding.Model, Write: write}
+	runtimeRequest := RuntimeRequest{Repository: repository, Model: binding.Model, Effort: binding.Effort, Write: write}
 	for _, reference := range references {
 		record.References = append(record.References, reference.label)
 		if reference.outside {
@@ -204,7 +206,7 @@ func Run(ctx context.Context, request Request, definitions Definitions, settings
 
 	result := StepResult{
 		SchemaVersion: 1, ID: record.ID, Demand: request.Demand, Status: StatusCompleted,
-		Pipeline: pipeline.ID, Stage: stage.ID, Agent: agent.ID, Runtime: binding.Runtime, Model: binding.Model,
+		Pipeline: pipeline.ID, Stage: stage.ID, Agent: agent.ID, Runtime: binding.Runtime, Model: binding.Model, Effort: binding.Effort,
 		Repository: request.Repository, DurationMS: time.Since(started).Milliseconds(),
 		Changes: []Change{}, Violations: []Violation{}, Limits: append([]string{}, runtime.Limits(binding.Runtime, write)...),
 	}

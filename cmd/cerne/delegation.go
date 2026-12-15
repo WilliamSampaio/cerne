@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -157,8 +158,9 @@ func executorLabel(messages localizer, settings delegation.Settings, root, agent
 		return messages.text("delegation.executor.chat")
 	}
 	label := binding.Runtime
-	if binding.Model != "" {
-		label += " (" + binding.Model + ")"
+	options := slices.DeleteFunc([]string{binding.Model, binding.Effort}, func(value string) bool { return value == "" })
+	if len(options) > 0 {
+		label += " (" + strings.Join(options, ", ") + ")"
 	}
 	if settings.Blocked(root, binding.Runtime) {
 		return messages.text("delegation.executor.blocked", label)

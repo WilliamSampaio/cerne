@@ -415,7 +415,7 @@ em `~/.cerne/delegation.json`, e nunca vão para o repositório knowledge.
 | Comando | Efeito |
 | --- | --- |
 | `list` | Mostra se cada runtime está disponível e quem cumpre cada papel |
-| `set <papel> <runtime> [--model <modelo>] [--workspace]` | Escolhe o runtime de um papel |
+| `set <papel> <runtime> [--model <modelo>] [--effort <low\|medium\|high\|xhigh\|max>] [--workspace]` | Escolhe o runtime de um papel, o modelo e o nível de esforço |
 | `unset <papel> [--workspace]` | Remove a escolha |
 | `add <nome> -- <comando> [argumentos]` | Declara um runtime |
 | `remove <nome>` | Remove um runtime declarado; recusa enquanto um papel o usar |
@@ -424,16 +424,21 @@ em `~/.cerne/delegation.json`, e nunca vão para o repositório knowledge.
 Sem `--workspace`, `set` e `unset` valem para todos os workspaces. Com ele, valem para o atual e prevalecem.
 Sem `--model`, o Codex usa `gpt-6-sol`; os demais usam o próprio padrão.
 
+Sem `--effort`, o Codex e o Claude usam o nível de esforço `medium`, qualquer que seja o modelo. Esse nível
+prevalece sobre o do `config.toml` do Codex e o da variável `CLAUDE_CODE_EFFORT_LEVEL`. O Gemini não tem
+nível de esforço no Cerne, e por isso `set` recusa `--effort` para ele, com `runtime-effort-unsupported`.
+
 Um runtime declarado é um comando que recebe a tarefa, trabalha sem interação no repositório do passo e
 escreve a resposta em stdout. `--` é obrigatório antes do comando, que é um nome do `PATH` ou um caminho
-absoluto e roda sem shell. `{model}`, `{repository}` e `{task_file}` são substituídos nos argumentos; sem
-`{task_file}`, a tarefa vai por stdin. `set` exige `--model` quando o comando usa `{model}` e o recusa nos
-demais casos. No exemplo, `my-tool` representa a sua ferramenta:
+absoluto e roda sem shell. `{model}`, `{effort}`, `{repository}` e `{task_file}` são substituídos nos
+argumentos; sem `{task_file}`, a tarefa vai por stdin. `set` exige `--model` quando o comando usa `{model}` e
+o recusa nos demais casos. Só aceita `--effort` quando o comando usa `{effort}`; sem a opção, `{effort}` vira
+`medium`. No exemplo, `my-tool` representa a sua ferramenta:
 
 ```sh
 cerne runtime list
 cerne runtime set analyst codex
-cerne runtime set reviewer claude --model opus --workspace
+cerne runtime set reviewer claude --model opus --effort high --workspace
 cerne runtime add my-tool -- my-tool run --model '{model}' '{task_file}'
 cerne runtime set implementer my-tool --model large
 cerne runtime block gemini
@@ -485,10 +490,10 @@ cerne delegate read --pipeline question --stage analyze --task 'Por que X aconte
 cerne delegate write --pipeline fix --stage implement --authorized requested --task 'Corrija X.'
 ```
 
-O resultado é JSON em stdout, inclusive quando o passo falha. Além do fluxo, passo, papel, runtime, modelo e
-repositório usados, ele traz `id`, `demand`, `status`, `duration_ms`, `result` (a resposta, com até 48.000
-caracteres), `result_truncated`, `error` (somente em falhas), `changes`, `violations` e `limits` (o que o
-runtime não garante).
+O resultado é JSON em stdout, inclusive quando o passo falha. Além do fluxo, passo, papel, runtime, modelo,
+nível de esforço (`effort`, ausente quando o runtime não o recebe) e repositório usados, ele traz `id`,
+`demand`, `status`, `duration_ms`, `result` (a resposta, com até 48.000 caracteres), `result_truncated`,
+`error` (somente em falhas), `changes`, `violations` e `limits` (o que o runtime não garante).
 
 | `status` | Significado |
 | --- | --- |
@@ -511,9 +516,9 @@ fizer durante o passo também entram na comparação. Uma violação é relatada
 não detecta mudanças em arquivos ignorados pelo Git nem em arquivos fora dos repositórios registrados.**
 
 **Auditoria:** cada passo tem um registro privado em `~/.cerne/audit`, com workspace, fluxo, passo, papel,
-acesso, runtime, modelo, repositório, referências, autorização, status, arquivos alterados, violações e
-horários. A tarefa e a resposta nunca são registradas. Se o registro não puder ser criado, o agente não é
-iniciado.
+acesso, runtime, modelo, nível de esforço, repositório, referências, autorização, status, arquivos alterados,
+violações e horários. A tarefa e a resposta nunca são registradas. Se o registro não puder ser criado, o
+agente não é iniciado.
 
 Status 0: concluído ou ajuda. Status 1: recusado, não concluído ou com registro de auditoria incompleto.
 Status 2: uso inválido.

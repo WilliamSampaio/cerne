@@ -38,6 +38,7 @@ type Request struct {
 	Repository string
 	Task       string
 	Model      string
+	Effort     string
 	// References são caminhos absolutos fora do repositório que a tarefa pode ler.
 	References []string
 	// Write permite alterar arquivos do repositório. Sem ele, a tarefa só lê.
@@ -58,6 +59,8 @@ type adapter struct {
 	parse       func([]byte) (string, error)
 	readLimits  []string
 	writeLimits []string
+	// environment, opcional, devolve variáveis que substituem as herdadas.
+	environment func(Request) []string
 }
 
 var adapters = map[string]adapter{"codex": codex, "claude": claude, "gemini": gemini}
@@ -117,7 +120,11 @@ func Run(ctx context.Context, name string, declared []string, request Request) (
 	stdout, stderr := &limitedBuffer{limit: maxOutput}, &tailBuffer{limit: maxDiagnostic}
 	command := exec.CommandContext(ctx, executable, adapter.arguments(request)...)
 	command.Dir = request.Repository
+	// Em uma variável repetida, vale o último valor.
 	command.Env = append(os.Environ(), DelegationVariable+"=1")
+	if adapter.environment != nil {
+		command.Env = append(command.Env, adapter.environment(request)...)
+	}
 	command.Stdin = strings.NewReader(request.Task)
 	command.Stdout, command.Stderr = stdout, stderr
 	command.WaitDelay = killDelay

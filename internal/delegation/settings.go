@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/WilliamSampaio/cerne-cli/internal/privatefile"
 )
@@ -18,10 +19,11 @@ type Settings struct {
 	Installations map[string]Installation      `json:"installations,omitempty"`
 }
 
-// Binding liga um papel a quem o executa. Model é repassado sem interpretação.
+// Binding liga um papel a quem o executa. Model é repassado sem interpretação; Effort é um dos EffortLevels.
 type Binding struct {
 	Runtime string `json:"runtime"`
 	Model   string `json:"model,omitempty"`
+	Effort  string `json:"effort,omitempty"`
 }
 
 type CustomRuntime struct {
@@ -130,7 +132,7 @@ func (settings Settings) problem() string {
 
 func validBindings(bindings map[string]Binding) bool {
 	for agent, binding := range bindings {
-		if !validID(agent) || !validID(binding.Runtime) {
+		if !validID(agent) || !validID(binding.Runtime) || binding.Effort != "" && !slices.Contains(EffortLevels, binding.Effort) {
 			return false
 		}
 	}

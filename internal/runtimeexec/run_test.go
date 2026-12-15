@@ -31,7 +31,7 @@ func fakeRuntime(mode string) {
 	task, _ := io.ReadAll(os.Stdin)
 	switch mode {
 	case "echo":
-		data, _ := json.Marshal(map[string]any{"args": os.Args[1:], "task": string(task), "delegation": os.Getenv(DelegationVariable)})
+		data, _ := json.Marshal(map[string]any{"args": os.Args[1:], "task": string(task), "delegation": os.Getenv(DelegationVariable), "effort": os.Getenv("CLAUDE_CODE_EFFORT_LEVEL")})
 		if os.Getenv("FAKE_CLAUDE") != "" {
 			data, _ = json.Marshal(map[string]any{"is_error": false, "result": string(data)})
 		}
@@ -104,13 +104,13 @@ func installFake(t *testing.T, name, mode string) {
 	}
 }
 
-func TestRunPassesTaskModelAndLimits(t *testing.T) {
+func TestRunPassesTaskModelEffortAndLimits(t *testing.T) {
 	repository, reference := t.TempDir(), t.TempDir()
-	request := Request{Repository: repository, Task: "linha 1\n\"linha\" $2", Model: "any/model", References: []string{reference}}
+	request := Request{Repository: repository, Task: "linha 1\n\"linha\" $2", Model: "any/model", Effort: "high", References: []string{reference}}
 	for name, want := range map[string][]string{
-		"codex": {"exec", "--ephemeral", "--color", "never", "-C", repository, "-s", "read-only", "-m", "any/model", "-"},
+		"codex": {"exec", "--ephemeral", "--color", "never", "-C", repository, "-s", "read-only", "-m", "any/model", "-c", "model_reasoning_effort=high", "-"},
 		"claude": {"-p", "--no-session-persistence", "--strict-mcp-config", "--permission-mode", "dontAsk", "--tools", "Read,Grep,Glob",
-			"--allowedTools", "Read(" + claudePath(reference) + ")", "--model", "any/model", "--output-format", "json"},
+			"--allowedTools", "Read(" + claudePath(reference) + ")", "--model", "any/model", "--effort", "high", "--output-format", "json"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			installFake(t, name, "echo")
@@ -132,12 +132,44 @@ func TestRunPassesTaskModelAndLimits(t *testing.T) {
 	}
 }
 
+// A variável prevalece sobre --effort no Claude, então um valor herdado mudaria o nível escolhido.
+func TestClaudeEffortVariable(t *testing.T) {
+	for _, test := range []struct {
+		name, inherited, effort, want string
+		command                       []string
+	}{
+		{"claude", "", "high", "high", nil},
+		{"claude", "low", "high", "high", nil},
+		{"codex", "", "high", "", nil},
+		{"codex", "low", "high", "low", nil},
+		{"gemini", "", "", "", nil},
+		{"mine", "", "high", "", []string{"mine", "{effort}"}},
+	} {
+		for _, write := range []bool{false, true} {
+			t.Setenv("CLAUDE_CODE_EFFORT_LEVEL", test.inherited)
+			if test.inherited == "" {
+				os.Unsetenv("CLAUDE_CODE_EFFORT_LEVEL")
+			}
+			installFake(t, test.name, "echo")
+			for _, name := range []string{"claude", "gemini"} {
+				if name != test.name {
+					os.Unsetenv("FAKE_" + strings.ToUpper(name))
+				}
+			}
+			got := runEcho(t, test.name, test.command, Request{Repository: t.TempDir(), Task: "x", Effort: test.effort, Write: write})
+			if got.Effort != test.want {
+				t.Errorf("%s, herdado %q, escrita %v: variável = %q", test.name, test.inherited, write, got.Effort)
+			}
+		}
+	}
+}
+
 func TestRunLimitsWritesToTheRepository(t *testing.T) {
 	repository, reference := t.TempDir(), t.TempDir()
-	request := Request{Repository: repository, Task: "x", Model: "m", References: []string{reference}, Write: true}
+	request := Request{Repository: repository, Task: "x", Model: "m", Effort: "xhigh", References: []string{reference}, Write: true}
 	for name, check := range map[string]func([]string) bool{
 		"codex": func(args []string) bool {
-			return slices.Equal(args, []string{"exec", "--ephemeral", "--color", "never", "-C", repository, "-s", "workspace-write", "--ignore-rules", "-m", "m", "-"})
+			return slices.Equal(args, []string{"exec", "--ephemeral", "--color", "never", "-C", repository, "-s", "workspace-write", "--ignore-rules", "-m", "m", "-c", "model_reasoning_effort=xhigh", "-"})
 		},
 		"claude": func(args []string) bool {
 			allowed, denied := slices.Index(args, "--allowedTools"), slices.Index(args, "--disallowedTools")
@@ -152,7 +184,7 @@ func TestRunLimitsWritesToTheRepository(t *testing.T) {
 			}
 			return slices.Contains(args, "Read,Grep,Glob,Edit,Write,Bash") && slices.Contains(args, "dontAsk") &&
 				slices.Equal(args[allowed+1:denied], []string{"Edit(" + claudePath(repository) + ")", "Bash", "Read(" + claudePath(reference) + ")"}) &&
-				slices.Equal(args[len(args)-4:], []string{"--model", "m", "--output-format", "json"})
+				slices.Equal(args[len(args)-6:], []string{"--model", "m", "--effort", "xhigh", "--output-format", "json"})
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

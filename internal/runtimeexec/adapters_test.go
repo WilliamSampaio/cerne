@@ -14,8 +14,8 @@ import (
 )
 
 type fakeEcho struct {
-	Args, Modes               []string
-	Task, Content, Delegation string
+	Args, Modes                       []string
+	Task, Content, Delegation, Effort string
 }
 
 func runEcho(t *testing.T, name string, command []string, request Request) fakeEcho {
@@ -150,6 +150,28 @@ func TestDeclaredCommandArguments(t *testing.T) {
 	}
 	if want := []string{LimitReads, LimitShellWrites}; !slices.Equal(Limits("mine", []string{"tool"}, false), want) || !slices.Equal(Limits("mine", []string{"tool"}, true), want) {
 		t.Error("limites do runtime declarado")
+	}
+}
+
+func TestDeclaredCommandEffort(t *testing.T) {
+	installFake(t, "tool", "echo")
+	// Uma única passagem: o valor de um marcador não é expandido por outro.
+	command := []string{"tool", "--e={effort}", "{model}", "{effort}{effort}"}
+	got := runEcho(t, "mine", command, Request{Repository: t.TempDir(), Model: "{effort}", Effort: "low"})
+	if want := []string{"--e=low", "{effort}", "lowlow"}; !slices.Equal(got.Args, want) {
+		t.Errorf("argumentos = %v", got.Args)
+	}
+}
+
+func TestEffortIsRefusedBeforeStarting(t *testing.T) {
+	for name, command := range map[string][]string{"gemini": nil, "mine": {"mine", "x"}} {
+		for _, write := range []bool{false, true} {
+			installFake(t, name, "echo")
+			result, err := Run(context.Background(), name, command, Request{Repository: t.TempDir(), Effort: "high", Write: write})
+			if !errors.Is(err, ErrEffortUnsupported) || err.Error() != "runtime-effort-unsupported" || result != (Result{}) {
+				t.Errorf("%s: %#v, %v", name, result, err)
+			}
+		}
 	}
 }
 

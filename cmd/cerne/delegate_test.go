@@ -92,23 +92,26 @@ func TestCLIDelegateReadReturnsResultWithoutStoringIt(t *testing.T) {
 	}
 }
 
-func TestCLIDelegatePassesDefaultCodexModel(t *testing.T) {
+func TestCLIDelegatePassesCodexDefaults(t *testing.T) {
 	fixture := newDelegationFixture(t)
 	fixture.mustRun(t, "runtime", "set", "analyst", "codex")
-	if list := fixture.mustRun(t, "runtime", "list"); !strings.Contains(list, "codex (gpt-6-sol), global") {
-		t.Fatalf("runtime list sem modelo padrão:\n%s", list)
+	if list := fixture.mustRun(t, "runtime", "list"); !strings.Contains(list, "codex (gpt-6-sol, medium), global") {
+		t.Fatalf("runtime list sem os padrões:\n%s", list)
 	}
 	status, stdout, stderr := fixture.run(t, fixture.root, []string{"FAKE_AGENT=args"}, "delegate", "read", "--pipeline", "question", "--stage", "analyze", "--task", "x")
 	var result delegation.StepResult
 	if err := json.Unmarshal([]byte(stdout), &result); err != nil || status != 0 || stderr != "" {
 		t.Fatalf("delegação: %v, %d, %q, %q", err, status, stdout, stderr)
 	}
-	if result.Model != delegation.DefaultCodexModel || !strings.Contains(result.Result, "-m gpt-6-sol") {
-		t.Fatalf("modelo no resultado ou argumentos do runtime: %s", stdout)
+	if result.Model != delegation.DefaultCodexModel || result.Effort != delegation.DefaultEffort || !strings.Contains(result.Result, "-m gpt-6-sol -c model_reasoning_effort=medium -]") {
+		t.Fatalf("padrões no resultado ou argumentos do runtime: %s", stdout)
 	}
 	entries := auditEntries(t, fixture.home)
-	if len(entries) != 1 || !strings.Contains(readTestFile(t, filepath.Join(fixture.home, ".cerne", "audit", entries[0].Name())), `"model": "gpt-6-sol"`) {
-		t.Fatal("registro sem modelo padrão")
+	if len(entries) != 1 {
+		t.Fatalf("registros = %d", len(entries))
+	}
+	if record := readTestFile(t, filepath.Join(fixture.home, ".cerne", "audit", entries[0].Name())); !strings.Contains(record, `"model": "gpt-6-sol"`) || !strings.Contains(record, `"effort": "medium"`) {
+		t.Fatal("registro sem os padrões")
 	}
 }
 
@@ -234,12 +237,12 @@ func TestCLIDelegateThroughDeclaredRuntime(t *testing.T) {
 func TestCLIDelegateRefusesUnsafeHandEditedRuntimes(t *testing.T) {
 	fixture := newDelegationFixture(t)
 	read := []string{"delegate", "read", "--pipeline", "question", "--stage", "analyze", "--task", "x"}
-	settings := func(command, model string) {
+	settings := func(command, binding string) {
 		t.Helper()
 		if err := os.MkdirAll(filepath.Join(fixture.home, ".cerne"), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		writeTestFile(t, delegation.SettingsPath(fixture.home), `{"version":1,"bindings":{"analyst":{"runtime":"mine"`+model+`}},"runtimes":{"mine":{"command":[`+command+`]}}}`)
+		writeTestFile(t, delegation.SettingsPath(fixture.home), `{"version":1,"bindings":{"analyst":{"runtime":"mine"`+binding+`}},"runtimes":{"mine":{"command":[`+command+`]}}}`)
 	}
 	// O executável existe no repositório, mas um caminho relativo não pode alcançá-lo.
 	agent := "codex"
@@ -257,11 +260,12 @@ func TestCLIDelegateRefusesUnsafeHandEditedRuntimes(t *testing.T) {
 	if status, stdout, stderr := fixture.run(t, filepath.Join(fixture.root, "source"), nil, read...); status != 1 || stdout != "" || !strings.Contains(stderr, "runtime-unavailable") {
 		t.Errorf("relativo: %d %q %q", status, stdout, stderr)
 	}
-	for _, test := range []struct{ command, model, code string }{
+	for _, test := range []struct{ command, binding, code string }{
 		{`"codex","{model}"`, "", "runtime-model-required"},
 		{`"codex"`, `,"model":"m"`, "runtime-model-unsupported"},
+		{`"codex"`, `,"effort":"high"`, "runtime-effort-unsupported"},
 	} {
-		settings(test.command, test.model)
+		settings(test.command, test.binding)
 		status, stdout, _ := fixture.run(t, fixture.root, []string{"FAKE_AGENT=write"}, read...)
 		var result delegation.StepResult
 		if err := json.Unmarshal([]byte(stdout), &result); err != nil || status != 1 || result.Status != "failed" || result.Error != test.code || len(result.Changes) != 0 {
