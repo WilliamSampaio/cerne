@@ -5,6 +5,8 @@ import (
 	"os"
 	"runtime"
 	"strings"
+
+	"github.com/WilliamSampaio/cerne-cli/internal/delegation"
 )
 
 const ansiCyan = "\x1b[36m"
@@ -110,9 +112,14 @@ func shellCommand(args ...string) string {
 	return strings.Join(quoted, " ")
 }
 
+// sameDirectory compares directories that may be reached through symbolic links.
+func sameDirectory(first, second string) bool {
+	return first != "" && second != "" && delegation.CanonicalRoot(first) == delegation.CanonicalRoot(second)
+}
+
 // openChatCommand enters the workspace, unless current is already its root, and starts the chat.
 func openChatCommand(root, current, chat string) string {
-	if root == current {
+	if sameDirectory(root, current) {
 		return chat
 	}
 	separator := " && "

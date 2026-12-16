@@ -42,7 +42,7 @@ var secondLevelCompletionItems = []struct {
 	parent string
 	items  []completionItem
 }{
-	{"setup", []completionItem{{"--plain", "completion.desc.setup.plain"}, {"--help", "completion.desc.setup.help"}}},
+	{"setup", []completionItem{{"--plain", "completion.desc.setup.plain"}}},
 	{"config", []completionItem{
 		{"set", "completion.desc.config.set"},
 		{"get", "completion.desc.config.get"},

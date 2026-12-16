@@ -85,3 +85,27 @@ func TestInitSuggestsSetupOnlyInTerminal(t *testing.T) {
 		}
 	}
 }
+
+func TestSuggestionsFollowSymbolicLinks(t *testing.T) {
+	real := canonicalCLIPath(t, t.TempDir())
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(real, link); err != nil {
+		t.Skipf("symbolic links unavailable: %v", err)
+	}
+	if command := openChatCommand(real, link, "codex"); command != "codex" {
+		t.Fatalf("command = %q", command)
+	}
+	buildCLI(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("NO_COLOR", "1")
+	previous := currentDirectory
+	defer func() { currentDirectory = previous }()
+	currentDirectory = func() (string, error) { return link, nil }
+	file := withTerminal(t, true)
+	code := runLocalized([]string{"init", "example"}, file, io.Discard, localizer{language: localization.English}, home)
+	if data, _ := os.ReadFile(file.Name()); code != 0 || !strings.Contains(string(data), "cerne setup") {
+		t.Fatalf("init = %d %q", code, data)
+	}
+}

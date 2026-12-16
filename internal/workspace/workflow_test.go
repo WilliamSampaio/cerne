@@ -457,7 +457,11 @@ func TestAdoptWorkflowRefusalsPreserveManifest(t *testing.T) {
 			if !errors.As(err, &failure) {
 				t.Fatalf("expected workflow failure: %v", err)
 			}
-			if variant == "changed" && result.LayoutPath != filepath.Join(base.KnowledgePath, ".specify") {
+			knowledge, err := filepath.EvalSymlinks(base.KnowledgePath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if variant == "changed" && result.LayoutPath != filepath.Join(knowledge, ".specify") {
 				t.Fatalf("created folder = %q", result.LayoutPath)
 			}
 			want := before

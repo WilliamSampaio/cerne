@@ -90,7 +90,7 @@ func TestBashCompletionSuggestsSubcommands(t *testing.T) {
 
 func TestBashCompletionSuggestsSetupOptions(t *testing.T) {
 	got := runBashCompletionAt(t, `cerne setup --`, 2)
-	if !slices.Contains(got, "--plain") || !slices.Contains(got, "--help") {
+	if !slices.Equal(got, []string{"--plain"}) {
 		t.Fatalf("setup options = %v", got)
 	}
 }

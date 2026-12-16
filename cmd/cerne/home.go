@@ -61,7 +61,7 @@ func suggestSetup(stdout io.Writer, root string, messages localizer) {
 		return
 	}
 	state, err := readSetupSituation(root, home, setupLookPath)
-	if err != nil || state.Root != root || !state.Pending {
+	if err != nil || !sameDirectory(state.Root, root) || !state.Pending {
 		return
 	}
 	pt := string(messages.language) == "pt-BR"

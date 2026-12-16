@@ -56,7 +56,7 @@ func TestSetupHelpAndNonterminalMessageInBothLanguages(t *testing.T) {
 }
 
 func TestSetupNewRepositoryRefusalAndAcceptance(t *testing.T) {
-	base := t.TempDir()
+	base := canonicalCLIPath(t, t.TempDir())
 	repo := filepath.Join(base, "app")
 	if err := os.Mkdir(repo, 0o755); err != nil {
 		t.Fatal(err)
@@ -125,7 +125,7 @@ func TestSetupNewRepositoryRefusalAndAcceptance(t *testing.T) {
 }
 
 func TestSetupSituationIsReadOnlyAndPendingHonorsTriageOff(t *testing.T) {
-	base := t.TempDir()
+	base := canonicalCLIPath(t, t.TempDir())
 	root := initWorkspaceWithCLI(t, buildCLI(t), base, "example")
 	home := filepath.Join(base, "home")
 	if err := os.Mkdir(home, 0o755); err != nil {
@@ -256,7 +256,7 @@ func TestSetupMissingWorkflowToolAddsNoStep(t *testing.T) {
 }
 
 func TestSetupReadyWorkspaceWithoutWorkflowChangesNothing(t *testing.T) {
-	base := t.TempDir()
+	base := canonicalCLIPath(t, t.TempDir())
 	root := initWorkspaceWithCLI(t, buildCLI(t), base, "example")
 	home := filepath.Join(base, "home")
 	if err := os.Mkdir(home, 0o755); err != nil {
@@ -300,7 +300,7 @@ func TestSetupReadyWorkspaceWithoutWorkflowChangesNothing(t *testing.T) {
 }
 
 func TestSetupPlansOutdatedSkillsAtTheirEffectiveDestination(t *testing.T) {
-	root, home := t.TempDir(), t.TempDir()
+	root, home := canonicalCLIPath(t, t.TempDir()), t.TempDir()
 	state := setupSituation{
 		Root: root, Home: home,
 		Context:  workspace.ContextReport{Workflow: &workspace.WorkflowContext{Declared: true, State: workspace.ContextWorkflowReady}},
@@ -328,7 +328,7 @@ func TestSetupPlansOutdatedSkillsAtTheirEffectiveDestination(t *testing.T) {
 }
 
 func TestSetupDoesNotOfferBlockedImplementer(t *testing.T) {
-	root, home := t.TempDir(), t.TempDir()
+	root, home := canonicalCLIPath(t, t.TempDir()), t.TempDir()
 	state := setupSituation{
 		Root: root, Home: home,
 		Context:  workspace.ContextReport{Workflow: &workspace.WorkflowContext{Declared: true, State: workspace.ContextWorkflowReady}},
@@ -433,7 +433,7 @@ func TestSetupNewWorkspaceUsesInitWorkflowOption(t *testing.T) {
 }
 
 func TestSetupSuggestsNextFreeWorkspaceDestination(t *testing.T) {
-	base := t.TempDir()
+	base := canonicalCLIPath(t, t.TempDir())
 	repo := filepath.Join(base, "app")
 	if err := os.Mkdir(repo, 0o755); err != nil {
 		t.Fatal(err)
@@ -453,7 +453,7 @@ func TestSetupSuggestsNextFreeWorkspaceDestination(t *testing.T) {
 }
 
 func TestSetupUpdatesEveryConnectedChat(t *testing.T) {
-	root, home := t.TempDir(), t.TempDir()
+	root, home := canonicalCLIPath(t, t.TempDir()), t.TempDir()
 	skills := func(state skillinstall.SkillState) map[string]skillinstall.SkillState {
 		return map[string]skillinstall.SkillState{skillinstall.SkillName: state, skillinstall.ProductDiscoverySkill: state, skillinstall.GitWorkflowSkill: state}
 	}

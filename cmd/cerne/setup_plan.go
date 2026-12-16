@@ -49,10 +49,10 @@ func setupQuestions(input io.Reader, output io.Writer, plain bool, state setupSi
 	if state.Root == "" {
 		var sourceMode, source string
 		currentRepo := ""
-		if current != state.Home && current != filepath.VolumeName(current)+string(filepath.Separator) {
+		if !sameDirectory(current, state.Home) && current != filepath.VolumeName(current)+string(filepath.Separator) {
 			if inspect, err := gitexec.FindLinkInspector(); err == nil {
 				if repo, err := inspect(current); err == nil && repo.HasWorktree && !repo.IsBare {
-					if repo.WorktreeRoot != state.Home && repo.WorktreeRoot != filepath.VolumeName(repo.WorktreeRoot)+string(filepath.Separator) {
+					if !sameDirectory(repo.WorktreeRoot, state.Home) && repo.WorktreeRoot != filepath.VolumeName(repo.WorktreeRoot)+string(filepath.Separator) {
 						currentRepo = repo.WorktreeRoot
 					}
 				}
@@ -139,7 +139,7 @@ func setupQuestions(input io.Reader, output io.Writer, plain bool, state setupSi
 				return errors.New(setupText(pt, "Parent is not a directory.", "A pasta pai não é um diretório."))
 			}
 			if _, err := os.Lstat(path); err == nil {
-				if root, ok := workspace.FindRoot(path); !ok || root != path {
+				if root, ok := workspace.FindRoot(path); !ok || !sameDirectory(root, path) {
 					return errors.New(setupText(pt, "Destination exists.", "O destino já existe."))
 				}
 			} else if !errors.Is(err, os.ErrNotExist) {
@@ -151,7 +151,8 @@ func setupQuestions(input io.Reader, output io.Writer, plain bool, state setupSi
 			return plan, err
 		}
 		plan.root = setupExpandPath(destination, current, state.Home)
-		if root, ok := workspace.FindRoot(plan.root); ok && root == plan.root {
+		if root, ok := workspace.FindRoot(plan.root); ok && sameDirectory(root, plan.root) {
+			plan.root = root
 			setupLine(output, "✓", setupText(pt, "This workspace already exists; continuing in it.", "Esse workspace já existe; continuando nele."))
 			state, err = readSetupSituation(plan.root, state.Home, setupLookPath)
 			if err != nil {

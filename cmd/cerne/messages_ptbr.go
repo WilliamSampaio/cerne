@@ -348,7 +348,6 @@ Efeitos:
 	"command.unknown":                                   "erro: comando desconhecido\nuso: cerne <setup|init|restore|doctor|status|link|unlink|origin|migrate|workflow|context|skill|git|triage|pipeline|runtime|delegate|config|completion>\n",
 	"completion.desc.setup":                             "Guia a configuração do workspace e do chat",
 	"completion.desc.setup.plain":                       "Usa escolhas por número",
-	"completion.desc.setup.help":                        "Mostra a ajuda de setup",
 	"common.cwd":                                        "erro: não foi possível obter o diretório atual\ncorreção: execute o comando em um diretório acessível\n",
 	"common.git":                                        "erro: Git indisponível\ncorreção: instale o Git e disponibilize-o no PATH\n",
 	"common.home":                                       "erro: não foi possível localizar o diretório pessoal\ncorreção: configure um diretório pessoal acessível\n",

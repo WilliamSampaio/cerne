@@ -739,7 +739,6 @@ Effects:
 	"command.unknown":                                   "error: unknown command\nusage: cerne <setup|init|restore|doctor|status|link|unlink|origin|migrate|workflow|context|skill|git|triage|pipeline|runtime|delegate|config|completion>\n",
 	"completion.desc.setup":                             "Guides workspace and chat setup",
 	"completion.desc.setup.plain":                       "Uses numbered choices",
-	"completion.desc.setup.help":                        "Shows setup help",
 	"common.cwd":                                        "error: could not get the current directory\ncorrection: run the command in an accessible directory\n",
 	"common.git":                                        "error: Git is unavailable\ncorrection: install Git and make it available in PATH\n",
 	"common.home":                                       "error: could not locate the home directory\ncorrection: configure an accessible home directory\n",
