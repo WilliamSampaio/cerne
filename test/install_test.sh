@@ -33,6 +33,9 @@ if test "\${1:-}" = "--platform"; then
   echo "$os/$arch"
   exit 0
 fi
+if test "\${1:-}" = "setup" && test "\${2:-}" = "--help" && test "$version" = "v1.2.11"; then
+  exit 0
+fi
 if test "\${1:-}" = "skill" && test "\${2:-}" = "install"; then
   if test "\${3:-}" = "--help"; then
     if test "$version" = "v1.2.4" || test "$version" = "v1.2.11"; then echo 'usage: skill install [--global]'; else echo 'usage: skill install'; fi
@@ -146,6 +149,14 @@ run_install >"$work/install-out"
 test -x "$work/home/.local/bin/cerne"
 grep 'cerne v1.2.3' "$work/install-out" >/dev/null
 grep 'add to PATH' "$work/install-out" >/dev/null
+if grep '^next:' "$work/install-out" >/dev/null; then
+	echo "a version without setup must not suggest it" >&2
+	exit 1
+fi
+HOME=$work/setup-home PATH=/usr/bin:/bin TMPDIR=$tmp_root CERNE_INSTALL_TEST_MODE=1 CERNE_INSTALL_REPO_URL=file://$work/release CERNE_INSTALL_OS=linux CERNE_INSTALL_ARCH=amd64 sh "$root/install.sh" --version v1.2.11 >"$work/setup-out"
+test "$(tail -n 1 "$work/setup-out")" = "next: $work/setup-home/.local/bin/cerne setup"
+HOME=$work/setup-home PATH=$work/setup-home/.local/bin:/usr/bin:/bin TMPDIR=$tmp_root CERNE_INSTALL_TEST_MODE=1 CERNE_INSTALL_REPO_URL=file://$work/release CERNE_INSTALL_OS=linux CERNE_INSTALL_ARCH=amd64 sh "$root/install.sh" --version v1.2.11 >"$work/setup-out"
+test "$(tail -n 1 "$work/setup-out")" = "next: cerne setup"
 
 run_install >/dev/null
 

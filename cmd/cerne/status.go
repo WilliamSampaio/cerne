@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"strconv"
 	"strings"
 
@@ -83,7 +84,13 @@ func runStatus(args []string, stdout, stderr io.Writer, messages localizer) int 
 	if workflow := workspace.Context(current, workflowexec.Describe).Workflow; workflow != nil {
 		state = workflow.State
 	}
-	renderStatus(stdout, report, nextCommand(state), messages)
+	next := nextCommand(state)
+	if home, err := os.UserHomeDir(); err == nil && layoutEnabled(stdout) {
+		if situation, err := readSetupSituation(current, home, setupLookPath); err == nil {
+			next, _ = suggestedStep(situation, current, string(messages.language) == "pt-BR")
+		}
+	}
+	renderStatus(stdout, report, next, messages)
 	return 0
 }
 

@@ -326,3 +326,11 @@ if test -n "$runtime"; then
 		fail "cerne was installed, but skill installation failed for $runtime"
 	fi
 fi
+
+# Older versions have no setup command. Help is read-only.
+if "$target" setup --help >/dev/null 2>&1; then
+	case ":$PATH:" in
+		*":$bin_dir:"*) printf 'next: cerne setup\n' ;;
+		*) printf 'next: %s setup\n' "$target" ;;
+	esac
+fi
