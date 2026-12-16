@@ -294,9 +294,15 @@ curl --proto '=https' --tlsv1.2 -fsSL \
 ```
 
 `--runtime codex` e `--runtime claude` instalam todas as skills oficiais compatíveis. `--runtime
-antigravity` instala a skill de fluxo Git. Todos também recebem a skill de terceiros
-[`repo-polish`](https://github.com/WilliamSampaio/repo-polish), baixada em versão fixada. Se o Cerne já
-estiver instalado, rode `cerne skill install <codex|claude|antigravity>`.
+antigravity` instala a skill de fluxo Git. Todos também recebem as skills de terceiros
+[`repo-polish`](https://github.com/WilliamSampaio/repo-polish) e
+[`ponytail`](https://github.com/DietrichGebert/ponytail), baixadas em versões fixadas. A `ponytail`
+muda o modo como o agente escreve código em todos os seus projetos, não apenas em workspaces do Cerne;
+diga `"stop ponytail"` para desligá-la em uma conversa, ou apague a pasta dela para removê-la (instalar o
+portfólio de novo a traz de volta). Se o Cerne já estiver instalado, rode `cerne skill install
+<codex|claude|antigravity>`; veja [`cerne skill
+install`](docs/pt-BR/commands.md#cerne-skill-install-codexclaudeantigravity-cerne-contextcerne-product-discoverycerne-git-workflowrepo-polishponytail)
+para os detalhes.
 
 ### 8. Faça a triagem de pedidos e delegue a agentes (opcional)
 
@@ -309,8 +315,12 @@ cerne runtime set implementer codex
 cerne triage status
 ```
 
-Depois, abra um chat novo na raiz do workspace e peça o que precisa. Para conversar no Codex, use
-`cerne triage install codex` e aprove o hook com `/hooks`. O Antigravity também pode cumprir papéis
+Depois, abra um chat novo na raiz do workspace e peça o que precisa. Quando o chat acabou de encontrar
+uma causa com evidências e você pede a correção, ele vai direto para a implementação se os arquivos não
+tiverem mudado. Ao final de um fluxo, ele informa os tokens usados em cada passo delegado (ou diz que o
+uso é desconhecido). Se um agente atingir seu limite de uso, o chat informa isso e oferece assumir os
+papéis daquela ferramenta pelo resto da conversa, sem mudar sua configuração. Para conversar no Codex,
+use `cerne triage install codex` e aprove o hook com `/hooks`. O Antigravity também pode cumprir papéis
 pelo `agy`. Instale-o e faça login antes. Ele foi verificado com o `agy` 1.5.31 real no Linux; Windows
 e macOS seguem a documentação dele. Veja [Delegue seu primeiro
 pedido](docs/pt-BR/getting-started.md#delegue-seu-primeiro-pedido) para o passo a passo completo.
@@ -383,8 +393,9 @@ CI) desativa tudo isso e mantém a saída byte a byte idêntica a uma versão se
 - `origin set` é o único comando que grava uma origem no manifesto. Aceita somente `https` e `ssh` sem
   credenciais, query ou fragmento, e nunca exibe a URL.
 - `skill install` escreve somente no perfil do agente autorizado, valida o pacote oficial
-  incorporado antes da cópia e recusa conteúdo desconhecido no destino. A skill de terceiros `repo-polish`
-  é baixada sem credenciais e só é instalada se corresponder ao conteúdo fixado.
+  incorporado antes da cópia e recusa conteúdo desconhecido no destino. As skills de terceiros
+  (`repo-polish` e `ponytail`) são baixadas sem credenciais e só são instaladas se corresponderem ao
+  conteúdo fixado.
 - `triage` e `delegate` guardam suas escolhas somente na sua máquina, em `~/.cerne`, nunca nos
   repositórios administrados. A tarefa e os arquivos que um agente lê podem ser enviados ao fornecedor
   dele; `cerne runtime block` impede um agente em um workspace.

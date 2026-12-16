@@ -114,8 +114,14 @@ cerne skill install codex
 ```
 
 `codex` and `claude` install every compatible official skill; `antigravity` installs the Git
-workflow skill. All of them also receive the third-party skill
-[`repo-polish`](https://github.com/WilliamSampaio/repo-polish), downloaded in a pinned version.
+workflow skill. All of them also receive the third-party skills
+[`repo-polish`](https://github.com/WilliamSampaio/repo-polish) and
+[`ponytail`](https://github.com/DietrichGebert/ponytail), downloaded in pinned versions. `ponytail`
+changes how the agent writes code in all your projects, not only in Cerne workspaces; say `"stop
+ponytail"` to turn it off in a conversation, or delete its folder to remove it (installing the portfolio
+again brings it back). See [`cerne skill
+install`](commands.md#cerne-skill-install-codexclaudeantigravity-cerne-contextcerne-product-discoverycerne-git-workflowrepo-polishponytail)
+for details.
 
 ## Restore an existing workspace
 

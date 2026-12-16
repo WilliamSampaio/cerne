@@ -299,9 +299,15 @@ curl --proto '=https' --tlsv1.2 -fsSL \
 ```
 
 `--runtime codex` y `--runtime claude` instalan todas las skills oficiales compatibles. `--runtime
-antigravity` instala la skill de flujo Git. Todos reciben también la skill de terceros
-[`repo-polish`](https://github.com/WilliamSampaio/repo-polish), descargada en una versión fijada. Si
-Cerne ya está instalado, ejecuta `cerne skill install <codex|claude|antigravity>`.
+antigravity` instala la skill de flujo Git. Todos reciben también las skills de terceros
+[`repo-polish`](https://github.com/WilliamSampaio/repo-polish) y
+[`ponytail`](https://github.com/DietrichGebert/ponytail), descargadas en versiones fijadas. `ponytail`
+cambia cómo el agente escribe código en todos tus proyectos, no solo en workspaces de Cerne; di `"stop
+ponytail"` para desactivarla en una conversación, o borra su carpeta para quitarla (instalar el
+portafolio de nuevo la trae de vuelta). Si Cerne ya está instalado, ejecuta `cerne skill install
+<codex|claude|antigravity>`; consulta [`cerne skill
+install`](docs/es/commands.md#cerne-skill-install-codexclaudeantigravity-cerne-contextcerne-product-discoverycerne-git-workflowrepo-polishponytail)
+para más detalles.
 
 ### 8. Clasifica solicitudes y delega en agentes (opcional)
 
@@ -315,7 +321,11 @@ cerne runtime set implementer codex
 cerne triage status
 ```
 
-Después, abre un chat nuevo en la raíz del workspace y pide lo que necesitas. Para conversar en Codex,
+Después, abre un chat nuevo en la raíz del workspace y pide lo que necesitas. Cuando el chat acaba de
+encontrar una causa con evidencias y pides la corrección, va directo a la implementación si los archivos
+no han cambiado. Al final de un flujo, informa los tokens usados en cada paso delegado (o dice que el uso
+es desconocido). Si un agente alcanza su límite de uso, el chat lo informa y ofrece asumir los roles de
+esa herramienta por el resto de la conversación, sin cambiar tu configuración. Para conversar en Codex,
 usa `cerne triage install codex` y aprueba el hook con `/hooks`. Antigravity también puede cumplir
 roles mediante `agy`. Instálalo e inicia sesión primero. Se comprobó con `agy` 1.5.31 real en Linux;
 Windows y macOS siguen su documentación. Consulta [Delega tu primera
@@ -392,8 +402,9 @@ idéntica a una versión sin este acabado.
 - `origin set` es el único comando que guarda un origen en el manifiesto. Solo acepta `https` y `ssh`
   sin credenciales, query ni fragmento, y nunca muestra la URL.
 - `skill install` escribe solo en el perfil del agente autorizado, valida el paquete oficial
-  incorporado antes de copiar y rechaza contenido desconocido en el destino. La skill de terceros `repo-polish`
-  se descarga sin credenciales y solo se instala si coincide con el contenido fijado.
+  incorporado antes de copiar y rechaza contenido desconocido en el destino. Las skills de terceros
+  (`repo-polish` y `ponytail`) se descargan sin credenciales y solo se instalan si coinciden con el
+  contenido fijado.
 - `triage` y `delegate` guardan tus elecciones solo en tu máquina, en `~/.cerne`, nunca en los
   repositorios administrados. La tarea y los archivos que lee un agente pueden enviarse a su proveedor;
   `cerne runtime block` impide un agente en un workspace.

@@ -116,12 +116,12 @@ toda a restauração é revertida. Os adicionais não obtidos são listados ao f
 `cerne link` que os registra novamente. Um knowledge cujo manifesto ainda usa o formato anterior é
 recusado; consulte a [solução de problemas](troubleshooting.md#o-manifesto-usa-o-formato-anterior).
 
-## `cerne skill install <codex|claude|antigravity> [cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish]`
+## `cerne skill install <codex|claude|antigravity> [cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish|ponytail]`
 
 Sem argumento de skill, instala todo o portfólio compatível no perfil do agente do usuário atual. Codex
 e Claude recebem `cerne-context`, `cerne-product-discovery` e `cerne-git-workflow`; Antigravity recebe
-`cerne-git-workflow`. Todos os agentes também recebem a skill de terceiros `repo-polish`. Com argumento
-de skill, instala exatamente aquela skill. Os destinos são `~/.codex/skills/<skill>`,
+`cerne-git-workflow`. Todos os agentes também recebem as skills de terceiros `repo-polish` e `ponytail`.
+Com argumento de skill, instala exatamente aquela skill. Os destinos são `~/.codex/skills/<skill>`,
 `~/.claude/skills/<skill>` ou `~/.gemini/config/skills/<skill>`.
 
 `cerne-product-discovery` avalia criticamente ideias de produto e features sem criar arquivos ou
@@ -129,24 +129,31 @@ iniciar workflow por padrão. Quando uma ideia está pronta e Spec Kit está con
 autorização nova antes de entregar o resumo mínimo da descoberta ao `speckit-specify`. A skill não está
 disponível para Antigravity nesta versão porque a ponte Spec Kit do Cerne suporta Codex e Claude.
 
-[`repo-polish`](https://github.com/WilliamSampaio/repo-polish) (versão 0.1.2, MIT) avalia a apresentação de um repositório GitHub. Ela não vem
-no binário: o Cerne a baixa com Git, sem usar credenciais, e só instala se o conteúdo corresponder à
-revisão e à integridade fixadas nesta versão do Cerne. Nenhum arquivo da skill é executado na
-instalação. O Cerne nunca procura versões mais novas; uma nova versão fixada chega com uma nova
-release. Para usar a skill é preciso Python 3.11+, Git e internet.
+[`repo-polish`](https://github.com/WilliamSampaio/repo-polish) (versão 0.1.2, MIT) avalia a apresentação
+de um repositório GitHub; para usá-la é preciso Python 3.11+, Git e internet.
+[`ponytail`](https://github.com/DietrichGebert/ponytail) (versão 5.4.0, MIT) muda o modo como o agente
+escreve código em todos os seus projetos, não apenas em workspaces do Cerne. Somente a skill principal e
+a licença são instaladas, não os hooks, comandos nem outras skills daquele projeto. Diga `"stop ponytail"`
+para desligá-la em uma conversa; apague a pasta da skill para removê-la, e instale o portfólio de novo
+para trazê-la de volta.
 
-Se você já tem a `repo-polish`, o Cerne compara o `metadata.version` da sua cópia com a versão fixada.
-Ele procura no perfil do agente, seguindo links simbólicos, e para Codex e Antigravity também em
-`~/.agents/skills`, que ambos leem. Com a mesma versão ou uma mais nova, o Cerne usa a sua cópia, não
-baixa nada e retorna status `0`. Uma cópia mais antiga, ou sem versão legível, é mantida intacta e
-tratada como falha, conforme descrito abaixo. O Cerne não verifica nem atualiza cópias que não
-instalou.
+Nenhuma das duas skills de terceiros vem no binário: o Cerne as baixa com Git, sem usar credenciais, e só
+as instala se o conteúdo corresponder à revisão e à integridade fixadas nesta versão do Cerne. Nenhum
+arquivo dessas skills é executado na instalação. O Cerne nunca procura versões mais novas; uma nova
+versão fixada chega com uma nova release.
 
-Na instalação do portfólio, `repo-polish` é a última. Se o download falhar, a integridade não conferir
-ou houver uma cópia existente que não possa ser usada, as skills oficiais permanecem instaladas, um aviso em
-stderr explica como tentar de novo e o status é `0`. Pedida pelo nome, as mesmas falhas retornam
-status `1`. Depois de instalada e íntegra, repetir o comando não exige rede. Para receber somente
-skills oficiais, peça cada uma pelo nome.
+Se você já tem `repo-polish` ou `ponytail`, o Cerne compara o `metadata.version` da sua cópia com a
+versão fixada. Ele procura no perfil do agente, seguindo links simbólicos, e para Codex e Antigravity
+também em `~/.agents/skills`, que ambos leem. Com a mesma versão ou uma mais nova, o Cerne usa a sua
+cópia, não baixa nada e retorna status `0`. Uma cópia mais antiga, ou sem versão legível (incluindo a
+cópia da origem da `ponytail`, que não tem versão), é mantida intacta e tratada como falha, conforme
+descrito abaixo. O Cerne não verifica nem atualiza cópias que não instalou.
+
+Na instalação do portfólio, as skills de terceiros são instaladas por último. Se o download falhar, a
+integridade não conferir ou houver uma cópia existente que não possa ser usada, as skills oficiais
+permanecem instaladas, um aviso em stderr explica como tentar de novo e o status é `0`. Pedida pelo
+nome, as mesmas falhas retornam status `1`. Depois de instalada e íntegra, repetir o comando não exige
+rede. Para receber somente skills oficiais, peça cada uma pelo nome.
 
 Para as skills oficiais, o comando usa o pacote `cerne-skills` incorporado ao binário, sem rede, valida manifesto,
 adaptador, entrypoint e schema `cerne.context.v1` antes de copiar e registra auditoria privada em
@@ -306,6 +313,14 @@ projeto e pedidos para não delegar. Um comando ou skill explícito também não
 seus passos que implementam ou revisam código usam os papéis que você configurou. Um fluxo que escreve só
 começa se você pediu a alteração ou aceitou a proposta. Perguntas sobre o comportamento, os valores ou as
 regras do projeto exigem investigação mesmo quando a resposta parece óbvia.
+
+Se o chat acabou de encontrar a causa com evidências e você pede a correção, ele vai direto para a
+implementação sem repetir a análise, desde que os arquivos envolvidos não tenham mudado; a revisão
+sempre acontece. Se um agente delegado atingir o limite de uso, o chat mostra a causa e o horário de
+retorno (quando a ferramenta o informa) e oferece assumir os papéis atribuídos àquela ferramenta pelo
+resto da conversa. Nada muda antes do seu aceite, e a configuração continua igual; se ele parou enquanto
+escrevia, o chat confere o que ficou e não descarta nada. Ao final de um fluxo, o chat informa o uso de
+tokens por passo delegado (ou diz que o uso é desconhecido).
 
 | Chat | Arquivo alterado por `install` | O que é acrescentado |
 | --- | --- | --- |
@@ -500,7 +515,11 @@ cerne delegate write --pipeline fix --stage implement --authorized requested --t
 O resultado é JSON em stdout, inclusive quando o passo falha. Além do fluxo, passo, papel, runtime, modelo,
 nível de esforço (`effort`, ausente quando o runtime não o recebe) e repositório usados, ele traz `id`,
 `demand`, `status`, `duration_ms`, `result` (a resposta, com até 48.000 caracteres), `result_truncated`,
-`error` (somente em falhas), `changes`, `violations` e `limits` (o que o runtime não garante).
+`error` (somente em falhas), `usage` (objeto opcional com `input_tokens`, `cached_input_tokens` — parte de
+`input_tokens` — e `output_tokens`), `changes`, `violations` e `limits` (o que o runtime não garante). A
+entrada inclui tokens em cache para todas as ferramentas. Quando a ferramenta não informa nada — como em
+comandos adicionados por `cerne runtime add` ou um passo do Codex interrompido antes do fim — `usage` fica
+ausente, o que significa desconhecido, nunca zero. O Cerne não calcula preço nem mede o próprio chat.
 
 | `status` | Significado |
 | --- | --- |
@@ -523,9 +542,9 @@ fizer durante o passo também entram na comparação. Uma violação é relatada
 não detecta mudanças em arquivos ignorados pelo Git nem em arquivos fora dos repositórios registrados.**
 
 **Auditoria:** cada passo tem um registro privado em `~/.cerne/audit`, com workspace, fluxo, passo, papel,
-acesso, runtime, modelo, nível de esforço, repositório, referências, autorização, status, arquivos alterados,
-violações e horários. A tarefa e a resposta nunca são registradas. Se o registro não puder ser criado, o
-agente não é iniciado.
+acesso, runtime, modelo, nível de esforço, repositório, referências, autorização, status, uso (quando
+informado), arquivos alterados, violações e horários. A tarefa e a resposta nunca são registradas. Se o
+registro não puder ser criado, o agente não é iniciado.
 
 Status 0: concluído ou ajuda. Status 1: recusado, não concluído ou com registro de auditoria incompleto.
 Status 2: uso inválido.
@@ -541,9 +560,9 @@ set` ou `origin unset`, sugere apenas `source` (o repositório principal). Tamb�
 e, quando aplicável, um quarto nível nos demais pontos de vocabulário fechado: `language` depois de
 `config set|get|unset`; o runtime (`codex`/`claude`/`antigravity`) depois de `skill install`, e o nome
 da skill depois disso (dependendo do runtime escolhido — `cerne-context`, `cerne-product-discovery`,
-`cerne-git-workflow` e `repo-polish` para `codex`/`claude`; `cerne-git-workflow` e `repo-polish` para
-`antigravity`); e o runtime depois da flag `--runtime` em `workflow setup --runtime` e `git inspect
---runtime`. Para a triagem, sugere `codex` e `claude` depois de `triage install|uninstall`; os fluxos
+`cerne-git-workflow`, `repo-polish` e `ponytail` para `codex`/`claude`; `cerne-git-workflow`,
+`repo-polish` e `ponytail` para `antigravity`); e o runtime depois da flag `--runtime` em `workflow
+setup --runtime` e `git inspect --runtime`. Para a triagem, sugere `codex` e `claude` depois de `triage install|uninstall`; os fluxos
 iniciais depois de `pipeline show`; os papéis iniciais depois de `pipeline role` e `runtime set|unset`;
 e `codex`, `claude` e `antigravity` depois de `runtime block|unblock` e `runtime set <papel>`. Seus
 próprios fluxos e papéis e os runtimes declarados não são sugeridos, porque a completion não lê
