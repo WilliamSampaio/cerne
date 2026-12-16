@@ -74,12 +74,69 @@ var claude = adapter{
 			return "", ErrNoResult
 		}
 		if response.IsError {
-			return response.Result, errors.New("claude informou erro")
+			if response.Result != "" {
+				return response.Result, errors.New(response.Result)
+			}
+			return "", errors.New("claude informou erro")
 		}
 		return response.Result, nil
 	},
+	usage: claudeUsage,
 	// Mesmo com sandbox, o shell pode agir fora dele pelos sockets do usuário.
 	writeLimits: []string{LimitReads, LimitShellWrites},
+}
+
+func claudeUsage(output []byte) *Usage {
+	var response struct {
+		ModelUsage map[string]json.RawMessage `json:"modelUsage"`
+		Usage      json.RawMessage            `json:"usage"`
+	}
+	if json.Unmarshal(output, &response) != nil {
+		return nil
+	}
+	if len(response.ModelUsage) > 0 {
+		total := &Usage{}
+		for _, raw := range response.ModelUsage {
+			var fields map[string]json.RawMessage
+			if json.Unmarshal(raw, &fields) != nil {
+				return nil
+			}
+			input, a := token(fields, "inputTokens")
+			created, b := token(fields, "cacheCreationInputTokens")
+			cached, c := token(fields, "cacheReadInputTokens")
+			output, d := token(fields, "outputTokens")
+			if !a || !b || !c || !d {
+				return nil
+			}
+			input, a = add(input, created)
+			input, b = add(input, cached)
+			if !a || !b {
+				return nil
+			}
+			total = sumUsage(total, validUsage(input, cached, output))
+			if total == nil {
+				return nil
+			}
+		}
+		return total
+	}
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(response.Usage, &fields) != nil {
+		return nil
+	}
+	input, a := token(fields, "input_tokens")
+	created, b := token(fields, "cache_creation_input_tokens")
+	cached, c := token(fields, "cache_read_input_tokens")
+	out, d := token(fields, "output_tokens")
+	if !a || !b || !c || !d {
+		return nil
+	}
+	input, a = add(input, created)
+	input, b = add(input, cached)
+	if !a || !b {
+		return nil
+	}
+	return validUsage(input, cached, out)
 }
 
 func claudeSandboxAvailable() bool {

@@ -13,7 +13,7 @@ const skillHelp = `Instala o portfólio de skills do Cerne no perfil do agente.
 
 Uso:
   cerne skill install <codex|claude|antigravity>
-  cerne skill install <codex|claude|antigravity> <cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish>
+  cerne skill install <codex|claude|antigravity> <cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish|ponytail>
   cerne skill install --help
   cerne skill --help
 
@@ -38,6 +38,11 @@ Skill de terceiros:
   Sem o nome de uma skill, ela é instalada depois das oficiais; se falhar, as
   oficiais permanecem e o comando avisa em stderr com status 0. Pedida pelo
   nome, a falha retorna status 1.
+  ponytail 5.4.0 (MIT) muda como o agente escreve código em todos os seus projetos.
+  Origem: https://github.com/DietrichGebert/ponytail
+  "stop ponytail" a desliga nesta conversa. Excluir a pasta da skill a remove;
+  instalar o portfólio novamente a traz de volta. Segue as mesmas regras de
+  download fixado, integridade e cópias existentes.
 
 Destinos:
   codex:  ~/.codex/skills/cerne-context
@@ -50,6 +55,9 @@ Destinos:
   codex:  ~/.codex/skills/repo-polish
   claude: ~/.claude/skills/repo-polish
   antigravity: ~/.gemini/config/skills/repo-polish
+  codex:  ~/.codex/skills/ponytail
+  claude: ~/.claude/skills/ponytail
+  antigravity: ~/.gemini/config/skills/ponytail
 
 Saídas:
   Sucesso e ajuda usam stdout. Falhas usam stderr.
@@ -65,6 +73,7 @@ Exemplos:
   cerne skill install claude cerne-product-discovery
   cerne skill install antigravity cerne-git-workflow
   cerne skill install claude repo-polish
+  cerne skill install claude ponytail
 `
 
 func runSkill(args []string, stdout, stderr io.Writer, messages localizer) int {

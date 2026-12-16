@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "description": "The user asks something that requires investigating the project to answer.",
+  "description": "Investigate how or why the project behaves.",
   "stages": [
     { "id": "analyze", "agent": "analyst", "access": "read", "goal": "An answer with evidence, and whether this is a question, a defect, an improvement or an idea" }
   ],

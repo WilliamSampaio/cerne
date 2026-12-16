@@ -16,6 +16,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 // TestMain transforma o binário de teste no agente simulado, para funcionar nos três sistemas.
@@ -38,6 +39,9 @@ func fakeRuntime(mode string) {
 		if os.Getenv("FAKE_AGY") != "" {
 			data, _ = json.Marshal(map[string]any{"event": "result", "result": map[string]any{"status": "SUCCESS", "response": string(data)}})
 		}
+		if os.Getenv("FAKE_CODEX") != "" {
+			data, _ = json.Marshal(map[string]any{"type": "item.completed", "item": map[string]any{"type": "agent_message", "text": string(data)}})
+		}
 		fmt.Println(string(data))
 	case "file":
 		// O último argumento é o arquivo da tarefa.
@@ -52,16 +56,35 @@ func fakeRuntime(mode string) {
 		data, _ := json.Marshal(map[string]any{"args": os.Args[1:], "task": string(task), "content": string(content), "modes": modes})
 		fmt.Println(string(data))
 	case "error":
+		if os.Getenv("FAKE_CODEX") != "" {
+			fmt.Println(`{"type":"turn.completed","usage":{"input_tokens":1,"cached_input_tokens":0,"output_tokens":1}}`)
+			fmt.Println(`{"type":"turn.failed","error":{"message":"limite atingido"}}`)
+		}
 		fmt.Println(`{"is_error":true,"result":"limite atingido"}`)
 		fmt.Fprintln(os.Stderr, strings.Repeat("x", 5000)+"sem cota")
 		os.Exit(3)
+	case "warning":
+		fmt.Println(`{"type":"error","message":"stream reconnected"}`)
+		fmt.Println(`{"type":"item.completed","item":{"type":"agent_message","text":"answer"}}`)
+		fmt.Println(`{"type":"turn.completed","usage":{"input_tokens":10,"cached_input_tokens":3,"output_tokens":2}}`)
+	case "partial":
+		fmt.Println(`{"type":"item.completed","item":{"type":"agent_message","text":"partial"}}`)
+		fmt.Println(`{"type":"turn.completed","usage":{"input_tokens":10,"cached_input_tokens":3,"output_tokens":2}}`)
+		fmt.Fprintln(os.Stderr, "working")
+		time.Sleep(time.Minute)
 	case "empty":
+	case "exit":
+		if message := os.Getenv("FAKE_STDERR"); message != "" {
+			fmt.Fprintln(os.Stderr, message)
+		}
+		os.Exit(1)
 	case "invalid":
 		fmt.Println("not json")
 	case "large":
 		for range 300 {
-			fmt.Print(strings.Repeat("y", 64<<10))
+			fmt.Println(`{"type":"item.completed","item":{"type":"command_execution","text":"` + strings.Repeat("y", 64<<10) + `"}}`)
 		}
+		fmt.Println(`{"type":"item.completed","item":{"type":"agent_message","text":"late"}}`)
 	case "antigravity-large":
 		for range 300 {
 			fmt.Println(`{"event":"step_update","text":"` + strings.Repeat("y", 64<<10) + `"}`)
@@ -110,13 +133,16 @@ func installFake(t *testing.T, name, mode string) {
 	if name == "claude" || name == "agy" {
 		t.Setenv("FAKE_"+strings.ToUpper(name), "1")
 	}
+	if name == "codex" {
+		t.Setenv("FAKE_CODEX", "1")
+	}
 }
 
 func TestRunPassesTaskModelEffortAndLimits(t *testing.T) {
 	repository, reference := t.TempDir(), t.TempDir()
 	request := Request{Repository: repository, Task: "linha 1\n\"linha\" $2", Model: "any/model", Effort: "high", References: []string{reference}}
 	for name, want := range map[string][]string{
-		"codex": {"exec", "--ephemeral", "--color", "never", "-C", repository, "-s", "read-only", "-m", "any/model", "-c", "model_reasoning_effort=high", "-"},
+		"codex": {"exec", "--json", "--ephemeral", "--color", "never", "-C", repository, "-s", "read-only", "-m", "any/model", "-c", "model_reasoning_effort=high", "-"},
 		"claude": {"-p", "--no-session-persistence", "--strict-mcp-config", "--permission-mode", "dontAsk", "--tools", "Read,Grep,Glob",
 			"--allowedTools", "Read(" + claudePath(reference) + ")", "--model", "any/model", "--effort", "high", "--output-format", "json"},
 	} {
@@ -165,6 +191,9 @@ func TestClaudeEffortVariable(t *testing.T) {
 			if test.name != "antigravity" {
 				os.Unsetenv("FAKE_AGY")
 			}
+			if test.name != "codex" {
+				os.Unsetenv("FAKE_CODEX")
+			}
 			got := runEcho(t, test.name, test.command, Request{Repository: t.TempDir(), Task: "x", Effort: test.effort, Write: write})
 			if got.Effort != test.want {
 				t.Errorf("%s, herdado %q, escrita %v: variável = %q", test.name, test.inherited, write, got.Effort)
@@ -178,7 +207,7 @@ func TestRunLimitsWritesToTheRepository(t *testing.T) {
 	request := Request{Repository: repository, Task: "x", Model: "m", Effort: "xhigh", References: []string{reference}, Write: true}
 	for name, check := range map[string]func([]string) bool{
 		"codex": func(args []string) bool {
-			return slices.Equal(args, []string{"exec", "--ephemeral", "--color", "never", "-C", repository, "-s", "workspace-write", "--ignore-rules", "-m", "m", "-c", "model_reasoning_effort=xhigh", "-"})
+			return slices.Equal(args, []string{"exec", "--json", "--ephemeral", "--color", "never", "-C", repository, "-s", "workspace-write", "--ignore-rules", "-m", "m", "-c", "model_reasoning_effort=xhigh", "-"})
 		},
 		"claude": func(args []string) bool {
 			allowed, denied := slices.Index(args, "--allowedTools"), slices.Index(args, "--disallowedTools")
@@ -292,7 +321,7 @@ func TestRunReportsFailures(t *testing.T) {
 	for _, name := range []string{"codex", "claude", "antigravity"} {
 		installFake(t, name, "error")
 		result, err := Run(context.Background(), name, nil, Request{Repository: t.TempDir()})
-		if err == nil || !strings.HasSuffix(result.Diagnostic, "sem cota") || len(result.Diagnostic) > maxDiagnostic {
+		if err == nil || !strings.Contains(result.Diagnostic, "sem cota") || len(result.Diagnostic) > maxDiagnostic {
 			t.Errorf("%s: erro = %v, diagnóstico = %d bytes", name, err, len(result.Diagnostic))
 		}
 		installFake(t, name, "empty")
@@ -315,10 +344,52 @@ func TestRunReportsFailures(t *testing.T) {
 	}
 }
 
+func TestRunNoResultExitDiagnostic(t *testing.T) {
+	for _, name := range []string{"claude", "antigravity"} {
+		for _, stderr := range []string{"", "network unavailable"} {
+			t.Run(name+"/"+stderr, func(t *testing.T) {
+				installFake(t, name, "exit")
+				t.Setenv("FAKE_STDERR", stderr)
+				result, err := Run(context.Background(), name, nil, Request{Repository: t.TempDir()})
+				if err == nil || err.Error() != "exit status 1" || result.Diagnostic != stderr {
+					t.Errorf("erro = %v, diagnóstico = %q; esperado %q", err, result.Diagnostic, stderr)
+				}
+			})
+		}
+	}
+}
+
+func TestCodexWarningAndPartialCancellation(t *testing.T) {
+	installFake(t, "codex", "warning")
+	request := Request{Repository: t.TempDir()}
+	result, err := Run(context.Background(), "codex", nil, request)
+	if err != nil || result.Output != "answer" || !reflect.DeepEqual(result.Usage, &Usage{10, 3, 2}) || result.Diagnostic != "stream reconnected" {
+		t.Fatalf("warning = %+v, %v", result, err)
+	}
+	installFake(t, "codex", "partial")
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	result, err = Run(ctx, "codex", nil, request)
+	if !errors.Is(err, context.DeadlineExceeded) || result.Output != "" || !reflect.DeepEqual(result.Usage, &Usage{10, 3, 2}) || result.Diagnostic != "working" {
+		t.Fatalf("cancelled = %+v, %v", result, err)
+	}
+}
+
+func TestAppendDiagnosticPreservesUTF8(t *testing.T) {
+	for _, test := range []struct{ stderr, event string }{
+		{"", strings.Repeat("é", maxDiagnostic)},
+		{strings.Repeat("é", maxDiagnostic), "message"},
+	} {
+		if got := appendDiagnostic(test.stderr, test.event); !utf8.ValidString(got) || len(got) > maxDiagnostic {
+			t.Fatalf("diagnostic = %q", got)
+		}
+	}
+}
+
 func TestLargeOutputDoesNotBlock(t *testing.T) {
 	installFake(t, "codex", "large")
 	result, err := Run(context.Background(), "codex", nil, Request{Repository: t.TempDir()})
-	if err != nil || len(result.Output) != maxOutput {
+	if err != nil || result.Output != "late" {
 		t.Fatalf("saída = %d bytes, %v", len(result.Output), err)
 	}
 }

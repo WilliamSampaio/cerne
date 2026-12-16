@@ -3,9 +3,12 @@
 **English** · [Português (Brasil)](../pt-BR/getting-started.md) ·
 [Español](../es/getting-started.md)
 
-For Cerne v0.17.0 (manifest v2). [Suggest a correction](https://github.com/WilliamSampaio/cerne/issues/new).
+For Cerne v0.18.0 (manifest v2). [Suggest a correction](https://github.com/WilliamSampaio/cerne/issues/new).
 
-Cerne manages a software workspace containing two independent Git repositories:
+Cerne keeps a project's specs, decisions, and AI instructions separate from its source code, so coding
+agents work from the same context without polluting what you deliver.
+
+It manages a software workspace containing two independent Git repositories:
 
 - `knowledge` stores product context, decisions, policies, and execution records. It is normally
   private.
@@ -16,7 +19,7 @@ commit, push, publish, or deploy your work.
 
 ## Before you begin
 
-You need Git in `PATH` and Linux, Windows, or macOS.
+You need Git in `PATH` and Linux, macOS, or Windows (with Go on Windows).
 
 On Linux and macOS, install the latest stable standalone binary without Go:
 
@@ -26,32 +29,11 @@ curl --proto '=https' --tlsv1.2 -fsSL \
 ~/.local/bin/cerne --version
 ```
 
-To inspect the installer first:
-
-```sh
-curl --proto '=https' --tlsv1.2 -fsSL \
-  https://github.com/WilliamSampaio/cerne/releases/latest/download/install.sh
-```
-
-Install a fixed version:
-
-```sh
-curl --proto '=https' --tlsv1.2 -fsSL \
-  https://github.com/WilliamSampaio/cerne/releases/download/vX.Y.Z/install.sh |
-  sh -s -- --version vX.Y.Z
-```
-
 The installer writes only `~/.local/bin/cerne`, never uses `sudo`, and never edits shell profile
-files. If `~/.local/bin` is not in `PATH`, add it yourself. Remove Cerne with:
+files. If `~/.local/bin` is not in `PATH`, add it yourself. For fixed versions, manual
+installation, or removing Cerne, see [Installation](../../README.md#installation).
 
-```sh
-rm ~/.local/bin/cerne
-```
-
-For manual installation, download the matching archive and `checksums.txt` from the GitHub release,
-verify the SHA-256 checksum, extract `cerne`, and place it in a directory on `PATH`.
-
-To install Cerne with Go instead:
+To install Cerne with Go (required on Windows):
 
 ```sh
 go install github.com/WilliamSampaio/cerne-cli/cmd/cerne@latest
@@ -124,18 +106,22 @@ these tools. If the executable is unavailable during creation, install it separa
 cerne workflow setup
 ```
 
-To also install the optional Cerne skills for an agent, use the installer with `--runtime`:
+To also install the optional Cerne skills for an agent (here for Codex; `claude` and `antigravity`
+are the other options), run:
 
 ```sh
-curl --proto '=https' --tlsv1.2 -fsSL \
-  https://github.com/WilliamSampaio/cerne/releases/latest/download/install.sh |
-  sh -s -- --runtime codex
+cerne skill install codex
 ```
 
-`--runtime codex` and `--runtime claude` install every compatible official skill; `--runtime
-antigravity` installs the Git workflow skill. All of them also receive the third-party skill
-[`repo-polish`](https://github.com/WilliamSampaio/repo-polish), downloaded in a pinned version. If
-Cerne is already installed, run `cerne skill install <codex|claude|antigravity>` instead.
+`codex` and `claude` install every compatible official skill; `antigravity` installs the Git
+workflow skill. All of them also receive the third-party skills
+[`repo-polish`](https://github.com/WilliamSampaio/repo-polish) and
+[`ponytail`](https://github.com/DietrichGebert/ponytail), downloaded in pinned versions. `ponytail`
+changes how the agent writes code in all your projects, not only in Cerne workspaces; say `"stop
+ponytail"` to turn it off in a conversation, or delete its folder to remove it (installing the portfolio
+again brings it back). See [`cerne skill
+install`](commands.md#cerne-skill-install-codexclaudeantigravity-cerne-contextcerne-product-discoverycerne-git-workflowrepo-polishponytail)
+for details.
 
 ## Restore an existing workspace
 
@@ -188,8 +174,7 @@ Run the commands in the root of the workspace:
 
    The agent must appear as `available`. This means that its command was found, not that you are signed
    in. A role without a runtime is performed by the chat itself. `claude` and `antigravity` can also be
-   chosen; Antigravity runs `agy`. Install it and sign in first. It was checked with real `agy` 1.5.31
-   on Linux; Windows and macOS follow its documentation. Add `--model` to choose the model and
+   chosen; Antigravity runs `agy` (install it and sign in first). Add `--model` to choose the model and
    `--effort` to choose the effort level.
 
 4. Open a new chat in the root of the workspace and ask for a correction in plain words, for example: "The

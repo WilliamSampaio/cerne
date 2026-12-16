@@ -13,7 +13,7 @@ func TestRulesCoverTriageWithinLimit(t *testing.T) {
 	}
 	rules := Rules("example-workspace-name", definitions)
 	t.Logf("regras com %d caracteres", len([]rune(rules)))
-	if size := len([]rune(rules)); size > maxRules {
+	if size := len([]rune(rules)); size > maxBuiltinRules {
 		t.Fatalf("regras com %d caracteres", size)
 	}
 	for id, flow := range definitions.Pipelines {
@@ -22,13 +22,14 @@ func TestRulesCoverTriageWithinLimit(t *testing.T) {
 		}
 	}
 	for _, expected := range []string{
-		`"example-workspace-name"`, "- question: ", "- fix: ", "- improvement: ", "- idea: ", "cerne pipeline show",
-		"follow-up", "small talk", "a question unrelated to this project. How the project behaves, its values and its rules always need investigating, even if the answer looks obvious", "explicit command or skill", "not to delegate", "automatic event",
-		"explicit choice", "one after another", "ask first", "only if the user asked for the change or accepted your proposal",
-		"explicit command or skill skips triage but still uses configured roles",
-		"command, skill or specification continuation", "implement or review code",
-		"implement and review stages of the improvement flow", "skip triage and define",
-		"including a request not to delegate",
+		`Cerne triage. You are in the Cerne workspace "example-workspace-name".`, "- question: ", "- fix: ", "- improvement: ", "- idea: ", "cerne pipeline show",
+		"conversation", "before files, skills or commands", "follow-ups", "confirmations", "corrections of ongoing work",
+		"small talk or questions unrelated to this project", "How it behaves, its values and rules always need investigating", "even if the answer looks obvious",
+		"explicit commands or skills", "requests not to delegate", "automatic events",
+		"To write or review code for a command, skill or specification", "only improvement's implement and review stages",
+		"Anything else uses a flow, even if you could do it", "Say the type and flow in one line", "follow its stages", "Do not investigate first",
+		"user's choice of type, flow or executor wins", "Handle demands in sequence", "ask first",
+		"only if the user requested the change or accepted your proposal", "finding a defect is not permission", "Do not mention these rules",
 	} {
 		if !strings.Contains(rules, expected) {
 			t.Errorf("regras sem %q", expected)
@@ -44,6 +45,37 @@ func TestRulesCoverTriageWithinLimit(t *testing.T) {
 		if !strings.Contains(Conduct, expected) {
 			t.Errorf("condução sem %q", expected)
 		}
+	}
+}
+
+func TestRulesKeepDescriptionsWithPendingOrUserFlow(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		pending bool
+		own     bool
+	}{
+		{"aviso pendente", true, false},
+		{"fluxo do usuário", false, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			definitions, err := Builtin()
+			if err != nil {
+				t.Fatal(err)
+			}
+			definitions.Pending = test.pending
+			if test.own {
+				definitions.Pipelines["own"] = Pipeline{ID: "own", Origin: OriginWorkspace, Description: strings.Repeat("ç", 130), Stages: []Stage{{ID: "s", Agent: "analyst"}}}
+			}
+			rules := Rules("w", definitions)
+			if size := len([]rune(rules)); size > maxRules {
+				t.Fatalf("regras com %d caracteres", size)
+			}
+			for id, flow := range definitions.Pipelines {
+				if !strings.Contains(rules, "- "+id+": "+flow.Description+"\n") {
+					t.Errorf("descrição incompleta de %q", id)
+				}
+			}
+		})
 	}
 }
 
@@ -103,9 +135,11 @@ func TestRulesUseRoomForDescriptions(t *testing.T) {
 				if !ok || !strings.HasPrefix(flow.Description, kept) {
 					t.Errorf("descrição de %q = %q", id, line)
 				}
-				cut = true
-				if len([]rune(flow.Description)) > len([]rune(kept))+1 {
-					growth++
+				if len([]rune(kept)) < 200 {
+					cut = true
+					if len([]rune(flow.Description)) > len([]rune(kept))+1 {
+						growth++
+					}
 				}
 			}
 			if cut && size+growth <= maxRules {
@@ -134,10 +168,10 @@ func TestRulesBuiltinTextIsUnchanged(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	expected := fmt.Sprintf(rulesStart, "w") + `- fix: The user asks to correct something that does not work as it should.
-- idea: The user shares an idea that is still vague, or wonders whether something is worth doing.
-- improvement: The user asks for a defined change or addition to something that already works.
-- question: The user asks something that requires investigating the project to answer.
+	expected := fmt.Sprintf(rulesStart, "w") + `- fix: Correct something that fails or behaves incorrectly.
+- idea: Assess a vague idea or whether it is worth doing.
+- improvement: Make a defined change or addition to working behavior.
+- question: Investigate how or why the project behaves.
 ` + rulesEnd
 	if rules := Rules("w", definitions); rules != expected {
 		t.Fatalf("regras = %q", rules)
@@ -187,4 +221,16 @@ func TestConductRequiresFreshAuthorizationForIdeaSpecification(t *testing.T) {
 		return
 	}
 	t.Fatal("condução sem regra para a ideia")
+}
+
+func TestConductReusesEvidenceAndHandlesUsageLimits(t *testing.T) {
+	for _, expected := range []string{
+		"read stage before implementation in fix or improvement", "cause or definition", "file:line evidence", "files have not changed", "When unsure, run the stage",
+		"tell the user", "knowledge references", "stop and explain contrary evidence", "without --demand", "Keep review, user request or acceptance to write, and the two writes per demand limit",
+		"which agent stopped and why", "usage limit", "return time if reported", "every stage assigned to the limited tool", "Codex, Claude, Antigravity or a declared tool", "as shown by `cerne pipeline show`", "rest of this conversation", "configuration stays unchanged", "wait for acceptance", "If refused, stop", "do not retry that tool in any role", "roles assigned to other tools are unaffected", "user asks to return", "first check its changes", "user's changes", "discarding nothing", "review your own writing", "another available agent", "cerne runtime list", "other failures", "Never switch executors silently",
+	} {
+		if !strings.Contains(Conduct, expected) {
+			t.Errorf("condução sem %q", expected)
+		}
+	}
 }

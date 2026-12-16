@@ -103,11 +103,13 @@ var skillNameCompletionItems = []completionItem{
 	{"cerne-product-discovery", "completion.desc.skillname.cerne-product-discovery"},
 	{"cerne-git-workflow", "completion.desc.skillname.cerne-git-workflow"},
 	{"repo-polish", "completion.desc.skillname.repo-polish"},
+	{"ponytail", "completion.desc.skillname.ponytail"},
 }
 
 var antigravitySkillNameCompletionItems = []completionItem{
 	{"cerne-git-workflow", "completion.desc.skillname.cerne-git-workflow"},
 	{"repo-polish", "completion.desc.skillname.repo-polish"},
+	{"ponytail", "completion.desc.skillname.ponytail"},
 }
 
 // Third level after "triage install|uninstall": the chats that accept the hook.

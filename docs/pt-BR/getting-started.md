@@ -3,9 +3,12 @@
 [English](../en/getting-started.md) · **Português (Brasil)** ·
 [Español](../es/getting-started.md)
 
-Para o Cerne v0.17.0 (manifesto v2). [Sugira uma correção](https://github.com/WilliamSampaio/cerne/issues/new).
+Para o Cerne v0.18.0 (manifesto v2). [Sugira uma correção](https://github.com/WilliamSampaio/cerne/issues/new).
 
-O Cerne administra um workspace de software com dois repositórios Git independentes:
+O Cerne mantém as especificações, decisões e instruções de IA de um projeto separadas do código-fonte,
+para que os agentes trabalhem com o mesmo contexto sem poluir o que você entrega.
+
+Ele administra um workspace de software com dois repositórios Git independentes:
 
 - `knowledge` guarda contexto de produto, decisões, políticas e registros de execução. Normalmente
   é privado.
@@ -16,7 +19,7 @@ commit, push, publicação ou deploy do seu trabalho.
 
 ## Antes de começar
 
-Você precisa do Git no `PATH` e de Linux, Windows ou macOS.
+Você precisa do Git no `PATH` e de Linux, macOS ou Windows (com Go no Windows).
 
 No Linux e macOS, instale o binário standalone estável mais recente sem Go:
 
@@ -26,32 +29,11 @@ curl --proto '=https' --tlsv1.2 -fsSL \
 ~/.local/bin/cerne --version
 ```
 
-Para inspecionar o instalador antes:
-
-```sh
-curl --proto '=https' --tlsv1.2 -fsSL \
-  https://github.com/WilliamSampaio/cerne/releases/latest/download/install.sh
-```
-
-Instale uma versão fixa:
-
-```sh
-curl --proto '=https' --tlsv1.2 -fsSL \
-  https://github.com/WilliamSampaio/cerne/releases/download/vX.Y.Z/install.sh |
-  sh -s -- --version vX.Y.Z
-```
-
 O instalador escreve somente `~/.local/bin/cerne`, nunca usa `sudo` e nunca edita arquivos de
-perfil do shell. Se `~/.local/bin` não estiver no `PATH`, adicione manualmente. Remova o Cerne com:
+perfil do shell. Se `~/.local/bin` não estiver no `PATH`, adicione manualmente. Para versões fixas,
+instalação manual ou remoção do Cerne, consulte [Instalação](../../README.pt-BR.md#instalação).
 
-```sh
-rm ~/.local/bin/cerne
-```
-
-Para instalação manual, baixe o arquivo compatível e `checksums.txt` na release do GitHub,
-verifique o SHA-256, extraia `cerne` e coloque-o em um diretório no `PATH`.
-
-Para instalar o Cerne com Go:
+Para instalar o Cerne com Go (necessário no Windows):
 
 ```sh
 go install github.com/WilliamSampaio/cerne-cli/cmd/cerne@latest
@@ -82,7 +64,8 @@ cerne context
 
 `doctor` valida a estrutura e os limites de segurança do workspace. `status` resume o estado local
 do Git nos dois repositórios e termina com o próximo comando sugerido. `context` mostra os caminhos e o workflow opcional detectado pelo
-Cerne. Esses comandos são somente leitura.
+Cerne. Esses comandos são somente leitura. As mensagens da CLI são em inglês por padrão; consulte
+[Idioma](../../README.pt-BR.md#idioma) para mudar para português do Brasil.
 
 ## Entenda a estrutura
 
@@ -124,18 +107,22 @@ e depois execute:
 cerne workflow setup
 ```
 
-Para instalar também as skills opcionais do Cerne para um agente, use o instalador com `--runtime`:
+Para instalar também as skills opcionais do Cerne para um agente (aqui para o Codex; `claude` e
+`antigravity` são as outras opções), execute:
 
 ```sh
-curl --proto '=https' --tlsv1.2 -fsSL \
-  https://github.com/WilliamSampaio/cerne/releases/latest/download/install.sh |
-  sh -s -- --runtime codex
+cerne skill install codex
 ```
 
-`--runtime codex` e `--runtime claude` instalam todas as skills oficiais compatíveis; `--runtime
-antigravity` instala a skill de fluxo Git. Todos também recebem a skill de terceiros
-[`repo-polish`](https://github.com/WilliamSampaio/repo-polish), baixada em versão fixada. Se o Cerne já
-estiver instalado, rode `cerne skill install <codex|claude|antigravity>`.
+`codex` e `claude` instalam todas as skills oficiais compatíveis; `antigravity` instala a skill de
+fluxo Git. Todos também recebem as skills de terceiros
+[`repo-polish`](https://github.com/WilliamSampaio/repo-polish) e
+[`ponytail`](https://github.com/DietrichGebert/ponytail), baixadas em versões fixadas. A `ponytail`
+muda o modo como o agente escreve código em todos os seus projetos, não apenas em workspaces do Cerne;
+diga `"stop ponytail"` para desligá-la em uma conversa, ou apague a pasta dela para removê-la (instalar o
+portfólio de novo a traz de volta). Veja [`cerne skill
+install`](commands.md#cerne-skill-install-codexclaudeantigravity-cerne-contextcerne-product-discoverycerne-git-workflowrepo-polishponytail)
+para os detalhes.
 
 ## Restaure um workspace existente
 
@@ -188,9 +175,8 @@ Execute os comandos na raiz do workspace:
 
    O agente deve aparecer como `disponível` (`available` em inglês). Isso indica que o comando dele foi
    encontrado, não que o login foi feito. Um papel sem runtime é cumprido pelo próprio chat. Também é
-   possível escolher `claude` e `antigravity`. O Antigravity executa `agy`. Instale-o e faça login
-   antes. Ele foi verificado com o `agy` 1.5.31 real no Linux; Windows e macOS seguem a documentação
-   dele. Acrescente `--model` para escolher o modelo e `--effort` para escolher o nível de esforço.
+   possível escolher `claude` e `antigravity`; o Antigravity executa `agy` (instale-o e faça login
+   antes). Acrescente `--model` para escolher o modelo e `--effort` para escolher o nível de esforço.
 
 4. Abra um chat novo na raiz do workspace e peça uma correção em palavras simples, por exemplo: "O
    desconto está sendo aplicado duas vezes. Corrija." O chat diz qual fluxo escolheu e pede sua aprovação

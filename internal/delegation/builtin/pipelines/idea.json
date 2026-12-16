@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "description": "The user shares an idea that is still vague, or wonders whether something is worth doing.",
+  "description": "Assess a vague idea or whether it is worth doing.",
   "stages": [
     { "id": "assess", "agent": "advisor", "access": "read", "goal": "A critical evaluation with exactly one recommendation" }
   ],

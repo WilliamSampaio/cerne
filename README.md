@@ -294,9 +294,15 @@ curl --proto '=https' --tlsv1.2 -fsSL \
 ```
 
 `--runtime codex` and `--runtime claude` install every compatible official skill. `--runtime
-antigravity` installs the Git workflow skill. All of them also receive the third-party skill
-[`repo-polish`](https://github.com/WilliamSampaio/repo-polish), downloaded in a pinned version. If
-Cerne is already installed, run `cerne skill install <codex|claude|antigravity>` instead.
+antigravity` installs the Git workflow skill. All of them also receive the third-party skills
+[`repo-polish`](https://github.com/WilliamSampaio/repo-polish) and
+[`ponytail`](https://github.com/DietrichGebert/ponytail), downloaded in pinned versions. `ponytail`
+changes how the agent writes code in all your projects, not only in Cerne workspaces; say `"stop
+ponytail"` to turn it off in a conversation, or delete its folder to remove it (installing the portfolio
+again brings it back). If Cerne is already installed, run `cerne skill install
+<codex|claude|antigravity>` instead; see [`cerne
+skill install`](docs/en/commands.md#cerne-skill-install-codexclaudeantigravity-cerne-contextcerne-product-discoverycerne-git-workflowrepo-polishponytail)
+for details.
 
 ### 8. Triage requests and delegate to agents (optional)
 
@@ -309,10 +315,14 @@ cerne runtime set implementer codex
 cerne triage status
 ```
 
-Then open a new chat in the workspace root and ask for what you need. To chat in Codex, use `cerne
-triage install codex` and approve the hook with `/hooks`. Antigravity can also perform roles through
-`agy`. Install it and sign in first. It was checked with real `agy` 1.5.31 on Linux; Windows and macOS
-follow its documentation. See [Delegate your first
+Then open a new chat in the workspace root and ask for what you need. When the chat has just found a
+cause with evidence and you ask for a fix, it goes straight to implementation if the files have not
+changed. At the end of a flow, it reports the tokens each delegated stage used (or says usage is
+unknown). If an agent reaches its usage limit, the chat reports it and offers to take over that tool's
+roles for the rest of the conversation without changing your configuration. To chat in Codex, use
+`cerne triage install codex` and approve the hook with `/hooks`. Antigravity can also perform roles
+through `agy`. Install it and sign in first. It was checked with real `agy` 1.5.31 on Linux; Windows
+and macOS follow its documentation. See [Delegate your first
 request](docs/en/getting-started.md#delegate-your-first-request) for the complete steps.
 
 ## Manifest
@@ -383,8 +393,9 @@ and keeps the output byte-for-byte identical to a version without this layout.
 - `origin set` is the only command that writes an origin to the manifest. It accepts only `https` and
   `ssh` without credentials, query, or fragment, and never prints the URL.
 - `skill install` writes only to the authorized agent profile, validates the embedded official
-  package before copying, and refuses unknown destination content. The third-party `repo-polish`
-  is downloaded without credentials and installed only if it matches the pinned content.
+  package before copying, and refuses unknown destination content. The third-party skills
+  (`repo-polish` and `ponytail`) are downloaded without credentials and installed only if they match the
+  pinned content.
 - `triage` and `delegate` keep your choices only on your machine, in `~/.cerne`, never in the managed
   repositories. The task and the files an agent reads may be sent to its provider;
   `cerne runtime block` prevents an agent in a workspace.

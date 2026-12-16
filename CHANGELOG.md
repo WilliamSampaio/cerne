@@ -3,6 +3,37 @@
 All notable changes to Cerne are documented in this file. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## 0.18.0 - 2026-12-15
+
+### Added
+
+- `cerne skill install <codex|claude|antigravity>` now also installs the third-party
+  [`ponytail`](https://github.com/DietrichGebert/ponytail) skill (version 5.4.0, MIT) for all three
+  agents, or alone by name. Only the main skill and its license are installed, not the hooks, commands, or
+  other skills of that project. It changes how the agent writes code in all your projects, not only in
+  Cerne workspaces; saying `"stop ponytail"` turns it off in a conversation, deleting its skill folder
+  removes it, and installing the portfolio again brings it back. It follows the same pinned download,
+  integrity, existing-copy, and failure rules as `repo-polish`; because the origin copy has no version, a
+  copy you installed yourself is not replaced and the command warns.
+- `cerne delegate` and its audit record in `~/.cerne/audit` now include an optional `usage` object
+  (`input_tokens`, `cached_input_tokens`, and `output_tokens`, where input includes cached tokens for every
+  tool) when the agent reports it. When a tool reports nothing — such as commands declared with
+  `cerne runtime add` or a Codex stage interrupted before its end — `usage` is absent (meaning unknown,
+  never zero). Cerne does not calculate price or measure the chat itself. At the end of a flow, the chat
+  reports usage per stage.
+
+### Changed
+
+- When the chat has just found the cause with evidence and you ask for the correction, triage goes straight
+  to implementation without repeating the analysis, as long as the involved files have not changed. The
+  review always happens.
+- When an agent reaches its usage limit, the chat shows the cause and the return time (when the tool reports
+  it) and offers to take over the roles assigned to that tool for the rest of the conversation. Nothing
+  changes before you accept, and the configuration stays the same. If the agent stopped while writing, the
+  chat checks what was left and discards nothing.
+- The triage rules added to each message are shorter: at most 1,300 characters with the built-in flows
+  (down from about 1,900), and at most 1,700 with flows of your own.
+
 ## 0.17.0 - 2026-12-15
 
 ### Added

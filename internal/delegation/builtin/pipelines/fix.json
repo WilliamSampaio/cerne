@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "description": "The user asks to correct something that does not work as it should.",
+  "description": "Correct something that fails or behaves incorrectly.",
   "stages": [
     { "id": "investigate", "agent": "analyst", "access": "read", "goal": "The root cause with evidence, and the smallest correction" },
     { "id": "implement", "agent": "implementer", "access": "write", "goal": "The correction with a regression test" },

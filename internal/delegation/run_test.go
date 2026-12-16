@@ -147,6 +147,49 @@ func TestComposeTaskKnowledgeReferencePrecedence(t *testing.T) {
 	}
 }
 
+func TestRunUsageInResultAndAudit(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		usage *Usage
+		fail  bool
+	}{
+		{"success", &Usage{20, 5, 3}, false},
+		{"failure", &Usage{20, 5, 3}, true},
+		{"unknown", nil, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			fixture := newRunFixture(t)
+			fixture.runtime.Run = func(context.Context, string, RuntimeRequest) (RuntimeResponse, error) {
+				response := RuntimeResponse{Output: "answer", Usage: test.usage}
+				if test.fail {
+					return response, errors.New("failed")
+				}
+				return response, nil
+			}
+			result, err := fixture.run()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if (result.Usage == nil) != (test.usage == nil) {
+				t.Fatalf("usage = %+v", result.Usage)
+			}
+			audits := fixture.audits(t)
+			if len(audits) != 1 {
+				t.Fatalf("audits = %v", audits)
+			}
+			data, marshalErr := json.Marshal(result)
+			if marshalErr != nil {
+				t.Fatal(marshalErr)
+			}
+			for _, encoded := range []string{string(data), audits[0]} {
+				if strings.Contains(encoded, `"usage"`) != (test.usage != nil) {
+					t.Errorf("usage field: %s", encoded)
+				}
+			}
+		})
+	}
+}
+
 func TestRunReportsAndAuditsTheEffort(t *testing.T) {
 	for _, test := range []struct {
 		binding Binding
@@ -306,17 +349,17 @@ func TestRunReportsFailureTimeoutInterruptionAndTruncation(t *testing.T) {
 	}
 	fixture.runtime.Run = func(ctx context.Context, _ string, _ RuntimeRequest) (RuntimeResponse, error) {
 		<-ctx.Done()
-		return RuntimeResponse{Output: "parcial"}, ctx.Err()
+		return RuntimeResponse{Output: "parcial", Diagnostic: "working", Usage: &Usage{InputTokens: 10, CachedInputTokens: 3, OutputTokens: 2}}, ctx.Err()
 	}
 	fixture.request.Timeout = time.Millisecond
-	if result, err := fixture.run(); err != nil || result.Status != StatusTimedOut || result.Result != "parcial" {
+	if result, err := fixture.run(); err != nil || result.Status != StatusTimedOut || result.Result != "" || result.Error != "working" || result.Usage == nil || result.Usage.InputTokens != 10 {
 		t.Fatalf("tempo = %#v, %v", result, err)
 	}
 	fixture.request.Timeout = time.Minute
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	result, err := Run(ctx, fixture.request, fixture.definitions, fixture.settings, fixture.runtime, func(path string) (RepositoryState, error) { return fixture.states[path], nil })
-	if err != nil || result.Status != StatusInterrupted {
+	if err != nil || result.Status != StatusInterrupted || result.Result != "" || result.Error != "working" || result.Usage == nil {
 		t.Fatalf("interrupção = %#v, %v", result, err)
 	}
 	fixture.runtime.Run = func(context.Context, string, RuntimeRequest) (RuntimeResponse, error) {

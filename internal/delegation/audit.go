@@ -32,6 +32,7 @@ type auditRecord struct {
 	Status        string      `json:"status"`
 	Changes       []Change    `json:"changes,omitempty"`
 	Violations    []Violation `json:"violations,omitempty"`
+	Usage         *Usage      `json:"usage,omitempty"`
 	StartedAt     string      `json:"started_at"`
 	FinishedAt    string      `json:"finished_at,omitempty"`
 }

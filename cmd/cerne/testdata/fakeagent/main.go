@@ -14,6 +14,23 @@ import (
 
 func main() {
 	task, _ := io.ReadAll(os.Stdin)
+	mode := os.Getenv("FAKE_AGENT")
+	if mode == "quota" || mode == "quota-write" {
+		if mode == "quota-write" {
+			_ = os.WriteFile("partial.txt", []byte("agent change"), 0o600)
+		}
+		message := "usage limit reached; returns at 18:00"
+		switch strings.TrimSuffix(filepath.Base(os.Args[0]), ".exe") {
+		case "agy":
+			fmt.Println(`{"event":"result","result":{"status":"ERROR","error":"` + message + `"}}`)
+		case "claude":
+			fmt.Println(`{"is_error":true,"result":"` + message + `"}`)
+		default:
+			fmt.Println(`{"type":"error","message":"` + message + `"}`)
+			fmt.Println(`{"type":"turn.failed","error":{"message":"` + message + `"}}`)
+		}
+		os.Exit(1)
+	}
 	if strings.TrimSuffix(filepath.Base(os.Args[0]), ".exe") == "agy" {
 		var event struct {
 			Message struct {
@@ -27,19 +44,42 @@ func main() {
 		fmt.Println(string(result))
 		return
 	}
+	codex := len(os.Args) > 1 && os.Args[1] == "exec"
+	answer := func(message string) {
+		if codex {
+			data, _ := json.Marshal(map[string]any{"type": "item.completed", "item": map[string]string{"type": "agent_message", "text": message}})
+			fmt.Println(string(data))
+			fmt.Println(`{"type":"turn.completed","usage":{"input_tokens":20,"cached_input_tokens":5,"output_tokens":3}}`)
+		} else {
+			fmt.Print(message)
+		}
+	}
 	switch os.Getenv("FAKE_AGENT") {
 	case "args":
-		fmt.Print(os.Args[1:])
+		answer(fmt.Sprint(os.Args[1:]))
 		return
 	case "fail":
+		if codex {
+			fmt.Println(`{"type":"turn.completed","usage":{"input_tokens":20,"cached_input_tokens":5,"output_tokens":3}}`)
+			fmt.Println(`{"type":"turn.failed","error":{"message":"sem cota"}}`)
+		}
 		fmt.Fprintln(os.Stderr, "sem cota")
 		os.Exit(1)
+	case "unknown":
+		if codex {
+			data, _ := json.Marshal(map[string]any{"type": "item.completed", "item": map[string]string{"type": "agent_message", "text": "unknown"}})
+			fmt.Println(string(data))
+			return
+		}
 	case "write":
 		_ = os.WriteFile("unexpected.txt", []byte("x"), 0o600)
 	case "commit":
 		_ = exec.Command("git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", "fake").Run()
 	case "sleep":
-		time.Sleep(time.Minute)
+		if codex {
+			fmt.Println(`{"type":"turn.completed","usage":{"input_tokens":20,"cached_input_tokens":5,"output_tokens":3}}`)
+		}
+		time.Sleep(2 * time.Minute)
 	}
-	fmt.Print("<<" + string(task) + ">>")
+	answer("<<" + string(task) + ">>")
 }

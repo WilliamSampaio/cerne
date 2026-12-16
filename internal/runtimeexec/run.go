@@ -48,8 +48,16 @@ type Request struct {
 
 type Result struct {
 	Output string
+	Usage  *Usage
 	// Diagnostic é o fim da saída de erro, para explicar uma falha.
 	Diagnostic string
+}
+
+// Usage contains token counts reported by the runtime. Input includes cached input.
+type Usage struct {
+	InputTokens       int64 `json:"input_tokens"`
+	CachedInputTokens int64 `json:"cached_input_tokens"`
+	OutputTokens      int64 `json:"output_tokens"`
 }
 
 type adapter struct {
@@ -58,6 +66,7 @@ type adapter struct {
 	prepare     func(*Request) (func(), error)
 	arguments   func(Request) []string
 	parse       func([]byte) (string, error)
+	usage       func([]byte) *Usage
 	readLimits  []string
 	writeLimits []string
 	// environment, opcional, devolve variáveis que substituem as herdadas.
@@ -124,7 +133,12 @@ func Run(ctx context.Context, name string, declared []string, request Request) (
 	stdout, stderr := &limitedBuffer{limit: maxOutput}, &tailBuffer{limit: maxDiagnostic}
 	var output io.Writer = stdout
 	var results *resultLineBuffer
-	if name == "antigravity" {
+	var codexEvents *codexEventReader
+	if name == "codex" {
+		codexEvents = &codexEventReader{}
+		results = &resultLineBuffer{onLine: codexEvents.accept}
+		output = results
+	} else if name == "antigravity" {
 		results = &resultLineBuffer{}
 		output = results
 	}
@@ -140,15 +154,35 @@ func Run(ctx context.Context, name string, declared []string, request Request) (
 	command.WaitDelay = killDelay
 	err = runTree(command)
 	result := Result{Diagnostic: strings.TrimSpace(strings.ToValidUTF8(string(stderr.data), ""))}
-	if ctx.Err() != nil {
-		return result, ctx.Err()
-	}
 	if results != nil {
 		results.finish()
-		stdout.data = results.data
+		if codexEvents != nil {
+			result.Output = strings.TrimSpace(strings.ToValidUTF8(codexEvents.answer, "�"))
+			result.Usage = codexEvents.usage
+			result.Diagnostic = appendDiagnostic(result.Diagnostic, codexEvents.diagnostic)
+		} else {
+			stdout.data = results.data
+		}
 	}
-	parsed, parseErr := adapter.parse(stdout.data)
-	result.Output = strings.TrimSpace(strings.ToValidUTF8(parsed, "�"))
+	var parseErr error
+	if codexEvents == nil {
+		var parsed string
+		parsed, parseErr = adapter.parse(stdout.data)
+		result.Output = strings.TrimSpace(strings.ToValidUTF8(parsed, "�"))
+		if adapter.usage != nil {
+			result.Usage = adapter.usage(stdout.data)
+		}
+		if parseErr != nil && !errors.Is(parseErr, ErrNoResult) {
+			result.Diagnostic = appendDiagnostic(result.Diagnostic, parseErr.Error())
+		}
+	}
+	if codexEvents != nil {
+		parseErr = codexEvents.failed
+	}
+	if ctx.Err() != nil {
+		result.Output = ""
+		return result, ctx.Err()
+	}
 	if err != nil {
 		return result, err
 	}
@@ -159,6 +193,23 @@ func Run(ctx context.Context, name string, declared []string, request Request) (
 		return result, ErrNoResult
 	}
 	return result, nil
+}
+
+func appendDiagnostic(stderr, event string) string {
+	if event == "" {
+		return stderr
+	}
+	if len(event) > maxDiagnostic/2 {
+		event = strings.ToValidUTF8(event[:maxDiagnostic/2], "")
+	}
+	room := maxDiagnostic - len(event) - 1
+	if stderr == "" {
+		return event
+	}
+	if len(stderr) > room {
+		stderr = strings.ToValidUTF8(stderr[len(stderr)-room:], "")
+	}
+	return stderr + "\n" + event
 }
 
 // limitedBuffer guarda o começo e descarta o excesso, sem bloquear o agente.

@@ -70,7 +70,7 @@ func TestLoadPrecedenceAndWorkspaceIsolation(t *testing.T) {
 		id, description string
 		origin          Origin
 	}{
-		{"question", "workspace flow", OriginWorkspace}, {"local", "local flow", OriginWorkspace}, {"fix", "The user asks", OriginBuiltin},
+		{"question", "workspace flow", OriginWorkspace}, {"local", "local flow", OriginWorkspace}, {"fix", "Correct something that fails or behaves incorrectly.", OriginBuiltin},
 	} {
 		pipeline, err := definitions.Pipeline(test.id)
 		if err != nil || !strings.HasPrefix(pipeline.Description, test.description) || pipeline.Origin != test.origin {
