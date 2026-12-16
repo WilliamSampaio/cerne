@@ -1,7 +1,9 @@
 package skillinstall
 
 import (
+	"encoding/json"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 )
@@ -12,6 +14,15 @@ type Copy struct {
 	State   SkillState
 	Managed bool
 }
+
+type SkillState string
+
+const (
+	SkillAbsent    SkillState = "absent"
+	SkillCurrent   SkillState = "current"
+	SkillOutdated  SkillState = "outdated"
+	SkillUnmanaged SkillState = "unmanaged"
+)
 
 func machineCopy(home, agent, skill string) Copy {
 	destination, err := TargetPath(home, agent, skill)
@@ -35,7 +46,7 @@ func machineCopy(home, agent, skill string) Copy {
 				if marker.Version != minimum || intact(path, agent, skill, marker) {
 					copy.State = SkillCurrent
 				} else {
-					copy.State = SkillUnmanaged
+					copy.State = SkillOutdated
 				}
 			} else {
 				copy.State = SkillOutdated
@@ -60,12 +71,18 @@ func wantedVersion(agent, skill string) string {
 	if entry, ok := thirdPartySkills[skill]; ok {
 		return entry.Version
 	}
-	pkg, err := loadOfficialPackage("", agent, skill)
+	if !SupportsSkill(agent, skill) {
+		return ""
+	}
+	data, err := embeddedPackage.ReadFile("bundle/" + manifestFile)
 	if err != nil {
 		return ""
 	}
-	defer os.RemoveAll(pkg.Root)
-	return pkg.Version
+	var doc manifest
+	if json.Unmarshal(data, &doc) != nil {
+		return ""
+	}
+	return doc.Version
 }
 
 func intact(path, agent, skill string, marker marker) bool {
@@ -76,12 +93,44 @@ func intact(path, agent, skill string, marker marker) bool {
 		digest, err := contentDigest(path, marker.Files)
 		return err == nil && digest == entry.Digest
 	}
-	pkg, err := loadOfficialPackage("", agent, skill)
+	data, err := embeddedPackage.ReadFile("bundle/" + manifestFile)
 	if err != nil {
 		return false
 	}
-	defer os.RemoveAll(pkg.Root)
-	return marker.Version == pkg.Version && managedContentEqual(path, pkg, marker)
+	var doc manifest
+	if json.Unmarshal(data, &doc) != nil || marker.Version != doc.Version {
+		return false
+	}
+	for _, entry := range doc.Skills {
+		if entry.ID != skill {
+			continue
+		}
+		root := "bundle/" + entry.Source
+		var files []string
+		if fs.WalkDir(embeddedPackage, root, func(name string, item fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if !item.IsDir() {
+				files = append(files, name[len(root)+1:])
+			}
+			return nil
+		}) != nil || len(files) != len(marker.Files) {
+			return false
+		}
+		for _, file := range files {
+			if !containsFile(marker.Files, file) {
+				return false
+			}
+			want, e1 := embeddedPackage.ReadFile(root + "/" + file)
+			got, e2 := os.ReadFile(filepath.Join(path, filepath.FromSlash(file)))
+			if e1 != nil || e2 != nil || string(want) != string(got) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
 }
 
 // InspectAt reads the workspace copy when root is nonempty, otherwise the machine copy.
@@ -90,7 +139,11 @@ func InspectAt(home, root, agent, skill string) (SkillState, error) {
 		if !SupportsSkill(agent, skill) {
 			return "", ErrInvalidAgent
 		}
-		return machineCopy(home, agent, skill).State, nil
+		copy := machineCopy(home, agent, skill)
+		if copy.State == SkillOutdated && !copy.Managed {
+			return SkillUnmanaged, nil
+		}
+		return copy.State, nil
 	}
 	path, err := WorkspacePath(root, agent, skill)
 	if err != nil {

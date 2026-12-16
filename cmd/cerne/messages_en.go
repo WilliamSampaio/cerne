@@ -556,6 +556,7 @@ Usage:
   cerne --version
 
 Commands:
+  setup       Guides workspace and chat setup
   init        Creates a Cerne workspace
   restore     Restores an existing Cerne workspace
   doctor      Validates workspace structure and safety
@@ -726,8 +727,11 @@ Effects:
 	"git.inspect.usage":                                 "error: invalid argument\nusage: cerne git inspect --runtime <codex|claude|antigravity> --task <task-id> --json\n",
 	"git.inspect.agent-deprecated":                      "warning: --agent is deprecated; use --runtime %s instead\n",
 	"git.failure":                                       "error: could not inspect workspace Git\ncorrection: check the workspace and try again\n",
-	"command.missing":                                   "error: provide a command\nusage: cerne <init|restore|doctor|status|link|unlink|origin|migrate|workflow|context|skill|git|triage|pipeline|runtime|delegate|config|completion>\n",
-	"command.unknown":                                   "error: unknown command\nusage: cerne <init|restore|doctor|status|link|unlink|origin|migrate|workflow|context|skill|git|triage|pipeline|runtime|delegate|config|completion>\n",
+	"command.missing":                                   "error: provide a command\nusage: cerne <setup|init|restore|doctor|status|link|unlink|origin|migrate|workflow|context|skill|git|triage|pipeline|runtime|delegate|config|completion>\n",
+	"command.unknown":                                   "error: unknown command\nusage: cerne <setup|init|restore|doctor|status|link|unlink|origin|migrate|workflow|context|skill|git|triage|pipeline|runtime|delegate|config|completion>\n",
+	"completion.desc.setup":                             "Guides workspace and chat setup",
+	"completion.desc.setup.plain":                       "Uses numbered choices",
+	"completion.desc.setup.help":                        "Shows setup help",
 	"common.cwd":                                        "error: could not get the current directory\ncorrection: run the command in an accessible directory\n",
 	"common.git":                                        "error: Git is unavailable\ncorrection: install Git and make it available in PATH\n",
 	"common.home":                                       "error: could not locate the home directory\ncorrection: configure an accessible home directory\n",

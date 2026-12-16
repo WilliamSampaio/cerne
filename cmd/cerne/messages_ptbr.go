@@ -165,6 +165,7 @@ Uso:
   cerne --version
 
 Comandos:
+  setup      Guia a configuração do workspace e do chat
   init        Cria um workspace Cerne
   restore     Restaura um workspace Cerne existente
   doctor      Valida a estrutura e a segurança do workspace
@@ -335,8 +336,11 @@ Efeitos:
 	"git.inspect.usage":                                 "erro: argumento inválido\nuso: cerne git inspect --runtime <codex|claude|antigravity> --task <task-id> --json\n",
 	"git.inspect.agent-deprecated":                      "aviso: --agent está depreciada; use --runtime %s\n",
 	"git.failure":                                       "erro: não foi possível consultar o Git do workspace\ncorreção: verifique o workspace e tente novamente\n",
-	"command.missing":                                   "erro: informe um comando\nuso: cerne <init|restore|doctor|status|link|unlink|origin|migrate|workflow|context|skill|git|triage|pipeline|runtime|delegate|config|completion>\n",
-	"command.unknown":                                   "erro: comando desconhecido\nuso: cerne <init|restore|doctor|status|link|unlink|origin|migrate|workflow|context|skill|git|triage|pipeline|runtime|delegate|config|completion>\n",
+	"command.missing":                                   "erro: informe um comando\nuso: cerne <setup|init|restore|doctor|status|link|unlink|origin|migrate|workflow|context|skill|git|triage|pipeline|runtime|delegate|config|completion>\n",
+	"command.unknown":                                   "erro: comando desconhecido\nuso: cerne <setup|init|restore|doctor|status|link|unlink|origin|migrate|workflow|context|skill|git|triage|pipeline|runtime|delegate|config|completion>\n",
+	"completion.desc.setup":                             "Guia a configuração do workspace e do chat",
+	"completion.desc.setup.plain":                       "Usa escolhas por número",
+	"completion.desc.setup.help":                        "Mostra a ajuda de setup",
 	"common.cwd":                                        "erro: não foi possível obter o diretório atual\ncorreção: execute o comando em um diretório acessível\n",
 	"common.git":                                        "erro: Git indisponível\ncorreção: instale o Git e disponibilize-o no PATH\n",
 	"common.home":                                       "erro: não foi possível localizar o diretório pessoal\ncorreção: configure um diretório pessoal acessível\n",

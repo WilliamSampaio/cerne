@@ -8,11 +8,7 @@ import (
 
 func render(title string, options []Option, selected int, color bool) []string {
 	lines := make([]string, 0, len(options)+1)
-	head := "◆ " + title
-	if color {
-		head = "\x1b[36m◆\x1b[0m \x1b[1m" + title + "\x1b[0m"
-	}
-	lines = append(lines, head)
+	lines = append(lines, question(title, color))
 	for i, o := range options {
 		icon := "○"
 		if i == selected {
@@ -22,6 +18,11 @@ func render(title string, options []Option, selected int, color bool) []string {
 			icon = "–"
 		}
 		line := "  " + icon + " " + o.Label
+		if color && i == selected {
+			line = "  \x1b[36m" + icon + "\x1b[0m \x1b[1m" + o.Label + "\x1b[0m"
+		} else if color && o.Disabled {
+			line = "  \x1b[2m" + icon + " " + o.Label + "\x1b[0m"
+		}
 		if o.Detail != "" {
 			if color {
 				line += " \x1b[2m" + o.Detail + "\x1b[0m"
@@ -80,4 +81,18 @@ func draw(w io.Writer, lines []string, width, previous int) int {
 		rows += lineRows(line, width)
 	}
 	return rows
+}
+
+func question(title string, color bool) string {
+	if color {
+		return "\x1b[36m?\x1b[0m \x1b[1m" + title + "\x1b[0m"
+	}
+	return "? " + title
+}
+
+func answered(title, value string, color bool) string {
+	if color {
+		return "\x1b[32m✓\x1b[0m " + title + " \x1b[36m" + value + "\x1b[0m"
+	}
+	return "✓ " + title + " " + value
 }

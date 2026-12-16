@@ -14,6 +14,7 @@ type completionItem struct {
 }
 
 var topLevelCompletionItems = []completionItem{
+	{"setup", "completion.desc.setup"},
 	{"init", "completion.desc.init"},
 	{"restore", "completion.desc.restore"},
 	{"doctor", "completion.desc.doctor"},
@@ -41,6 +42,7 @@ var secondLevelCompletionItems = []struct {
 	parent string
 	items  []completionItem
 }{
+	{"setup", []completionItem{{"--plain", "completion.desc.setup.plain"}, {"--help", "completion.desc.setup.help"}}},
 	{"config", []completionItem{
 		{"set", "completion.desc.config.set"},
 		{"get", "completion.desc.config.get"},

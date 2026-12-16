@@ -88,6 +88,13 @@ func TestBashCompletionSuggestsSubcommands(t *testing.T) {
 	}
 }
 
+func TestBashCompletionSuggestsSetupOptions(t *testing.T) {
+	got := runBashCompletionAt(t, `cerne setup --`, 2)
+	if !slices.Contains(got, "--plain") || !slices.Contains(got, "--help") {
+		t.Fatalf("setup options = %v", got)
+	}
+}
+
 func TestBashCompletionSuggestsWorkflowProviderAndRuntime(t *testing.T) {
 	for _, test := range []struct {
 		words string

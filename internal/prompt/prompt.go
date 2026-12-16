@@ -155,6 +155,11 @@ func (p *Prompt) Select(title string, options []Option, suggested int, invalid s
 	return p.selectNumber(sig, title, options, selected, invalid)
 }
 
+func (p *Prompt) color() bool {
+	_, ok := p.Out.(*os.File)
+	return ok && os.Getenv("NO_COLOR") == "" && os.Getenv("TERM") != "dumb"
+}
+
 func move(options []Option, from, delta int) int {
 	for i := 1; i <= len(options); i++ {
 		j := (from + delta*i%len(options) + len(options)) % len(options)
@@ -166,7 +171,7 @@ func move(options []Option, from, delta int) int {
 }
 
 func (p *Prompt) selectNumber(sig <-chan os.Signal, title string, options []Option, selected int, invalid string) (int, error) {
-	fmt.Fprintln(p.Out, "◆", title)
+	fmt.Fprintln(p.Out, question(title, p.color()))
 	for i, o := range options {
 		mark := "○"
 		if i == selected {
@@ -199,7 +204,7 @@ func (p *Prompt) selectNumber(sig <-chan os.Signal, title string, options []Opti
 }
 
 func (p *Prompt) selectKeys(sig <-chan os.Signal, title string, options []Option, selected, width int) (int, error) {
-	color := os.Getenv("NO_COLOR") == ""
+	color := p.color()
 	defer fmt.Fprint(p.Out, "\x1b[?25h")
 	fmt.Fprint(p.Out, "\x1b[?25l")
 	lines := render(title, options, selected, color)
@@ -214,7 +219,7 @@ func (p *Prompt) selectKeys(sig <-chan os.Signal, title string, options []Option
 			return -1, ErrCancelled
 		case '\r', '\n':
 			clear(p.Out, rows)
-			fmt.Fprintf(p.Out, "◆ %s › %s\n", title, options[selected].Label)
+			fmt.Fprintln(p.Out, answered(title, options[selected].Label, color))
 			return selected, nil
 		case 'j':
 			selected = move(options, selected, 1)
@@ -277,7 +282,7 @@ func (p *Prompt) Text(title, suggested string, validate func(string) error) (str
 	sig, stop := signals()
 	defer stop()
 	for {
-		fmt.Fprint(p.Out, "◆ ", title)
+		fmt.Fprint(p.Out, question(title, p.color()))
 		if suggested != "" {
 			fmt.Fprint(p.Out, " [", suggested, "]")
 		}
@@ -300,10 +305,10 @@ func (p *Prompt) Text(title, suggested string, validate func(string) error) (str
 }
 
 // Confirm defaults to refusal for empty, unknown, and closed input.
-func (p *Prompt) Confirm(question string) (bool, error) {
+func (p *Prompt) Confirm(title string) (bool, error) {
 	sig, stop := signals()
 	defer stop()
-	fmt.Fprint(p.Out, "◆ ", question, " › ")
+	fmt.Fprint(p.Out, question(title, p.color()), " › ")
 	s, err := p.line(sig)
 	if errors.Is(err, ErrCancelled) {
 		return false, nil

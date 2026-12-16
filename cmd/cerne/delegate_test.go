@@ -6,12 +6,24 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/WilliamSampaio/cerne-cli/internal/delegation"
 )
+
+func TestSkillOfferRuntimesDeduplicatesDeclaredBuiltin(t *testing.T) {
+	settings := delegation.Settings{Runtimes: map[string]delegation.CustomRuntime{
+		"codex":  {Command: []string{"other-codex"}},
+		"custom": {Command: []string{"custom-agent"}},
+	}}
+	runtimes := skillOfferRuntimes(settings)
+	if len(runtimes) != 4 || !slices.Contains(runtimes, "custom") {
+		t.Fatalf("runtimes = %v", runtimes)
+	}
+}
 
 // delegationFixture é um workspace com um codex simulado no PATH e HOME próprio.
 type delegationFixture struct {

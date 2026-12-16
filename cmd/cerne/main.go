@@ -25,6 +25,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		home, _ := os.UserHomeDir()
 		return runTriageHook(args[2:], os.Stdin, stdout, home)
 	}
+	stderr = presentDiagnostics(stderr)
 	languageValue, commandArgs, valid := parseGlobalLanguage(args)
 	if !valid {
 		fmt.Fprint(stderr, (localizer{language: localization.Default}).text(messageInvalidGlobalOption))
@@ -65,6 +66,8 @@ func runLocalized(args []string, stdout, stderr io.Writer, messages localizer, h
 		return commandUsageError(stderr, messages, "command.missing")
 	}
 	switch args[0] {
+	case "setup":
+		return runSetup(args[1:], stdout, stderr, messages, home)
 	case "init":
 		return runInit(args[1:], stdout, stderr, messages)
 	case "restore":

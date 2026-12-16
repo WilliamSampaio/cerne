@@ -10,7 +10,7 @@ func TestInspectOfficialSkillStatesWithoutAudit(t *testing.T) {
 	home := t.TempDir()
 	check := func(want SkillState) {
 		t.Helper()
-		got, err := Inspect(home, "codex", SkillName)
+		got, err := InspectAt(home, "", "codex", SkillName)
 		if err != nil || got != want {
 			t.Fatalf("state=%q, want %q, error=%v", got, want, err)
 		}
@@ -43,7 +43,7 @@ func TestInspectThirdPartyUserCopyIsUnmanaged(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(path, "SKILL.md"), []byte("---\nname: repo-polish\n---\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	got, err := Inspect(home, "codex", RepoPolishSkill)
+	got, err := InspectAt(home, "", "codex", RepoPolishSkill)
 	if err != nil || got != SkillUnmanaged {
 		t.Fatalf("state=%q error=%v", got, err)
 	}

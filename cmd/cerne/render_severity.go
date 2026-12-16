@@ -27,6 +27,9 @@ var isTerminal = func(f *os.File) bool {
 // layout-only presentation (section rules, column alignment, banner) that is not itself an ANSI
 // color/attribute.
 func layoutEnabled(w io.Writer) bool {
+	if d, ok := w.(*terminalDiagnostics); ok {
+		w = d.file
+	}
 	f, ok := w.(*os.File)
 	if !ok {
 		return false
