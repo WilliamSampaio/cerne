@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "description": "Correct a defect: something fails or behaves incorrectly.",
+  "description": "Correct something that fails or behaves incorrectly.",
   "stages": [
     { "id": "investigate", "agent": "analyst", "access": "read", "goal": "The root cause with evidence, and the smallest correction" },
     { "id": "implement", "agent": "implementer", "access": "write", "goal": "The correction with a regression test" },
