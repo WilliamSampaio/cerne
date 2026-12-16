@@ -125,12 +125,28 @@ func waitMarker(t *testing.T, path string) {
 	t.Helper()
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
-		if _, err := os.Stat(path); err == nil {
+		if data, err := os.ReadFile(path); err == nil && len(data) > 0 {
 			return
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
 	t.Fatalf("processo não iniciou: %s", path)
+}
+
+func TestWaitMarkerWaitsForContent(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "marker")
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		time.Sleep(50 * time.Millisecond)
+		_ = os.WriteFile(path, []byte("123"), 0o600)
+	}()
+	waitMarker(t, path)
+	data, err := os.ReadFile(path)
+	if err != nil || string(data) != "123" {
+		t.Fatalf("marcador = %q, %v", data, err)
+	}
 }
 
 func processAlive(pid int) bool {
