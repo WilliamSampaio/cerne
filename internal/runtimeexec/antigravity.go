@@ -13,6 +13,7 @@ import (
 
 // antigravity foi verificado com agy 1.5.31 no Linux; Windows e macOS seguem a documentação.
 var antigravity = adapter{
+	models: &modelQuery{args: []string{"models"}, parse: parseAntigravityModels},
 	prepare: func(request *Request) (func(), error) {
 		event, err := json.Marshal(map[string]any{"event": "user", "message": map[string]string{"content": request.Task}})
 		if err != nil {

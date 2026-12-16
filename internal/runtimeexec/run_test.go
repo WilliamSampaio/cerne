@@ -31,6 +31,39 @@ func TestMain(m *testing.M) {
 func fakeRuntime(mode string) {
 	task, _ := io.ReadAll(os.Stdin)
 	switch mode {
+	case "models":
+		if os.Getenv(DelegationVariable) != "1" {
+			os.Exit(4)
+		}
+		entries, _ := os.ReadDir(".")
+		if len(entries) != 0 {
+			os.Exit(5)
+		}
+		switch strings.TrimSuffix(filepath.Base(os.Args[0]), ".exe") {
+		case "codex":
+			if strings.Join(os.Args[1:], " ") != "debug models" || len(task) != 0 {
+				os.Exit(6)
+			}
+			fmt.Println(`{"models":[{"slug":"gpt-6-sol","display_name":"GPT-6-Sol","visibility":"list"},{"slug":"hidden","visibility":"hide"}]}`)
+		case "claude":
+			if !strings.Contains(strings.Join(os.Args[1:], " "), "--setting-sources user") || string(task) != "{\"type\":\"control_request\",\"request_id\":\"1\",\"request\":{\"subtype\":\"initialize\"}}\n" {
+				os.Exit(6)
+			}
+			fmt.Println(`{"type":"system"}`)
+			fmt.Println(`{"type":"control_response","response":{"subtype":"success","request_id":"1","response":{"models":[{"value":"default","resolvedModel":"claude-opus-5-5","displayName":"Default (recommended)"},{"value":"-bad","displayName":"bad"}],"account":{"email":"secret@example.invalid"}}}}`)
+		case "agy":
+			if strings.Join(os.Args[1:], " ") != "models" || len(task) != 0 {
+				os.Exit(6)
+			}
+			fmt.Fprintln(os.Stderr, "secret@example.invalid")
+			fmt.Print("gemini-4-hydrogen-high\tGemini 4 Hydrogen (High)\r\n")
+		}
+	case "models-error":
+		fmt.Fprintln(os.Stderr, "secret@example.invalid")
+		fmt.Println(`{"account":{"email":"secret@example.invalid"}}`)
+		os.Exit(1)
+	case "models-large":
+		fmt.Print(`{"models":[{"slug":"` + strings.Repeat("x", maxOutput) + `"}]}`)
 	case "echo":
 		data, _ := json.Marshal(map[string]any{"args": os.Args[1:], "task": string(task), "delegation": os.Getenv(DelegationVariable), "effort": os.Getenv("CLAUDE_CODE_EFFORT_LEVEL")})
 		if os.Getenv("FAKE_CLAUDE") != "" {
@@ -90,7 +123,7 @@ func fakeRuntime(mode string) {
 			fmt.Println(`{"event":"step_update","text":"` + strings.Repeat("y", 64<<10) + `"}`)
 		}
 		fmt.Println(`{"event":"result","result":{"status":"SUCCESS","response":"late"}}`)
-	case "tree":
+	case "tree", "models-tree":
 		child := exec.Command(os.Args[0])
 		child.Env = append(os.Environ(), "FAKE_RUNTIME=heartbeat")
 		child.Stdout = os.Stdout

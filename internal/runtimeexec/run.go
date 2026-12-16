@@ -35,6 +35,8 @@ const (
 	killDelay     = 5 * time.Second
 )
 
+var modelTimeout = 15 * time.Second
+
 type Request struct {
 	Repository string
 	Task       string
@@ -71,6 +73,7 @@ type adapter struct {
 	writeLimits []string
 	// environment, opcional, devolve variáveis que substituem as herdadas.
 	environment func(Request) []string
+	models      *modelQuery
 }
 
 var adapters = map[string]adapter{"codex": codex, "claude": claude, "antigravity": antigravity}
@@ -142,16 +145,10 @@ func Run(ctx context.Context, name string, declared []string, request Request) (
 		results = &resultLineBuffer{}
 		output = results
 	}
-	command := exec.CommandContext(ctx, executable, adapter.arguments(request)...)
-	command.Dir = request.Repository
-	// Em uma variável repetida, vale o último valor.
-	command.Env = append(os.Environ(), DelegationVariable+"=1")
+	command := externalCommand(ctx, executable, adapter.arguments(request), request.Repository, request.Task, output, stderr)
 	if adapter.environment != nil {
 		command.Env = append(command.Env, adapter.environment(request)...)
 	}
-	command.Stdin = strings.NewReader(request.Task)
-	command.Stdout, command.Stderr = output, stderr
-	command.WaitDelay = killDelay
 	err = runTree(command)
 	result := Result{Diagnostic: strings.TrimSpace(strings.ToValidUTF8(string(stderr.data), ""))}
 	if results != nil {
@@ -195,6 +192,17 @@ func Run(ctx context.Context, name string, declared []string, request Request) (
 	return result, nil
 }
 
+func externalCommand(ctx context.Context, executable string, args []string, dir, input string, stdout, stderr io.Writer) *exec.Cmd {
+	command := exec.CommandContext(ctx, executable, args...)
+	command.Dir = dir
+	// Em uma variável repetida, vale o último valor.
+	command.Env = append(os.Environ(), DelegationVariable+"=1")
+	command.Stdin = strings.NewReader(input)
+	command.Stdout, command.Stderr = stdout, stderr
+	command.WaitDelay = killDelay
+	return command
+}
+
 func appendDiagnostic(stderr, event string) string {
 	if event == "" {
 		return stderr
@@ -214,11 +222,15 @@ func appendDiagnostic(stderr, event string) string {
 
 // limitedBuffer guarda o começo e descarta o excesso, sem bloquear o agente.
 type limitedBuffer struct {
-	data  []byte
-	limit int
+	data     []byte
+	limit    int
+	overflow bool
 }
 
 func (buffer *limitedBuffer) Write(data []byte) (int, error) {
+	if len(data) > buffer.limit-len(buffer.data) {
+		buffer.overflow = true
+	}
 	if room := buffer.limit - len(buffer.data); room > 0 {
 		buffer.data = append(buffer.data, data[:min(room, len(data))]...)
 	}

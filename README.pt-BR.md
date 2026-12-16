@@ -311,11 +311,12 @@ ao agente que você escolheu. Com os dois instalados e com login feito, execute 
 
 ```sh
 cerne triage install claude
+cerne runtime models
 cerne runtime set implementer codex
 cerne triage status
 ```
 
-Depois, abra um chat novo na raiz do workspace e peça o que precisa. Quando o chat acabou de encontrar
+`cerne runtime models` pergunta a cada ferramenta quais modelos ela oferece (veja [`cerne runtime`](docs/pt-BR/commands.md#cerne-runtime-listmodelssetunsetaddremoveblockunblock) para detalhes). Depois, abra um chat novo na raiz do workspace e peça o que precisa. Quando o chat acabou de encontrar
 uma causa com evidências e você pede a correção, ele vai direto para a implementação se os arquivos não
 tiverem mudado. Ao final de um fluxo, ele informa os tokens usados em cada passo delegado (ou diz que o
 uso é desconhecido). Se um agente atingir seu limite de uso, o chat informa isso e oferece assumir os

@@ -311,11 +311,12 @@ agent you chose. With both installed and signed in, run this inside the workspac
 
 ```sh
 cerne triage install claude
+cerne runtime models
 cerne runtime set implementer codex
 cerne triage status
 ```
 
-Then open a new chat in the workspace root and ask for what you need. When the chat has just found a
+`cerne runtime models` asks each tool which models it offers (see [`cerne runtime`](docs/en/commands.md#cerne-runtime-listmodelssetunsetaddremoveblockunblock) for details). Then open a new chat in the workspace root and ask for what you need. When the chat has just found a
 cause with evidence and you ask for a fix, it goes straight to implementation if the files have not
 changed. At the end of a flow, it reports the tokens each delegated stage used (or says usage is
 unknown). If an agent reaches its usage limit, the chat reports it and offers to take over that tool's

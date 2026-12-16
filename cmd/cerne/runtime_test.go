@@ -48,6 +48,72 @@ func TestCLIRuntimeBindingsByScope(t *testing.T) {
 	fixture.mustRun(t, "runtime", "remove", "mine")
 }
 
+func TestCLIRuntimeModels(t *testing.T) {
+	fixture := newDelegationFixture(t)
+	for _, name := range []string{"claude", "agy"} {
+		installFakeModelTool(t, fixture, name)
+	}
+	env := []string{"FAKE_AGENT=models", "CERNE_LANG=en"}
+	status, stdout, stderr := fixture.run(t, fixture.root, env, "runtime", "models")
+	if status != 0 || stderr != "" || !strings.Contains(stdout, "default") || !strings.Contains(stdout, "claude-opus-5-5") || !strings.Contains(stdout, "gpt-6-sol") || !strings.Contains(stdout, "gemini-4-hydrogen-high") || strings.Contains(stdout, "hidden") || strings.Contains(stdout, "secret@example.invalid") {
+		t.Fatalf("all: %d %q %q", status, stdout, stderr)
+	}
+	if a, b, c := strings.Index(stdout, "antigravity\n"), strings.Index(stdout, "claude\n"), strings.Index(stdout, "codex\n"); !(a < b && b < c) {
+		t.Errorf("order: %q", stdout)
+	}
+	status, stdout, stderr = fixture.run(t, fixture.root, env, "runtime", "models", "claude")
+	if status != 0 || stderr != "" || strings.Contains(stdout, "codex") || !strings.Contains(stdout, "default") {
+		t.Errorf("one: %d %q %q", status, stdout, stderr)
+	}
+	fixture.mustRun(t, "runtime", "set", "analyst", "claude", "--model", "default")
+	fixture.mustRun(t, "runtime", "add", "mine", "--", "codex", "{model}")
+	fixture.mustRun(t, "runtime", "add", "missing", "--", "cerne-absent-tool")
+	status, stdout, stderr = fixture.run(t, fixture.root, env, "runtime", "models")
+	if status != 0 || stderr != "" || !strings.Contains(stdout, "mine\n") || !strings.Contains(stdout, "does not list models") || !strings.Contains(stdout, "missing\n") || !strings.Contains(stdout, "not installed") {
+		t.Errorf("partial: %d %q %q", status, stdout, stderr)
+	}
+	fixture.mustRun(t, "runtime", "block", "claude")
+	status, stdout, stderr = fixture.run(t, fixture.root, env, "runtime", "models", "claude")
+	if status != 1 || stdout != "" || !strings.Contains(stderr, "blocked") {
+		t.Errorf("blocked: %d %q %q", status, stdout, stderr)
+	}
+	status, stdout, stderr = fixture.run(t, t.TempDir(), env, "runtime", "models", "claude")
+	if status != 0 || stderr != "" || !strings.Contains(stdout, "default") {
+		t.Errorf("outside: %d %q %q", status, stdout, stderr)
+	}
+	status, stdout, stderr = fixture.run(t, fixture.root, env, "runtime", "models", "unknown")
+	if status != 1 || stdout != "" || !strings.Contains(stderr, "runtime-not-found") || !strings.Contains(stderr, "cerne runtime list") {
+		t.Errorf("unknown: %d %q %q", status, stdout, stderr)
+	}
+	status, stdout, stderr = fixture.run(t, fixture.root, env, "runtime", "models", "claude", "codex")
+	if status != 2 || stdout != "" || !strings.Contains(stderr, "usage") {
+		t.Errorf("usage: %d %q %q", status, stdout, stderr)
+	}
+	status, stdout, stderr = fixture.run(t, fixture.root, []string{"FAKE_AGENT=models-fail", "CERNE_LANG=en"}, "runtime", "models", "codex")
+	if status != 1 || stdout != "" || !strings.Contains(stderr, "signed in") || strings.Contains(stderr, "secret@example.invalid") {
+		t.Errorf("failure: %d %q %q", status, stdout, stderr)
+	}
+	status, stdout, stderr = fixture.run(t, fixture.root, []string{"FAKE_AGENT=models-fail", "CERNE_LANG=en"}, "runtime", "models")
+	if status != 1 || stderr != "" || !strings.Contains(stdout, "could not list models") || strings.Contains(stdout, "secret@example.invalid") {
+		t.Errorf("all failed: %d %q %q", status, stdout, stderr)
+	}
+	for path := range snapshotTree(t, fixture.home) {
+		content, _ := os.ReadFile(filepath.Join(fixture.home, path))
+		if strings.Contains(string(content), "secret@example.invalid") {
+			t.Errorf("secret in %s", path)
+		}
+	}
+}
+
+func installFakeModelTool(t *testing.T, fixture delegationFixture, name string) {
+	t.Helper()
+	target := filepath.Join(filepath.Dir(fixture.binary), name)
+	if filepath.Ext(fixture.binary) == ".exe" {
+		target += ".exe"
+	}
+	installToolBinary(t, fakeAgentBinary, target)
+}
+
 func TestCLIRuntimeEffort(t *testing.T) {
 	fixture := newDelegationFixture(t)
 	fixture.mustRun(t, "runtime", "add", "with", "--", "tool", "{effort}")

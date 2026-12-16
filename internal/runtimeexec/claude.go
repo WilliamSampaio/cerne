@@ -15,6 +15,7 @@ var claudeOS = runtime.GOOS
 // claude, para ler, recebe somente ferramentas de leitura e alcança o repositório e as referências. Para
 // escrever, edita só o repositório, mas um comando de shell ainda alcança outros arquivos.
 var claude = adapter{
+	models: &modelQuery{args: []string{"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--setting-sources", "user", "--settings", `{"disableAllHooks":true}`, "--strict-mcp-config", "--no-session-persistence"}, input: "{\"type\":\"control_request\",\"request_id\":\"1\",\"request\":{\"subtype\":\"initialize\"}}\n", parse: parseClaudeModels},
 	arguments: func(request Request) []string {
 		tools, allowed := "Read,Grep,Glob", []string{}
 		if request.Write {
