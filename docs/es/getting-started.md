@@ -3,7 +3,7 @@
 [English](../en/getting-started.md) · [Português (Brasil)](../pt-BR/getting-started.md) ·
 **Español**
 
-Para Cerne v0.18.0 (manifiesto v2). [Sugiere una corrección](https://github.com/WilliamSampaio/cerne/issues/new).
+Para Cerne v0.19.0 (manifiesto v2). [Sugiere una corrección](https://github.com/WilliamSampaio/cerne/issues/new).
 
 Cerne mantiene las especificaciones, decisiones e instrucciones de IA de un proyecto separadas de su
 código fuente, para que los agentes trabajen con el mismo contexto sin contaminar lo que entregas.
@@ -177,7 +177,8 @@ Ejecuta los comandos en la raíz del workspace:
    El agente debe aparecer como `available`. Esto indica que se encontró su comando, no que hayas
    iniciado sesión. Un rol sin runtime lo cumple el propio chat. También puedes elegir `claude` y
    `antigravity`; Antigravity ejecuta `agy` (instálalo e inicia sesión primero). Añade `--model` para
-   elegir el modelo y `--effort` para elegir el nivel de esfuerzo.
+   elegir el modelo (`cerne runtime models` muestra los nombres) y `--effort` para elegir el nivel de
+   esfuerzo.
 
 4. Abre un chat nuevo en la raíz del workspace y pide una corrección con palabras sencillas, por ejemplo:
    "El descuento se aplica dos veces. Corrígelo". El chat dice qué flujo eligió y pide tu aprobación antes

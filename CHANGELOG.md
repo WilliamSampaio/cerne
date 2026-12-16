@@ -3,6 +3,19 @@
 All notable changes to Cerne are documented in this file. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## 0.19.0 - 2026-12-15
+
+### Added
+
+- `cerne runtime models [runtime]` lists the models reported by each built-in tool (`codex`, `claude`,
+  `antigravity`), or by a single named runtime, without sending prompts to a model or using workspace
+  content. The list comes from each tool at every execution (with a 15-second limit per query), hides
+  models the tool marks as hidden, and shows the name to pass to `cerne runtime set --model`, alongside the
+  display name, resolved version, and default when reported. Being listed does not guarantee access, and
+  `runtime set` still accepts any name. Runtimes declared with `cerne runtime add` do not report models;
+  blocked runtimes are not run, and when no list is available Cerne reports why. Bash and zsh completion
+  now also suggest `models` after `cerne runtime` and the built-in runtime names after `cerne runtime models`.
+
 ## 0.18.0 - 2026-12-15
 
 ### Added

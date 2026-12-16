@@ -426,7 +426,7 @@ Antes del primer paso, pasa las rutas pertinentes con `--ref`; knowledge prevale
 
 Estado 0: éxito o ayuda. Estado 1: fallo operativo o definición inválida. Estado 2: uso inválido.
 
-## `cerne runtime <list|set|unset|add|remove|block|unblock>`
+## `cerne runtime <list|models|set|unset|add|remove|block|unblock>`
 
 Elige qué agente cumple cada rol. Codex, Claude y Antigravity son compatibles; se pueden declarar otras
 herramientas. Un rol sin runtime lo cumple el propio chat. Las elecciones se guardan solo en esta
@@ -435,11 +435,36 @@ máquina, en `~/.cerne/delegation.json`, y nunca van al repositorio knowledge.
 | Comando | Efecto |
 | --- | --- |
 | `list` | Muestra si cada runtime está disponible y quién cumple cada rol |
+| `models [runtime]` | Lista los modelos informados por cada runtime o por uno indicado |
 | `set <rol> <runtime> [--model <modelo>] [--effort <low\|medium\|high\|xhigh\|max>] [--workspace]` | Elige el runtime de un rol, su modelo y su nivel de esfuerzo |
 | `unset <rol> [--workspace]` | Elimina la elección |
 | `add <nombre> -- <comando> [argumentos]` | Declara un runtime |
 | `remove <nombre>` | Elimina un runtime declarado; se niega mientras un rol lo use |
 | `block <runtime>`, `unblock <runtime>` | Impide o permite un runtime en el workspace actual |
+
+Sin argumento, `models` consulta todos los runtimes integrados y declarados; con un nombre, solo ese.
+También funciona fuera de un workspace. Un runtime impedido en el workspace actual no se ejecuta. La lista
+viene de cada herramienta en cada ejecución; Cerne no guarda una lista propia. No se envía ningún prompt a
+un modelo ni se usa contenido del workspace, pero la herramienta puede usar la red. Cada consulta tiene un
+límite de 15 segundos.
+
+La primera columna es el nombre para copiar en `cerne runtime set <rol> <runtime> --model <nombre>`. Al
+lado aparecen el nombre visible, la versión a la que corresponde un alias y cuál es el predeterminado,
+cuando la herramienta los informa. Los modelos que la herramienta marca como ocultos no se muestran. Estar
+en la lista no garantiza el acceso al modelo, y `runtime set` sigue aceptando cualquier nombre sin comprobar
+la lista. Los runtimes declarados con `cerne runtime add` no informan sus modelos. Cuando no hay lista, el
+comando indica el motivo: no instalado, impedido, no informa los modelos, tardó demasiado o falló.
+
+```sh
+cerne runtime models claude
+```
+
+```text
+claude
+  default  Default (claude-sonnet-4-6), default
+  opus     Opus (claude-opus-5-5)
+Being listed does not guarantee access. Any name is accepted in --model.
+```
 
 Sin `--workspace`, `set` y `unset` se aplican a todos los workspaces. Con él, se aplican al actual y
 prevalecen. Sin `--model`, Codex usa `gpt-6-sol`; los demás usan su propio valor predeterminado.
@@ -489,7 +514,9 @@ se cuentan; puedes borrarlas.
 Usa `block` para impedir un runtime en un workspace. `agy` guarda la conversación en tu máquina, en
 `~/.gemini/antigravity-cli`. Cerne no encontró ninguna opción para desactivarlo.
 
-Estado 0: éxito o ayuda. Estado 1: fallo operativo. Estado 2: uso inválido.
+Estado 0: éxito o ayuda (para `models`, al menos un runtime informó modelos, o el indicado lo hizo).
+Estado 1: fallo operativo (para `models`, ningún runtime informó modelos o el runtime no existe).
+Estado 2: uso inválido.
 
 ## `cerne delegate <read|write> --pipeline <flujo> --stage <paso> (--task <texto> | --task-file <archivo>) [opciones]`
 
@@ -560,7 +587,7 @@ Imprime en stdout un script de completion de shell que completa los nombres de s
 además de la segunda palabra de `config` (`set`/`get`/`unset`), `skill` (`install`), `workflow`
 (`setup`), `git` (`inspect`), `origin` (`set`/`unset`), `triage`
 (`install`/`uninstall`/`on`/`off`/`accept`/`status`), `pipeline` (`list`/`show`/`role`/`validate`),
-`runtime` (`list`/`set`/`unset`/`add`/`remove`/`block`/`unblock`) y `delegate` (`read`/`write`).
+`runtime` (`list`/`models`/`set`/`unset`/`add`/`remove`/`block`/`unblock`) y `delegate` (`read`/`write`).
 Después de `origin set` u `origin unset`, sugiere solo `source` (el repositorio principal). También
 completa un tercer y, cuando aplica, un cuarto nivel en los demás puntos de vocabulario cerrado:
 `language` después de `config set|get|unset`; el runtime (`codex`/`claude`/`antigravity`) después de
@@ -570,7 +597,7 @@ completa un tercer y, cuando aplica, un cuarto nivel en los demás puntos de voc
 en `workflow setup --runtime` y `git inspect --runtime`. Para el triaje, sugiere `codex` y `claude`
 después de `triage install|uninstall`; los flujos iniciales después de `pipeline show`; los roles
 iniciales después de `pipeline role` y `runtime set|unset`; y `codex`, `claude` y `antigravity` después
-de `runtime block|unblock` y `runtime set <rol>`. Tus propios flujos y roles y los runtimes declarados
+de `runtime models`, `runtime block|unblock` y `runtime set <rol>`. Tus propios flujos y roles y los runtimes declarados
 no se sugieren, porque la completion no lee archivos. Otras flags y argumentos libres (rutas, nombres
 de proyecto) no se completan. En zsh, el ítem resaltado en la lista de sugerencias muestra una
 descripción de una línea en el idioma efectivo de la invocación; bash no tiene descripción por ítem en
