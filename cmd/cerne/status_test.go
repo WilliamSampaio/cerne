@@ -38,8 +38,8 @@ func TestRenderStatusColorOnTTY(t *testing.T) {
 	for _, want := range []string{
 		ansiGreen + "✓" + ansiReset,
 		ansiYellow + "!" + ansiReset,
-		"── " + ansiBold + "Knowledge" + ansiReset,
-		"── " + ansiBold + "Source" + ansiReset,
+		ansiBold + "Knowledge" + ansiReset,
+		ansiBold + "Source" + ansiReset,
 		ansiDim + "Path" + ansiReset,
 		longPath, // FR-010: long paths are never truncated
 	} {
@@ -73,14 +73,15 @@ func TestRenderStatusAlignmentAcrossLanguages(t *testing.T) {
 
 			var valueColumns []int
 			for _, line := range strings.Split(plain, "\n") {
-				match := fieldLinePattern.FindStringSubmatch(line)
-				if match == nil || strings.Contains(line, "──") {
-					continue // skip section rules, blank lines, and non label/value lines
+				field, indented := strings.CutPrefix(line, "  ")
+				match := fieldLinePattern.FindStringSubmatch(field)
+				if !indented || match == nil {
+					continue // skip titles, blank lines, and non label/value lines
 				}
 				label, gap := match[1], match[2]
 				valueColumns = append(valueColumns, utf8.RuneCountInString(label)+utf8.RuneCountInString(gap))
 			}
-			if len(valueColumns) == 0 {
+			if len(valueColumns) != 6 {
 				t.Fatalf("%s: no field lines found in:\n%s", language, plain)
 			}
 			for _, column := range valueColumns[1:] {
@@ -375,7 +376,7 @@ func TestRenderStatusNextCommandStyles(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.HasSuffix(string(content), "\nPróximo comando: "+ansiBold+"cerne workflow setup"+ansiReset+"\n") {
+		if !strings.HasSuffix(string(content), "\n\n"+ansiCyan+"›"+ansiReset+" "+ansiBold+"cerne workflow setup"+ansiReset+"\n") {
 			t.Fatalf("saída = %q", content)
 		}
 	})
@@ -388,7 +389,7 @@ func TestRenderStatusNextCommandStyles(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.HasSuffix(string(content), "\n\nNext command: cerne context --json\n") || strings.Contains(string(content), "\x1b[") {
+		if !strings.HasSuffix(string(content), "\n\n› cerne context --json\n") || strings.Contains(string(content), "\x1b[") {
 			t.Fatalf("saída = %q", content)
 		}
 	})

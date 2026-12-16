@@ -50,7 +50,11 @@ func runPipeline(args []string, stdout, stderr io.Writer, messages localizer, ho
 		if err != nil {
 			return renderDelegationFailure(stderr, messages, err)
 		}
-		fmt.Fprint(stdout, messages.text("pipeline.role", agent.ID, definitionOrigin(messages, agent.Origin), agent.Description))
+		if layoutEnabled(stdout) {
+			fmt.Fprintln(stdout, heading(stdout, agent.ID, definitionOrigin(messages, agent.Origin))+"\n  "+roleDescription(messages, agent)+"\n")
+		} else {
+			fmt.Fprint(stdout, messages.text("pipeline.role", agent.ID, definitionOrigin(messages, agent.Origin), roleDescription(messages, agent)))
+		}
 		fmt.Fprintln(stdout, agent.Instructions)
 		return 0
 	}
@@ -104,6 +108,7 @@ func runPipelineValidate(stdout, stderr io.Writer, messages localizer, home stri
 func renderDefinitions(stdout io.Writer, messages localizer, definitions delegation.Definitions) {
 	width := columnWidth(append(definitions.PipelineIDs(), definitions.AgentIDs()...))
 	invalid := len(definitions.Invalid()) > 0
+	listTitle(stdout, messages, "pipeline.list.title")
 	fmt.Fprint(stdout, messages.text("pipeline.list.pipelines"))
 	for _, id := range definitions.PipelineIDs() {
 		pipeline, err := definitions.Pipeline(id)
@@ -112,7 +117,7 @@ func renderDefinitions(stdout io.Writer, messages localizer, definitions delegat
 			fmt.Fprintf(stdout, "  %-*s  [%s]\n", width, id, messages.text("delegation.invalid"))
 			continue
 		}
-		fmt.Fprintf(stdout, "  %-*s  [%s] %s\n", width, id, definitionOrigin(messages, pipeline.Origin), pipeline.Description)
+		fmt.Fprintf(stdout, "  %-*s  %s %s\n", width, id, styledText(stdout, "["+definitionOrigin(messages, pipeline.Origin)+"]", ansiDim), pipelineDescription(messages, pipeline))
 	}
 	fmt.Fprint(stdout, messages.text("pipeline.list.agents"))
 	for _, id := range definitions.AgentIDs() {
@@ -121,7 +126,7 @@ func renderDefinitions(stdout io.Writer, messages localizer, definitions delegat
 			fmt.Fprintf(stdout, "  %-*s  [%s]\n", width, id, messages.text("delegation.invalid"))
 			continue
 		}
-		fmt.Fprintf(stdout, "  %-*s  [%s] %s\n", width, id, definitionOrigin(messages, agent.Origin), agent.Description)
+		fmt.Fprintf(stdout, "  %-*s  %s %s\n", width, id, styledText(stdout, "["+definitionOrigin(messages, agent.Origin)+"]", ansiDim), roleDescription(messages, agent))
 	}
 	if invalid {
 		fmt.Fprint(stdout, messages.text("pipeline.list.invalid"))
@@ -129,7 +134,11 @@ func renderDefinitions(stdout io.Writer, messages localizer, definitions delegat
 }
 
 func renderPipeline(stdout io.Writer, messages localizer, pipeline delegation.Pipeline, settings delegation.Settings, root string) {
-	fmt.Fprint(stdout, messages.text("pipeline.title", pipeline.ID, definitionOrigin(messages, pipeline.Origin), pipeline.Description))
+	if layoutEnabled(stdout) {
+		fmt.Fprintln(stdout, heading(stdout, pipeline.ID, definitionOrigin(messages, pipeline.Origin))+"\n  "+pipelineDescription(messages, pipeline)+"\n")
+	} else {
+		fmt.Fprint(stdout, messages.text("pipeline.title", pipeline.ID, definitionOrigin(messages, pipeline.Origin), pipelineDescription(messages, pipeline)))
+	}
 	for index, stage := range pipeline.Stages {
 		executor := executorLabel(messages, settings, root, stage.Agent)
 		binding, bound := settings.Resolve(root, stage.Agent)
@@ -255,6 +264,32 @@ func shellKnowledgePath(path string) string {
 		}
 	}
 	return path
+}
+
+// Only the built-in descriptions are translated, and only for people. Agents keep the original text.
+func pipelineDescription(messages localizer, pipeline delegation.Pipeline) string {
+	if pipeline.Origin == delegation.OriginBuiltin {
+		if text, ok := messages.find(messageID("definition.flow." + pipeline.ID)); ok {
+			return text
+		}
+	}
+	return pipeline.Description
+}
+
+func roleDescription(messages localizer, agent delegation.Agent) string {
+	if agent.Origin == delegation.OriginBuiltin {
+		if text, ok := messages.find(messageID("definition.role." + agent.ID)); ok {
+			return text
+		}
+	}
+	return agent.Description
+}
+
+// listTitle heads a list in a terminal. Redirected lists start at the first block, as always.
+func listTitle(stdout io.Writer, messages localizer, id messageID) {
+	if layoutEnabled(stdout) {
+		fmt.Fprintln(stdout, heading(stdout, messages.text(id), ""))
+	}
 }
 
 func definitionOrigin(messages localizer, origin delegation.Origin) string {

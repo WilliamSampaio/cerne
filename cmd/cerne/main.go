@@ -69,6 +69,7 @@ func runLocalized(args []string, stdout, stderr io.Writer, messages localizer, h
 		}
 		return commandUsageError(stderr, messages, "command.missing")
 	}
+	stdout = presentResults(stdout, args, messages)
 	switch args[0] {
 	case "setup":
 		return runSetup(args[1:], stdout, stderr, messages, home)

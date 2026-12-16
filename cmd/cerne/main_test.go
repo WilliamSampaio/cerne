@@ -283,7 +283,7 @@ func TestRenderDiagnosisAndStatusLayoutWithNoColor(t *testing.T) {
 		if strings.ContainsRune(output, '\x1b') {
 			t.Errorf("output contains ANSI sequence with NO_COLOR set:\n%s", output)
 		}
-		for _, want := range []string{"── doctor ", shortRule(), "✓", "!"} {
+		for _, want := range []string{"◆ Workspace check\n", "✓", "!"} {
 			if !strings.Contains(output, want) {
 				t.Errorf("output missing layout element %q with NO_COLOR set:\n%s", want, output)
 			}
@@ -309,8 +309,8 @@ func TestRenderDiagnosisAndStatusLayoutWithNoColor(t *testing.T) {
 		if strings.ContainsRune(output, '\x1b') {
 			t.Errorf("output contains ANSI sequence with NO_COLOR set:\n%s", output)
 		}
-		if !strings.Contains(output, "── Knowledge ") {
-			t.Errorf("output missing section rule with NO_COLOR set:\n%s", output)
+		if !strings.Contains(output, "\nKnowledge\n") {
+			t.Errorf("output missing section title with NO_COLOR set:\n%s", output)
 		}
 	})
 }

@@ -12,7 +12,7 @@ import (
 	"github.com/WilliamSampaio/cerne-cli/internal/localization"
 )
 
-func TestCommandListsCoverDispatcherInHelpOrder(t *testing.T) {
+func TestCommandListsCoverDispatcher(t *testing.T) {
 	file, err := parser.ParseFile(token.NewFileSet(), "main.go", nil, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -41,13 +41,10 @@ func TestCommandListsCoverDispatcherInHelpOrder(t *testing.T) {
 	for _, language := range []localization.Language{localization.English, localization.PortugueseBrazil} {
 		catalog := messageCatalogs[language]
 		help := catalog[messageGlobalHelp]
-		previous := -1
 		for _, command := range commands {
-			position := strings.Index(help, "  "+command+" ")
-			if position <= previous {
-				t.Errorf("%s help lacks %s in order", language, command)
+			if !strings.Contains(help, "\n  "+command+" ") {
+				t.Errorf("%s help lacks %s", language, command)
 			}
-			previous = position
 			for _, key := range []messageID{"command.missing", "command.unknown"} {
 				if !strings.Contains(catalog[key], "|"+command+"|") && !strings.Contains(catalog[key], "<"+command+"|") && !strings.Contains(catalog[key], "|"+command+">") {
 					t.Errorf("%s %s lacks %s", language, key, command)

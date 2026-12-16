@@ -555,24 +555,32 @@ Usage:
   cerne --help
   cerne --version
 
-Commands:
+Getting started:
   setup       Guides workspace and chat setup
+  status      Shows the local repository state
+  doctor      Validates workspace structure and safety
+
+Workspace and repositories:
   init        Creates a Cerne workspace
   restore     Restores an existing Cerne workspace
-  doctor      Validates workspace structure and safety
-  status      Shows the local repository state
   link        Links a local Git repository as source
   unlink      Removes an additional repository from the workspace
   origin      Declares or removes a repository's Git origin
   migrate     Converts the manifest to the current format
   workflow    Initializes the workflow declared by the workspace
-  context     Shows the workspace structural context
-  skill       Installs Cerne skills in an agent profile
-  git         Coordinates safe Git inspection
+
+Chat and agents:
   triage      Triages chat messages and delegates their flow
+  skill       Installs Cerne skills in the workspace or for the user
   pipeline    Shows the flows and roles used by triage
   runtime     Chooses which agent runs each role
+
+Used by agents and automation:
+  context     Shows the workspace structural context
+  git         Coordinates safe Git inspection
   delegate    Runs one stage of a flow in another agent
+
+Preferences:
   config      Manages user preferences
   completion  Generates a shell completion script (bash, zsh)
 
@@ -949,6 +957,18 @@ Effects:
 	"runtime.state.unavailable":                         "unavailable",
 	"runtime.state.blocked":                             "blocked in this workspace",
 	"pipeline.usage":                                    "error: invalid argument\nusage: cerne pipeline <list|show <flow>|role <role>|validate>\n",
+	"definition.flow.fix":                               "Correct something that fails or behaves incorrectly.",
+	"definition.flow.idea":                              "Assess a vague idea or whether it is worth doing.",
+	"definition.flow.improvement":                       "Make a defined change or addition to working behavior.",
+	"definition.flow.question":                          "Investigate how or why the project behaves.",
+	"definition.role.advisor":                           "Evaluates an idea critically before anyone builds it.",
+	"definition.role.analyst":                           "Investigates a question or problem and reports the evidence.",
+	"definition.role.implementer":                       "Implements a defined change in one repository and verifies it.",
+	"definition.role.reviewer":                          "Reviews a change against its goal and reports real problems.",
+	"doctor.title":                                      "Workspace check",
+	"pipeline.list.title":                               "Flows and roles",
+	"runtime.list.title":                                "Agents and roles",
+	"triage.status.title":                               "Triage",
 	"pipeline.list.pipelines":                           "Flows:\n",
 	"pipeline.list.agents":                              "Roles:\n",
 	"pipeline.list.invalid":                             "\nThere are invalid definitions; run cerne pipeline validate to see the causes.\n",

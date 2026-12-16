@@ -164,24 +164,32 @@ Uso:
   cerne --help
   cerne --version
 
-Comandos:
-  setup      Guia a configuração do workspace e do chat
+Para começar:
+  setup       Guia a configuração do workspace e do chat
+  status      Exibe o estado local dos repositórios
+  doctor      Valida a estrutura e a segurança do workspace
+
+Workspace e repositórios:
   init        Cria um workspace Cerne
   restore     Restaura um workspace Cerne existente
-  doctor      Valida a estrutura e a segurança do workspace
-  status      Exibe o estado local dos repositórios
   link        Vincula um repositório Git local como source
   unlink      Desvincula um repositório adicional do workspace
   origin      Declara ou remove a origem Git de um repositório
   migrate     Converte o manifesto para o formato atual
   workflow    Inicializa o workflow declarado no workspace
-  context     Exibe o contexto estrutural do workspace
-  skill       Instala skills Cerne no perfil do agente
-  git         Coordena inspeção Git segura
+
+Chat e agentes:
   triage      Tria mensagens do chat e delega o fluxo
+  skill       Instala skills do Cerne no workspace ou para o usuário
   pipeline    Mostra os fluxos e papéis usados pela triagem
   runtime     Escolhe qual agente executa cada papel
+
+Usados por agentes e automação:
+  context     Exibe o contexto estrutural do workspace
+  git         Coordena inspeção Git segura
   delegate    Executa um passo de um fluxo em outro agente
+
+Preferências:
   config      Administra preferências do usuário
   completion  Gera script de completion de shell (bash, zsh)
 
@@ -558,6 +566,18 @@ Efeitos:
 	"runtime.state.unavailable":                         "indisponível",
 	"runtime.state.blocked":                             "impedido neste workspace",
 	"pipeline.usage":                                    "erro: argumento inválido\nuso: cerne pipeline <list|show <fluxo>|role <papel>|validate>\n",
+	"definition.flow.fix":                               "Corrige algo que falha ou se comporta errado.",
+	"definition.flow.idea":                              "Avalia uma ideia vaga ou se vale a pena fazê-la.",
+	"definition.flow.improvement":                       "Faz uma mudança ou adição definida no que já funciona.",
+	"definition.flow.question":                          "Investiga como ou por que o projeto se comporta assim.",
+	"definition.role.advisor":                           "Avalia uma ideia com senso crítico antes de alguém construí-la.",
+	"definition.role.analyst":                           "Investiga uma pergunta ou problema e relata as evidências.",
+	"definition.role.implementer":                       "Implementa uma mudança definida em um repositório e a verifica.",
+	"definition.role.reviewer":                          "Revisa uma mudança em relação ao objetivo e relata problemas reais.",
+	"doctor.title":                                      "Verificação do workspace",
+	"pipeline.list.title":                               "Fluxos e papéis",
+	"runtime.list.title":                                "Agentes e papéis",
+	"triage.status.title":                               "Triagem",
 	"pipeline.list.pipelines":                           "Fluxos:\n",
 	"pipeline.list.agents":                              "Papéis:\n",
 	"pipeline.list.invalid":                             "\nHá definições inválidas; execute cerne pipeline validate para ver as causas.\n",
