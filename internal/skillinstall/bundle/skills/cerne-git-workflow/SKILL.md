@@ -23,7 +23,7 @@ Follow `Detect -> Suggest -> Confirm -> Execute -> Report`.
 1. Detect with the Cerne CLI before suggesting any Git action:
 
    ```text
-   cerne git inspect --agent <codex|claude|antigravity> --task <short-task-id> --json
+   cerne git inspect --runtime <codex|claude|antigravity> --task <short-task-id> --json
    ```
 
    If this fails because the sandbox cannot write the private audit under `~/.cerne/audit`

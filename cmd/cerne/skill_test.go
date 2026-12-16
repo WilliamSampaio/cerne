@@ -38,7 +38,7 @@ func TestSkillInstallCommand(t *testing.T) {
 				"correction: install Git and run the command again\nretry: cerne skill install " + agent + " repo-polish\n"
 			warning += "warning: ponytail was not installed: Git was not found in PATH\n" +
 				"correction: install Git and run the command again\nretry: cerne skill install " + agent + " ponytail\n"
-			if status != 0 || stderr != warning || strings.Contains(stdout, "repo-polish") || strings.Contains(stdout, "ponytail") || !strings.Contains(stdout, "Agent: "+agent+"\n") || !strings.Contains(stdout, "Version: 0.5.2\n") {
+			if status != 0 || stderr != warning || strings.Contains(stdout, "repo-polish") || strings.Contains(stdout, "ponytail") || !strings.Contains(stdout, "Agent: "+agent+"\n") || !strings.Contains(stdout, "Version: 0.5.3\n") {
 				t.Fatalf("%s: status=%d stdout=%q stderr=%q", agent, status, stdout, stderr)
 			}
 			root := map[string]string{"codex": ".codex", "claude": ".claude", "antigravity": ".gemini"}[agent]

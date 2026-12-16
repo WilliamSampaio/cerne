@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "cerne-skills",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "description": "Official Cerne skills for AI agents.",
   "skills": [
     {
@@ -60,7 +60,7 @@
         }
       },
       "requires": {
-        "cerneCliCommand": "cerne git inspect --agent <agent> --task <task-id> --json",
+        "cerneCliCommand": "cerne git inspect --runtime <agent> --task <task-id> --json",
         "contextSchema": "cerne.context.v1"
       }
     }

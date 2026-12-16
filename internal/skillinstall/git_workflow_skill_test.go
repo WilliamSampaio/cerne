@@ -46,6 +46,21 @@ func TestGitWorkflowSkillRequiresReviewedChangesConfirmationBeforeCommit(t *test
 	}
 }
 
+func TestGitWorkflowSkillUsesRuntimeFlag(t *testing.T) {
+	for _, path := range []string{
+		filepath.Join("bundle", "skills", GitWorkflowSkill, "SKILL.md"),
+		filepath.Join("bundle", "cerne-skills.json"),
+	} {
+		content, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(content), "--runtime") || strings.Contains(string(content), "--agent") {
+			t.Errorf("%s has incorrect runtime flag", path)
+		}
+	}
+}
+
 func TestBundledSkillsFollowConversationOrCerneLanguage(t *testing.T) {
 	for _, skill := range []string{SkillName, GitWorkflowSkill} {
 		data, err := os.ReadFile(filepath.Join("bundle", "skills", skill, "SKILL.md"))
