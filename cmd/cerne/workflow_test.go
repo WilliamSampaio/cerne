@@ -106,6 +106,35 @@ func TestCLIWorkflowInitPendingResumeIdempotentAndFailure(t *testing.T) {
 	})
 }
 
+func TestCLIWorkflowSetupProviderUsageAndMissingTool(t *testing.T) {
+	binary := buildCLI(t)
+	parent := t.TempDir()
+	environment := replaceEnvironment(portugueseTestEnvironment(), "PATH", buildWorkflowTools(t, "", false))
+	status, _, stderr := executeCLI(t, binary, parent, environment, "init", "example")
+	if status != 0 || stderr != "" {
+		t.Fatalf("init status=%d stderr=%q", status, stderr)
+	}
+	root := filepath.Join(parent, "example")
+	manifestPath := filepath.Join(root, "knowledge", "cerne.json")
+	before := readFile(t, manifestPath)
+	for _, args := range [][]string{
+		{"workflow", "setup", "--provider"},
+		{"workflow", "setup", "--provider", "other"},
+		{"workflow", "setup", "--provider", "speckit", "--provider", "openspec"},
+		{"workflow", "setup", "--provider", "openspec", "--runtime", "codex"},
+		{"workflow", "setup", "--runtime", "codex", "--provider", "openspec"},
+	} {
+		status, _, stderr = executeCLI(t, binary, root, environment, args...)
+		if status != 2 || readFile(t, manifestPath) != before {
+			t.Fatalf("args=%v status=%d stderr=%q", args, status, stderr)
+		}
+	}
+	status, _, stderr = executeCLI(t, binary, root, environment, "workflow", "setup", "--provider", "speckit")
+	if status != 1 || !strings.Contains(stderr, "specify") || !strings.Contains(stderr, "cerne workflow setup --provider speckit") || readFile(t, manifestPath) != before {
+		t.Fatalf("missing tool: status=%d stderr=%q", status, stderr)
+	}
+}
+
 func TestCLISpecKitAgentDiscovery(t *testing.T) {
 	binary := buildCLI(t)
 

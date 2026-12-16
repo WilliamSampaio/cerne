@@ -9,18 +9,19 @@ import (
 	"github.com/WilliamSampaio/cerne-cli/internal/workspace"
 )
 
-const workflowHelp = `Inicializa o workflow já declarado no manifesto do workspace.
+const workflowHelp = `Prepara o workflow declarado ou adota um provider neste workspace.
 
 Uso:
   cerne workflow setup
   cerne workflow setup --runtime <codex|claude>
+  cerne workflow setup --provider <speckit|openspec> [--runtime <codex|claude>]
   cerne workflow --help
 
 Localização:
   Procura o workspace ancestral mais próximo por knowledge/cerne.json.
 
 Comportamento:
-  Executa somente o provider declarado e já instalado dentro de knowledge.
+  Executa o provider declarado ou declara um com --provider, se estiver instalado.
   Um layout pronto não é alterado. Um layout parcial é recusado.
   --runtime codex|claude prepara descoberta local para Spec Kit na raiz do
   workspace sem persistir agente no manifesto.
@@ -37,6 +38,7 @@ Efeitos:
 Exemplo:
   cerne workflow setup
   cerne workflow setup --runtime claude
+  cerne workflow setup --provider speckit --runtime codex
 `
 
 func runWorkflow(args []string, stdout, stderr io.Writer, messages localizer) int {
@@ -57,11 +59,20 @@ func runWorkflow(args []string, stdout, stderr io.Writer, messages localizer) in
 		fmt.Fprint(stderr, messages.text("common.cwd"))
 		return 1
 	}
-	result, err := workspace.SetupWorkflowWithRuntime(current, workflowexec.Resolve, parsed.Runtime)
+	result, err := workspace.SetupWorkflowWithProvider(current, workflowexec.Resolve, parsed.Provider, parsed.Runtime)
 	if err != nil {
 		var failure workspace.WorkflowFailure
 		if errors.As(err, &failure) {
-			renderFailure(stderr, messages, "workflow", failure.Code, failure.Cause, "", failure.Correction)
+			switch failure.Code {
+			case "workflow-switch-unsupported":
+				fmt.Fprint(stderr, messages.text("workflow.switch-unsupported", failure.Cause))
+			case "workflow-executor-missing":
+				fmt.Fprint(stderr, messages.text("workflow.provider-missing", failure.Cause, parsed.Provider))
+			case "manifest-changed":
+				fmt.Fprint(stderr, messages.text("workflow.manifest-changed", result.LayoutPath))
+			default:
+				renderFailure(stderr, messages, "workflow", failure.Code, failure.Cause, "", failure.Correction)
+			}
 		} else {
 			fmt.Fprint(stderr, messages.text("workflow.failure.default"))
 		}
@@ -84,23 +95,38 @@ func runWorkflow(args []string, stdout, stderr io.Writer, messages localizer) in
 }
 
 type workflowSetupArguments struct {
+	Provider          string
 	Runtime           string
 	RuntimeDeprecated bool
 }
 
 func parseWorkflowSetupArgs(args []string) (workflowSetupArguments, bool) {
-	if len(args) == 1 && args[0] == "setup" {
-		return workflowSetupArguments{}, true
+	if len(args) == 0 || args[0] != "setup" || len(args)%2 == 0 {
+		return workflowSetupArguments{}, false
 	}
-	if len(args) == 3 && args[0] == "setup" && (args[2] == "codex" || args[2] == "claude") {
-		switch args[1] {
-		case "--runtime":
-			return workflowSetupArguments{Runtime: args[2]}, true
-		case "--agent":
-			return workflowSetupArguments{Runtime: args[2], RuntimeDeprecated: true}, true
+	var parsed workflowSetupArguments
+	for index := 1; index < len(args); index += 2 {
+		value := args[index+1]
+		switch args[index] {
+		case "--provider":
+			if parsed.Provider != "" || (value != "speckit" && value != "openspec") {
+				return workflowSetupArguments{}, false
+			}
+			parsed.Provider = value
+		case "--runtime", "--agent":
+			if parsed.Runtime != "" || (value != "codex" && value != "claude") {
+				return workflowSetupArguments{}, false
+			}
+			parsed.Runtime = value
+			parsed.RuntimeDeprecated = args[index] == "--agent"
+		default:
+			return workflowSetupArguments{}, false
 		}
 	}
-	return workflowSetupArguments{}, false
+	if parsed.Provider != "" && (parsed.RuntimeDeprecated || parsed.Provider == "openspec" && parsed.Runtime != "") {
+		return workflowSetupArguments{}, false
+	}
+	return parsed, true
 }
 
 func workflowSetupCommand(runtime string) string {

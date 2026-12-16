@@ -157,6 +157,7 @@ const bashCompletionTemplate = `_cerne_completions() {
   fi
   if [ "$COMP_CWORD" -eq 3 ]; then
     case "${COMP_WORDS[1]} ${COMP_WORDS[2]}" in
+      "workflow setup") COMPREPLY=( $(compgen -W "--provider --runtime" -- "${COMP_WORDS[3]}") ) ;;
       "config set"|"config get"|"config unset") COMPREPLY=( $(compgen -W "%s" -- "${COMP_WORDS[3]}") ) ;;
       "origin set"|"origin unset") COMPREPLY=( $(compgen -W "%s" -- "${COMP_WORDS[3]}") ) ;;
       "skill install") COMPREPLY=( $(compgen -W "%s" -- "${COMP_WORDS[3]}") ) ;;
@@ -168,7 +169,11 @@ const bashCompletionTemplate = `_cerne_completions() {
     return
   fi
   if [ "$COMP_CWORD" -eq 4 ]; then
-    if [ "${COMP_WORDS[3]}" = "--runtime" ] && { [ "${COMP_WORDS[1]}" = "workflow" ] || [ "${COMP_WORDS[1]}" = "git" ]; }; then
+    if [ "${COMP_WORDS[1]}" = "workflow" ] && [ "${COMP_WORDS[3]}" = "--provider" ]; then
+      COMPREPLY=( $(compgen -W "speckit openspec" -- "${COMP_WORDS[4]}") )
+    elif [ "${COMP_WORDS[1]}" = "workflow" ] && [ "${COMP_WORDS[3]}" = "--runtime" ]; then
+      COMPREPLY=( $(compgen -W "codex claude" -- "${COMP_WORDS[4]}") )
+    elif [ "${COMP_WORDS[1]}" = "git" ] && [ "${COMP_WORDS[3]}" = "--runtime" ]; then
       COMPREPLY=( $(compgen -W "%s" -- "${COMP_WORDS[4]}") )
     elif [ "${COMP_WORDS[1]}" = "skill" ] && [ "${COMP_WORDS[2]}" = "install" ]; then
       case "${COMP_WORDS[3]}" in
@@ -177,6 +182,16 @@ const bashCompletionTemplate = `_cerne_completions() {
       esac
     elif [ "${COMP_WORDS[1]}" = "runtime" ] && [ "${COMP_WORDS[2]}" = "set" ]; then
       COMPREPLY=( $(compgen -W "%s" -- "${COMP_WORDS[4]}") )
+    fi
+  fi
+  if [ "$COMP_CWORD" -eq 5 ] && [ "${COMP_WORDS[1]}" = "workflow" ] && [ "${COMP_WORDS[2]}" = "setup" ]; then
+    COMPREPLY=( $(compgen -W "--provider --runtime" -- "${COMP_WORDS[5]}") )
+  fi
+  if [ "$COMP_CWORD" -eq 6 ] && [ "${COMP_WORDS[1]}" = "workflow" ] && [ "${COMP_WORDS[2]}" = "setup" ]; then
+    if [ "${COMP_WORDS[5]}" = "--provider" ]; then
+      COMPREPLY=( $(compgen -W "speckit openspec" -- "${COMP_WORDS[6]}") )
+    elif [ "${COMP_WORDS[5]}" = "--runtime" ]; then
+      COMPREPLY=( $(compgen -W "codex claude" -- "${COMP_WORDS[6]}") )
     fi
   fi
 }
@@ -230,6 +245,7 @@ _cerne() {
   elif (( CURRENT == 4 )); then
     local -a values
     case "${words[2]} ${words[3]}" in
+      "workflow setup") values=( '--provider:workflow provider' '--runtime:chat runtime' ) ;;
       "config set"|"config get"|"config unset") values=(
 %s
       ) ;;
@@ -255,7 +271,11 @@ _cerne() {
     (( ${#values} )) && _describe 'value' values
   elif (( CURRENT == 5 )); then
     local -a values
-    if [[ ${words[4]} == --runtime && ( ${words[2]} == workflow || ${words[2]} == git ) ]]; then
+    if [[ ${words[2]} == workflow && ${words[4]} == --provider ]]; then
+      values=( 'speckit:Spec Kit' 'openspec:OpenSpec' )
+    elif [[ ${words[2]} == workflow && ${words[4]} == --runtime ]]; then
+      values=( 'codex:Codex' 'claude:Claude Code' )
+    elif [[ ${words[2]} == git && ${words[4]} == --runtime ]]; then
       values=(
 %s
       )
@@ -272,6 +292,18 @@ _cerne() {
       values=(
 %s
       )
+    fi
+    (( ${#values} )) && _describe 'value' values
+  elif (( CURRENT == 6 )) && [[ ${words[2]} == workflow && ${words[3]} == setup ]]; then
+    local -a values
+    values=( '--provider:workflow provider' '--runtime:chat runtime' )
+    _describe 'option' values
+  elif (( CURRENT == 7 )) && [[ ${words[2]} == workflow && ${words[3]} == setup ]]; then
+    local -a values
+    if [[ ${words[6]} == --provider ]]; then
+      values=( 'speckit:Spec Kit' 'openspec:OpenSpec' )
+    elif [[ ${words[6]} == --runtime ]]; then
+      values=( 'codex:Codex' 'claude:Claude Code' )
     fi
     (( ${#values} )) && _describe 'value' values
   fi

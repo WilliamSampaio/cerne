@@ -88,6 +88,24 @@ func TestBashCompletionSuggestsSubcommands(t *testing.T) {
 	}
 }
 
+func TestBashCompletionSuggestsWorkflowProviderAndRuntime(t *testing.T) {
+	for _, test := range []struct {
+		words string
+		index int
+		want  []string
+	}{
+		{`cerne workflow setup --p`, 3, []string{"--provider"}},
+		{`cerne workflow setup --provider ""`, 4, []string{"openspec", "speckit"}},
+		{`cerne workflow setup --runtime ""`, 4, []string{"claude", "codex"}},
+		{`cerne workflow setup --provider speckit --runtime ""`, 6, []string{"claude", "codex"}},
+	} {
+		got := runBashCompletionAt(t, test.words, test.index)
+		if !slices.Equal(got, test.want) {
+			t.Errorf("%s: got %v, want %v", test.words, got, test.want)
+		}
+	}
+}
+
 func TestBashCompletionSuggestsSecondLevelActions(t *testing.T) {
 	cases := map[string][]string{
 		"cerne config":   {"get", "set", "unset"},
@@ -136,7 +154,7 @@ func TestBashCompletionSuggestsThirdAndFourthLevelValues(t *testing.T) {
 		{"cerne skill install codex", 4, []string{"cerne-context", "cerne-git-workflow", "cerne-product-discovery", "repo-polish", "ponytail"}},
 		{"cerne skill install claude", 4, []string{"cerne-context", "cerne-git-workflow", "cerne-product-discovery", "repo-polish", "ponytail"}},
 		{"cerne skill install antigravity", 4, []string{"cerne-git-workflow", "repo-polish", "ponytail"}},
-		{"cerne workflow setup --runtime", 4, []string{"claude", "codex", "antigravity"}},
+		{"cerne workflow setup --runtime", 4, []string{"claude", "codex"}},
 		{"cerne git inspect --runtime", 4, []string{"claude", "codex", "antigravity"}},
 		{"cerne triage install", 3, []string{"claude", "codex"}},
 		{"cerne triage uninstall", 3, []string{"claude", "codex"}},

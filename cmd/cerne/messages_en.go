@@ -346,13 +346,14 @@ Examples:
 Usage:
   cerne workflow setup
   cerne workflow setup --runtime <codex|claude>
+  cerne workflow setup --provider <speckit|openspec> [--runtime <codex|claude>]
   cerne workflow --help
 
 Location:
   Finds the nearest ancestor workspace through knowledge/cerne.json.
 
 Behavior:
-  Runs only the declared provider already installed inside knowledge. A ready
+  Runs the declared provider, or declares one with --provider. A ready
   layout is unchanged and a partial layout is refused. --runtime prepares local
   Spec Kit discovery without persisting the agent in the manifest.
 
@@ -361,12 +362,13 @@ Output:
   Status 0: completed, already ready, or help; 1: operational failure; 2: invalid usage.
 
 Effects:
-  Records attempts in knowledge/runs. Does not install agents, change providers,
+  Records attempts in knowledge/runs. Does not install agents or switch providers,
   alter source, or authorize network, remote Git, or credentials.
 
 Examples:
   cerne workflow setup
   cerne workflow setup --runtime claude
+  cerne workflow setup --provider speckit --runtime codex
 `,
 	messageDoctorHelp: `Analyzes the current Cerne workspace without modifying files or repositories.
 
@@ -730,8 +732,8 @@ Effects:
 	"git.inspect.usage":                                 "error: invalid argument\nusage: cerne git inspect --runtime <codex|claude|antigravity> --task <task-id> --json\n",
 	"git.inspect.agent-deprecated":                      "warning: --agent is deprecated; use --runtime %s instead\n",
 	"git.failure":                                       "error: could not inspect workspace Git\ncorrection: check the workspace and try again\n",
-	"command.missing":                                   "error: provide a command\nusage: cerne <init|restore|doctor|status|link|workflow|context|skill|git|config>\n",
-	"command.unknown":                                   "error: unknown command\nusage: cerne <init|restore|doctor|status|link|workflow|context|skill|git|config>\n",
+	"command.missing":                                   "error: provide a command\nusage: cerne <init|restore|doctor|status|link|unlink|origin|migrate|workflow|context|skill|git|triage|pipeline|runtime|delegate|config|completion>\n",
+	"command.unknown":                                   "error: unknown command\nusage: cerne <init|restore|doctor|status|link|unlink|origin|migrate|workflow|context|skill|git|triage|pipeline|runtime|delegate|config|completion>\n",
 	"common.cwd":                                        "error: could not get the current directory\ncorrection: run the command in an accessible directory\n",
 	"common.git":                                        "error: Git is unavailable\ncorrection: install Git and make it available in PATH\n",
 	"common.home":                                       "error: could not locate the home directory\ncorrection: configure an accessible home directory\n",
@@ -782,7 +784,10 @@ Effects:
 	"agent.discovery":                                   "Agent: %s\nDiscovery: ready\n",
 	"workflow.pending.warning":                          "warning: executable %q was not found; workflow %s was not initialized\n",
 	"workflow.pending.correction":                       "correction: install %s and run %q inside the workspace\n",
-	"workflow.usage":                                    "error: invalid argument\nusage: cerne workflow setup [--runtime <codex|claude>]\n",
+	"workflow.switch-unsupported":                       "error: workflow %q is already declared\ncorrection: switching providers is not supported\n",
+	"workflow.provider-missing":                         "error: executable %q was not found\ncorrection: install it and repeat cerne workflow setup --provider %s\n",
+	"workflow.manifest-changed":                         "error: manifest changed during workflow setup\ncorrection: keep the edit and review the workflow folder created in %s\n",
+	"workflow.usage":                                    "error: invalid argument\nusage: cerne workflow setup [--runtime <codex|claude>] | cerne workflow setup --provider <speckit|openspec> [--runtime <codex|claude>]\n",
 	"workflow.agent-deprecated":                         "warning: --agent is deprecated; use --runtime %s instead\n",
 	"workflow.failure.default":                          "error: could not initialize the workflow\ncorrection: inspect the workspace and try again\n",
 	"workflow.executor.missing":                         "error: executable %q was not found\ncorrection: install %s and run the command again\n",
