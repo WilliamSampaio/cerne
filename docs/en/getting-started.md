@@ -194,5 +194,5 @@ run `cerne uninstall`.
 
 See the [command reference](commands.md),
 [exit codes](../../README.md#exit-codes-and-streams), and
-[safety and privacy rules](../../README.md#safety-and-privacy). For recovery guidance, see
+[safety and privacy rules](safety.md). For recovery guidance, see
 [troubleshooting](troubleshooting.md).
