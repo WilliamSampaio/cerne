@@ -3,7 +3,7 @@
 **English** · [Português (Brasil)](../pt-BR/getting-started.md) ·
 [Español](../es/getting-started.md)
 
-For Cerne v0.20.0 (manifest v2). [Suggest a correction](https://github.com/WilliamSampaio/cerne/issues/new).
+For Cerne v0.21.0 (manifest v2). [Suggest a correction](https://github.com/WilliamSampaio/cerne/issues/new).
 
 Cerne keeps a project's specs, decisions, and AI instructions in a `knowledge` Git repository,
 separate from its `source` code repositories, so people and AI agents work from the same context
@@ -23,8 +23,9 @@ curl --proto '=https' --tlsv1.2 -fsSL \
 ```
 
 The installer writes only `~/.local/bin/cerne`, never uses `sudo`, and never edits shell profile
-files. If `~/.local/bin` is not in `PATH`, add it yourself. For fixed versions, manual
-installation, or removing Cerne, see [Installation](../../README.md#installation).
+files. If `~/.local/bin` is not in `PATH`, add it yourself. For fixed versions or
+manual installation, see [Installation](../../README.md#installation). To remove Cerne, see
+[Uninstall](#uninstall).
 
 To install with Go (required on Windows):
 
@@ -156,6 +157,38 @@ cerne restore ../knowledge.git --source ../existing-source
 ```
 
 Cerne creates a new destination and refuses to replace an existing one.
+
+## Uninstall
+
+```sh
+cerne uninstall --dry-run
+cerne uninstall
+```
+
+The first command only shows what would be removed and kept. The second shows the same list and asks
+before changing anything. Cerne then removes, in this order:
+
+1. its hook and permissions in Claude Code and Codex;
+2. the skills it installed for all projects;
+3. its settings and history in `~/.cerne`;
+4. the program itself. On Windows, or if another tool installed it, Cerne shows the file for you to
+   delete.
+
+Your projects are never changed: `knowledge`, code, and workspace skills stay where they are. Skills you
+changed are kept, and Cerne asks before deleting your own flows and roles. In scripts, use `--yes`,
+which keeps them too.
+
+If a step fails, the program stays, so you can fix the cause and run the command again.
+
+Cerne leaves these for you:
+
+- **Shell completion** you added to `~/.bashrc` or `~/.zshrc`.
+- **Workspace skills** in `.claude/skills` and `.agents/skills`. You can delete the folders that contain
+  `.cerne-install.json`.
+- **Codex's record** of your hook approval, in `config.toml`, under `[hooks.state]`.
+
+**Deleted the program by hand?** The chats keep calling a hook that no longer exists. Reinstall Cerne and
+run `cerne uninstall`.
 
 ## Command details
 

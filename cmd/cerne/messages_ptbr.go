@@ -192,6 +192,7 @@ Usados por agentes e automação:
 Preferências:
   config      Administra preferências do usuário
   completion  Gera script de completion de shell (bash, zsh)
+  uninstall   Remove o Cerne deste computador
 
 Opções:
   --lang       Usa en ou pt-BR somente nesta execução
@@ -344,8 +345,9 @@ Efeitos:
 	"git.inspect.usage":                                 "erro: argumento inválido\nuso: cerne git inspect --runtime <codex|claude|antigravity> --task <task-id> --json\n",
 	"git.inspect.agent-deprecated":                      "aviso: --agent está depreciada; use --runtime %s\n",
 	"git.failure":                                       "erro: não foi possível consultar o Git do workspace\ncorreção: verifique o workspace e tente novamente\n",
-	"command.missing":                                   "erro: informe um comando\nuso: cerne <setup|init|restore|doctor|status|link|unlink|origin|migrate|workflow|context|skill|git|triage|pipeline|runtime|delegate|config|completion>\n",
-	"command.unknown":                                   "erro: comando desconhecido\nuso: cerne <setup|init|restore|doctor|status|link|unlink|origin|migrate|workflow|context|skill|git|triage|pipeline|runtime|delegate|config|completion>\n",
+	"command.missing":                                   "erro: informe um comando\nuso: cerne <setup|init|restore|doctor|status|link|unlink|origin|migrate|workflow|context|skill|git|triage|pipeline|runtime|delegate|config|completion|uninstall>\n",
+	"command.unknown":                                   "erro: comando desconhecido\nuso: cerne <setup|init|restore|doctor|status|link|unlink|origin|migrate|workflow|context|skill|git|triage|pipeline|runtime|delegate|config|completion|uninstall>\n",
+	"completion.desc.uninstall":                         "Remove o Cerne deste computador",
 	"completion.desc.setup":                             "Guia a configuração do workspace e do chat",
 	"completion.desc.setup.plain":                       "Usa escolhas por número",
 	"common.cwd":                                        "erro: não foi possível obter o diretório atual\ncorreção: execute o comando em um diretório acessível\n",

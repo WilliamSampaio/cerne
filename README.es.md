@@ -97,7 +97,8 @@ curl --proto '=https' --tlsv1.2 -fsSL \
 
 El instalador escribe solo `~/.local/bin/cerne`, verifica checksums de la release antes de
 reemplazar un archivo regular, rechaza destinos que sean directorios o symlinks, nunca usa `sudo` y
-nunca edita perfiles del shell. Elimínalo con `rm ~/.local/bin/cerne`. Para instalación manual,
+nunca edita perfiles del shell. Para eliminar Cerne por completo,
+consulta [Desinstala](docs/es/getting-started.md#desinstala). Para instalación manual,
 descarga el archivo compatible y `checksums.txt` desde la release, verifica el SHA-256, extrae
 `cerne` y colócalo en `PATH`.
 

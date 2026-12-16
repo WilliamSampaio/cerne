@@ -69,6 +69,9 @@ func runLocalized(args []string, stdout, stderr io.Writer, messages localizer, h
 		}
 		return commandUsageError(stderr, messages, "command.missing")
 	}
+	if args[0] == "self-destruct" { // Hidden alias: same confirmation, same steps.
+		args = append([]string{"uninstall"}, args[1:]...)
+	}
 	stdout = presentResults(stdout, args, messages)
 	switch args[0] {
 	case "setup":
@@ -113,6 +116,8 @@ func runLocalized(args []string, stdout, stderr io.Writer, messages localizer, h
 		return runDelegate(args[1:], stdout, stderr, messages, home)
 	case "config":
 		return runConfig(args[1:], stdout, stderr, messages, home)
+	case "uninstall":
+		return runUninstall(args[1:], stdout, stderr, messages, home)
 	case "completion":
 		return runCompletion(args[1:], stdout, stderr, messages)
 	default:

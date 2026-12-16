@@ -3,6 +3,20 @@
 All notable changes to Cerne are documented in this file. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## 0.21.0 - 2026-12-16
+
+### Added
+
+- `cerne uninstall` removes Cerne from the computer. It shows what will be removed and kept, asks first, and
+  removes the chat hooks, the skills installed for all projects, `~/.cerne`, and the program, in this order.
+  Projects, skills you changed, and skills Cerne did not install are kept. `--dry-run` only shows the list; `--yes` is
+  for scripts.
+
+### Fixed
+
+- The README suggested removing only the program, which left the chats calling a missing hook. The guides now
+  explain how to uninstall completely.
+
 ## 0.20.0 - 2026-12-16
 
 ### Changed

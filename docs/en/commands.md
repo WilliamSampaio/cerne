@@ -636,6 +636,18 @@ agent does not start.
 Status 0: completed or help. Status 1: refused, not completed, or with an unfinished audit record. Status 2:
 invalid usage.
 
+## `cerne uninstall [--dry-run|--yes]`
+
+Removes Cerne from this computer: the hook and permissions in the chats, the skills installed for all
+projects, `~/.cerne`, and the program, in this order. It shows the list and asks first; refusing exits with
+status 0. `--dry-run` only shows the list, and `--yes` does not ask. Outside a terminal, one of them is
+required.
+
+Always kept: projects, skills Cerne did not install, skills you changed, and files in `~/.cerne` that Cerne
+did not create. Your own flows and roles, and skills from another version of Cerne, are removed only if you
+accept in the terminal. On Windows, or when `cerne` in `PATH` is a symbolic link, the program is left for
+you. A failure exits with status 1 and keeps the program. A delegated stage cannot run this command.
+
 ## `cerne completion <bash|zsh>`
 
 Prints a shell completion script to stdout that completes `cerne` 's subcommand names, plus the second
