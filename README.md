@@ -53,7 +53,7 @@ itself does the work:
 ```console
 $ cerne --lang en pipeline show question
 Flow: question (built-in)
-The user asks something that requires investigating the project to answer.
+Investigate how or why the project behaves.
 
 1. analyze: analyst, reads only, this chat
    An answer with evidence, and whether this is a question, a defect, an improvement or an idea
@@ -70,7 +70,7 @@ May propose next: fix, improvement, idea
 
 Spec Kit's `specify` or OpenSpec's `openspec` executable is optional and required only when that
 workflow is selected. Cerne never installs or updates either tool.
-See [step 7 of the quick start](#7-add-a-specification-workflow-and-agent-skills-optional).
+`cerne setup` shows where to get them.
 
 ## Installation
 
@@ -146,185 +146,77 @@ flags, identifiers, exit statuses, and version output are language-neutral.
 
 ## Quick start
 
-### 1. Create a workspace
+Run this inside your project's Git repository, or in any folder for a new project:
 
 ```sh
-cerne init my-project
-cd my-project
+cerne setup
 ```
 
-Cerne creates:
+The assistant asks at most five questions, each with a suggestion you accept with Enter: where the code
+is, where to create the workspace, which chat you use, who writes the code, and whether to use a
+specification workflow. It shows every change before asking for one confirmation, and ends with the
+command that opens your chat. Your code repository is linked, not moved or changed.
+[Getting started](docs/en/getting-started.md) goes from installation to your first request.
+
+Run `cerne setup` again in an existing workspace to finish it or to update it after installing a new
+Cerne version. `cerne` by itself shows the situation and the next step.
+
+### What it creates
 
 ```text
-my-project/
-├── knowledge/
-│   ├── .git/
-│   ├── cerne.json
-│   ├── README.md
-│   ├── product/
-│   ├── specs/
-│   ├── decisions/
-│   ├── policies/
-│   └── runs/
-└── source/
-    └── .git/
+my-app-workspace/
+├── knowledge/        private Git repository
+│   ├── cerne.json    identifies the project and its repositories
+│   ├── product/  specs/  decisions/  policies/  runs/
+│   └── README.md
+└── source/           only without --source; otherwise your repository stays where it is
 ```
 
-Both repositories are local, independent, and initially have no commits or remotes. The workspace
-root itself is not a Git repository.
+The repositories are independent, and the workspace root is not one. `knowledge/README.md` explains the
+collections. Cerne does not create commits or remotes, and places a `.gitkeep` in each required directory
+because Git does not track empty ones; you can remove it after adding content.
 
-`knowledge/README.md` uses the effective `en` or `pt-BR` language and explains the collections,
-repository boundaries, and safe first commands without depending on a selected workflow or agent.
+### Without the assistant
 
-Because Git does not track empty directories, Cerne creates a `.gitkeep` file in each required
-`knowledge` directory. You can remove it after adding content to that directory. Cerne does not
-create commits automatically.
-
-To start with an existing source, choose exactly one source mode:
+Each step is a command of its own, which also works in scripts:
 
 ```sh
-cerne init my-project --source ../existing-application
-cerne init my-project --clone https://host/organization/application.git
-```
-
-`--source` links a local non-bare Git worktree, resolves relative paths from the invocation
-directory, and never creates an internal source or changes the external repository. `--clone`
-accepts an existing local path, `file`, HTTPS, or SSH (including SCP-like syntax), performs a full
-standard clone into internal `source`, and keeps the remote named `origin`. `--source` and
-`--clone` are mutually exclusive.
-
-### 2. Validate it
-
-Run this from the workspace root:
-
-```sh
+cerne init my-project --source ../my-app     # or --clone <origin>, or neither for a new project
+cd my-project
+cerne workflow setup --provider speckit      # optional; or openspec
+cerne skill install claude                   # or codex, antigravity
+cerne triage install claude                  # or codex
+cerne runtime set implementer codex --workspace
 cerne doctor
 ```
 
-The report marks each check with `✓` (passed), `!` (warning), or `✗` (blocking error).
+See the [command reference](docs/en/commands.md) for the details of each one.
 
-### 3. Inspect local Git state
+### Skills
 
-```sh
-cerne status
-```
+Cerne installs its skills in the workspace, so they do not affect your other projects. With `--global`,
+they apply to the whole machine. Beyond project context, `cerne-product-discovery` challenges an immature
+idea before you specify it, and `cerne-git-workflow` inspects the repositories and asks for a separate
+confirmation before the agent runs each branch, commit, push, or Pull Request. Two third-party skills come
+along in pinned versions: [`repo-polish`](https://github.com/WilliamSampaio/repo-polish) and
+[`ponytail`](https://github.com/DietrichGebert/ponytail), which changes how the agent writes code. See
+[`cerne skill install`](docs/en/commands.md#cerne-skill-install-codexclaudeantigravity-cerne-contextcerne-product-discoverycerne-git-workflowrepo-polishponytail---global).
 
-The command reports the branch, abbreviated commit, worktree state, staged files, modified files,
-and untracked files for both repositories. Pending changes are information, not an error. The
-report ends with the suggested next command (`cerne workflow setup` while the declared workflow is
-not prepared, `cerne context --json` otherwise); Cerne never runs it for you.
+### Triage and delegation
 
-### 4. Evaluate a product idea (optional)
+In Claude Code or Codex, Cerne can classify what you ask and hand each stage of the work to the agent you
+chose. `cerne setup` connects the chat; `cerne runtime set` changes who performs each role, and
+`cerne triage status` shows the result.
 
-Install `cerne-product-discovery` for Codex or Claude and use it before turning an immature idea
-into a specification:
-
-```sh
-cerne skill install codex cerne-product-discovery
-```
-
-The skill challenges the problem, evidence, scope, and value without creating files by default. If
-the idea becomes ready and Spec Kit is configured, it asks for fresh authorization before starting
-`speckit-specify` with the discovery summary.
-
-### 5. Coordinate an approved Git step (optional)
-
-Install `cerne-git-workflow` with `cerne skill install <agent>`, then let the skill inspect first
-and ask for a separate confirmation before the agent runs any Git effect:
-
-```sh
-cerne git inspect --runtime codex --task task-1 --json
-```
-
-Branch, commit, push, and Pull Request are separate agent-run steps. Cerne only provides the
-sanitized snapshot (`state_id`, repositories, branches, remotes, and changed paths). Unsupported or destructive Git operations are refused by the skill. See
-[the command reference](docs/en/commands.md) for the full JSON/audit contract.
-The Cerne audit covers inspection only; native effect evidence belongs to the agent or harness.
-
-### 6. Link an existing source repository (optional)
-
-`init` already configures the empty `source` repository. Use `--replace` to point the manifest to
-another local repository:
-
-```sh
-cerne link ../existing-application --replace
-```
-
-Only the manifest reference changes. Cerne never copies, moves, cleans, checks out, commits, or
-deletes either source repository.
-
-### 7. Add a specification workflow and agent skills (optional)
-
-Cerne works without choosing a method or an agent: `init`, `status`, and `context` are enough to
-keep the context out of the client's code and hand it to any agent. When you also want a
-specification workflow or the official Cerne skills for an agent, use the options below.
-
-To bootstrap an optional specification workflow during creation:
-
-```sh
-cerne init my-project --workflow speckit
-cerne init my-project --workflow speckit --runtime codex
-cerne init my-project --workflow openspec
-cerne init my-project --clone https://host/organization/application.git --workflow speckit
-```
-
-Spec Kit keeps specifications in `knowledge/specs` and owns `knowledge/.specify`. OpenSpec keeps
-them in `knowledge/openspec/specs` and owns `knowledge/openspec`; it does not create top-level
-`knowledge/specs`. Common product, decision, policy, and run directories remain in both layouts.
-
-If the executable is missing, `init` still succeeds, records the choice, and warns on stderr.
-After installing it, run `cerne workflow setup` from anywhere inside the workspace. Setup is
-idempotent; a ready layout is unchanged and a partial or nested-Git layout is refused.
-When `--runtime codex` or `--runtime claude` is used with Spec Kit, Cerne also asks Spec Kit to create
-the matching integration inside `knowledge` and writes small workspace-root bridge files in
-`.agents/skills` or `.claude/skills`. Those bridge files point back to `knowledge` and contain no
-private knowledge content, remotes, credentials, environment dumps, or absolute paths. For Codex to
-discover these local skills, start the session from the Cerne workspace root; a session started
-inside `source/` does not walk up to the workspace root because `source` is a separate Git
-repository.
-
-`--workflow` can be combined with `--source` or `--clone`.
-
-To install Cerne and the optional skills for an agent in one step:
-
-```sh
-curl --proto '=https' --tlsv1.2 -fsSL \
-  https://github.com/WilliamSampaio/cerne/releases/latest/download/install.sh |
-  sh -s -- --runtime codex
-```
-
-`--runtime codex` and `--runtime claude` install every compatible official skill. `--runtime
-antigravity` installs the Git workflow skill. All of them also receive the third-party skills
-[`repo-polish`](https://github.com/WilliamSampaio/repo-polish) and
-[`ponytail`](https://github.com/DietrichGebert/ponytail), downloaded in pinned versions. `ponytail`
-changes how the agent writes code in all your projects, not only in Cerne workspaces; say `"stop
-ponytail"` to turn it off in a conversation, or delete its folder to remove it (installing the portfolio
-again brings it back). If Cerne is already installed, run `cerne skill install
-<codex|claude|antigravity>` instead; see [`cerne
-skill install`](docs/en/commands.md#cerne-skill-install-codexclaudeantigravity-cerne-contextcerne-product-discoverycerne-git-workflowrepo-polishponytail)
-for details.
-
-### 8. Triage requests and delegate to agents (optional)
-
-From Claude Code or Codex, Cerne can classify what you ask and hand each stage of the work to the
-agent you chose. With both installed and signed in, run this inside the workspace:
-
-```sh
-cerne triage install claude
-cerne runtime models
-cerne runtime set implementer codex
-cerne triage status
-```
-
-`cerne runtime models` asks each tool which models it offers (see [`cerne runtime`](docs/en/commands.md#cerne-runtime-listmodelssetunsetaddremoveblockunblock) for details). Then open a new chat in the workspace root and ask for what you need. When the chat has just found a
+`cerne runtime models` asks each tool which models it offers (see [`cerne runtime`](docs/en/commands.md#cerne-runtime-listmodelssetunsetaddremoveblockunblock) for details). When the chat has just found a
 cause with evidence and you ask for a fix, it goes straight to implementation if the files have not
 changed. At the end of a flow, it reports the tokens each delegated stage used (or says usage is
 unknown). If an agent reaches its usage limit, the chat reports it and offers to take over that tool's
 roles for the rest of the conversation without changing your configuration. To chat in Codex, use
 `cerne triage install codex` and approve the hook with `/hooks`. Antigravity can also perform roles
 through `agy`. Install it and sign in first. It was checked with real `agy` 1.5.31 on Linux; Windows
-and macOS follow its documentation. See [Delegate your first
-request](docs/en/getting-started.md#delegate-your-first-request) for the complete steps.
+and macOS follow its documentation. See [your first
+request](docs/en/getting-started.md#open-your-chat-and-make-your-first-request) for the complete steps.
 
 ## Manifest
 
@@ -368,15 +260,10 @@ See the complete [Cerne command reference](docs/en/commands.md).
 Normal output and help use stdout. Usage and operational failures use stderr. `doctor` reports,
 including blocking findings, use stdout so the full diagnosis remains one stable stream.
 
-`doctor` and `status` color their severity icon (`✓`/`!`/`✗`) when stdout is an interactive
-terminal. Set [`NO_COLOR`](https://no-color.org) (any non-empty value) or redirect the output to
-disable color; the icon stays, and `--json` output is never colored.
-
-When stdout is an interactive terminal, `doctor`, `status`, and `context` also add a titled section
-rule, a single value column aligned across the whole command, a bold section title, and dimmed
-labels/paths; `cerne --version` shows a small "CERNE" banner. `NO_COLOR` only removes color, bold,
-and dim — the rules and alignment stay. Redirecting output (a pipe, a file, CI) disables all of it
-and keeps the output byte-for-byte identical to a version without this layout.
+In a terminal, every command uses the same symbols: `✓` ready, `!` attention, `✗` error, `–` absent, and `›`
+for the next step. Color is never the only sign, and [`NO_COLOR`](https://no-color.org) (any non-empty
+value) removes it. Redirected output (a pipe, a file, CI) has no styling and keeps a stable format, and
+`--json` is never styled.
 
 ## Safety and privacy
 
@@ -393,7 +280,7 @@ and keeps the output byte-for-byte identical to a version without this layout.
   the manifest are shown and used only after confirmation or with `--use-declared-origins`.
 - `origin set` is the only command that writes an origin to the manifest. It accepts only `https` and
   `ssh` without credentials, query, or fragment, and never prints the URL.
-- `skill install` writes only to the authorized agent profile, validates the embedded official
+- `skill install` writes only to the nearest workspace or, with `--global`, to the agent profile. It validates the embedded official
   package before copying, and refuses unknown destination content. The third-party skills
   (`repo-polish` and `ponytail`) are downloaded without credentials and installed only if they match the
   pinned content.
@@ -422,7 +309,8 @@ internal/workspace/ domain rules and workspace operations
 internal/gitexec/   adapter for the local Git executable
 internal/filecheck/ cross-platform permission checks
 internal/workflowexec/ adapters for optional local workflow executables
-internal/skillinstall/ explicit global installation of official skills
+internal/skillinstall/ installation of the Cerne skills in the workspace or on the machine
+internal/prompt/    terminal questions with arrow keys or numbers
 internal/delegation/ flows, roles, local choices, checks, and audit of delegated stages
 internal/runtimeexec/ adapters that run the agents and apply the limits each one offers
 internal/chathook/  triage hook in the Claude Code and Codex configuration
@@ -470,7 +358,7 @@ Release history is documented in [CHANGELOG.md](CHANGELOG.md).
 
 ## Roadmap and scope
 
-The current scope is workspace creation from an empty, linked, or cloned source, optional workflow
+The current scope is guided setup, workspace creation from an empty, linked, or cloned source, optional workflow
 bootstrap, validation, local status, source linking, opt-in product discovery for Codex and Claude,
 and opt-in triage of requests made in Claude Code or Codex, with each stage delegated to a local
 agent. Future work may add broader auditable agent coordination for documentation, implementation,

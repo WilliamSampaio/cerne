@@ -3,6 +3,41 @@
 All notable changes to Cerne are documented in this file. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## 0.20.0 - 2026-12-16
+
+### Changed
+
+- **`cerne skill install` now installs in the workspace by default**, in `.claude/skills` for Claude Code and
+  `.agents/skills` for Codex and Antigravity, so skills such as `ponytail` no longer affect your other
+  projects. Use `--global` to keep installing in the agent profile, as before; `install.sh --runtime` still
+  does that. A machine copy of the same or a newer version is used instead of a new one; an older or
+  unrecognized one blocks that skill, and the command says how to fix it. Outside a workspace, the command is
+  refused without `--global`.
+- Every command has the same look in a terminal: the same symbols, headings, columns, and errors followed by
+  their correction. `cerne status` shows only counts different from zero and suggests the next step for a
+  person. Redirected and `--json` output keep their format.
+- `cerne --help` groups the commands by goal, and the descriptions of the built-in flows and roles follow the
+  selected language.
+
+### Added
+
+- `cerne setup` guides the whole configuration: it asks at most five questions, shows every change, and asks
+  for one confirmation before creating the workspace, connecting Claude Code or Codex, installing the skills,
+  choosing who writes the code, and preparing a workflow. In an existing workspace, it proposes only what is
+  missing or outdated, including an old manifest. Failed steps can be resumed by running it again. `--plain`
+  uses numbered choices.
+- `cerne` without arguments, in a terminal, shows the situation of the workspace and the next step. `init`,
+  `restore`, and the installer also suggest `cerne setup`.
+- `cerne workflow setup --provider <speckit|openspec>` adopts a workflow in a workspace that has none, keeping
+  the existing documents.
+- Delegated stages, in any flow and role, receive the list of installed Cerne skills their agent does not
+  already load. Only unmodified copies are offered, and the limits of the stage prevail.
+
+### Fixed
+
+- The command lists in usage errors now include every command.
+- The `cerne-git-workflow` skill uses `--runtime` instead of the deprecated `--agent`.
+
 ## 0.19.0 - 2026-12-15
 
 ### Added
