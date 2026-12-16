@@ -3,7 +3,7 @@
 [English](../en/getting-started.md) · [Português (Brasil)](../pt-BR/getting-started.md) ·
 **Español**
 
-Para Cerne v0.17.0 (manifiesto v2). [Sugiere una corrección](https://github.com/WilliamSampaio/cerne/issues/new).
+Para Cerne v0.18.0 (manifiesto v2). [Sugiere una corrección](https://github.com/WilliamSampaio/cerne/issues/new).
 
 Cerne mantiene las especificaciones, decisiones e instrucciones de IA de un proyecto separadas de su
 código fuente, para que los agentes trabajen con el mismo contexto sin contaminar lo que entregas.
