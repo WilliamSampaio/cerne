@@ -196,5 +196,5 @@ ejecuta `cerne uninstall`.
 
 Consulta la [referencia de comandos](commands.md), los
 [códigos de salida](../../README.es.md#códigos-de-salida-y-streams) y las reglas de
-[seguridad y privacidad](../../README.es.md#seguridad-y-privacidad). Para obtener instrucciones de
+[seguridad y privacidad](safety.md). Para obtener instrucciones de
 recuperación, consulta la [solución de problemas](troubleshooting.md).

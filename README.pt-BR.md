@@ -19,11 +19,105 @@ de código:
   e registros de execução; normalmente privado;
 - **source** — código-fonte da aplicação.
 
+## Início rápido
+
+No Linux e macOS (no Windows, veja [Instalação](#instalação)):
+
+```sh
+curl --proto '=https' --tlsv1.2 -fsSL \
+  https://github.com/WilliamSampaio/cerne/releases/latest/download/install.sh | sh
+```
+
+Depois, execute `cerne setup` dentro do repositório Git do seu projeto, ou em qualquer pasta para um
+projeto novo. Se `cerne` não for encontrado, acrescente `~/.local/bin` ao seu `PATH`.
+
+```console
+$ cd minha-app
+$ cerne setup
+...
+? Aplicar? [s/N] › s
+
+✓ Criar o workspace
+✓ Conectar o Claude Code
+✓ Instalar as skills para o Claude Code
+
+✓ Tudo está pronto.
+› cd ../minha-app-workspace && claude  abra o chat e faça um pedido
+```
+
+O exemplo usa as mensagens em português (veja [Idioma](#idioma)), omite as perguntas e a lista de
+mudanças e encurta o caminho.
+
+O assistente faz no máximo cinco perguntas, cada uma com uma sugestão que você aceita com Enter: onde está
+o código, onde criar o workspace, qual chat você usa, quem escreve o código e se quer um workflow de
+especificação. Ele mostra todas as mudanças antes de pedir uma única confirmação e termina com o comando
+que abre o chat. Seu repositório de código é vinculado, sem ser movido nem alterado.
+[Começando com o Cerne](docs/pt-BR/getting-started.md) vai da instalação ao primeiro pedido.
+
+Execute `cerne setup` de novo em um workspace existente para completá-lo ou para atualizá-lo depois de
+instalar uma versão nova do Cerne. `cerne` sozinho mostra a situação e o próximo passo.
+
+### O que ele cria
+
+```text
+minha-app-workspace/
+├── knowledge/        repositório Git privado
+│   ├── cerne.json    identifica o projeto e seus repositórios
+│   ├── product/  specs/  decisions/  policies/  runs/
+│   └── README.md
+└── source/           somente sem --source; com ele, seu repositório fica onde está
+```
+
+Os repositórios são independentes, e a raiz do workspace não é um deles. `knowledge/README.md` explica as
+coleções. O Cerne não cria commits nem remotos e coloca um `.gitkeep` em cada diretório obrigatório, porque
+o Git não rastreia diretórios vazios; você pode removê-lo depois de adicionar conteúdo.
+
+### Sem o assistente
+
+Cada etapa é um comando próprio, que também funciona em scripts:
+
+```sh
+cerne init meu-projeto --source ../minha-app  # ou --clone <origem>, ou nenhum para um projeto novo
+cd meu-projeto
+cerne workflow setup --provider speckit       # opcional; ou openspec
+cerne skill install claude                    # ou codex, antigravity
+cerne triage install claude                   # ou codex
+cerne runtime set implementer codex --workspace
+cerne doctor
+```
+
+Consulte a [referência dos comandos](docs/pt-BR/commands.md) para os detalhes de cada um.
+
+### Skills
+
+O Cerne instala suas skills no workspace, e por isso elas não afetam seus outros projetos. Com `--global`,
+valem para a máquina inteira. Além do contexto do projeto, a `cerne-product-discovery` questiona uma ideia
+imatura antes de você especificá-la, e a `cerne-git-workflow` inspeciona os repositórios e pede uma
+confirmação separada antes de o agente executar cada branch, commit, push ou Pull Request. Duas skills de
+terceiros vêm junto, em versões fixadas: [`repo-polish`](https://github.com/WilliamSampaio/repo-polish) e
+[`ponytail`](https://github.com/DietrichGebert/ponytail), que muda como o agente escreve código. Veja
+[`cerne skill install`](docs/pt-BR/commands.md#cerne-skill-install-codexclaudeantigravity-cerne-contextcerne-product-discoverycerne-git-workflowrepo-polishponytail---global).
+
+### Triagem e delegação
+
+No Claude Code ou no Codex, o Cerne pode classificar o que você pede e entregar cada passo do trabalho ao
+agente que você escolheu. O `cerne setup` conecta o chat; `cerne runtime set` muda quem cumpre cada papel, e
+`cerne triage status` mostra o resultado.
+
+`cerne runtime models` pergunta a cada ferramenta quais modelos ela oferece (veja [`cerne runtime`](docs/pt-BR/commands.md#cerne-runtime-listmodelssetunsetaddremoveblockunblock) para detalhes). Quando o chat acabou de encontrar
+uma causa com evidências e você pede a correção, ele vai direto para a implementação se os arquivos não
+tiverem mudado. Ao final de um fluxo, ele informa os tokens usados em cada passo delegado (ou diz que o
+uso é desconhecido). Se um agente atingir seu limite de uso, o chat informa isso e oferece assumir os
+papéis daquela ferramenta pelo resto da conversa, sem mudar sua configuração. Para conversar no Codex,
+use `cerne triage install codex` e aprove o hook com `/hooks`. O Antigravity também pode cumprir papéis
+pelo `agy`. Instale-o e faça login antes. Ele foi verificado com o `agy` 1.5.31 real no Linux; Windows
+e macOS seguem a documentação dele. Veja [Seu primeiro pedido](docs/pt-BR/getting-started.md#abra-o-chat-e-faça-seu-primeiro-pedido) para o passo a passo completo.
+
+## Por que Cerne?
+
 O nome *Cerne* representa o núcleo. O projeto começa pela administração local e segura do workspace
 e foi concebido para evoluir para um harness independente de modelos e fornecedores, capaz de
 coordenar agentes de IA em documentação, produto, implementação, validação e manutenção.
-
-## Por que Cerne?
 
 O Cerne segue algumas regras duradouras:
 
@@ -40,13 +134,6 @@ agente de IA por meio de `cerne delegate`, para um papel que você ligou a um ag
 máquina; a tarefa e os arquivos que esse agente lê podem ser enviados ao fornecedor dele. Somente
 operações explícitas de `init --clone`, `restore` e `skill install` fazem o próprio Cerne acessar uma
 origem remota.
-
-A primeira linha da saída confirma que o Cerne criou o workspace.
-
-```console
-$ cerne --lang pt-BR init example
-Workspace "example" criado.
-```
 
 Um fluxo lista os passos de um pedido e quem cumpre cada um. Enquanto você não escolhe um agente, o
 próprio chat faz o trabalho. O exemplo mostra a saída em inglês:
@@ -65,9 +152,12 @@ May propose next: fix, improvement, idea
 
 ## Requisitos
 
+- Linux, macOS ou Windows;
 - Git disponível no `PATH`;
-- Go 1.26.5 ou mais recente para compilar o projeto;
-- Linux, Windows ou macOS.
+- Go 1.26.5 ou mais recente no Windows, que ainda não tem binário pronto, ou para compilar o projeto.
+
+O Cerne está em 0.x: os comandos ainda podem mudar entre versões. O [changelog](CHANGELOG.md) lista todas
+as mudanças.
 
 O executável `specify`, do Spec Kit, ou `openspec`, do OpenSpec, é opcional e necessário somente
 quando esse workflow é selecionado. O Cerne nunca instala nem atualiza essas ferramentas.
@@ -147,79 +237,6 @@ CERNE_LANG=en cerne status
 A precedência é `--lang`, `CERNE_LANG`, preferência salva e, por fim, `en`. Saídas estruturadas,
 comandos, flags, identificadores, códigos de saída e a versão são neutros quanto ao idioma.
 
-## Início rápido
-
-Execute dentro do repositório Git do seu projeto, ou em qualquer pasta para um projeto novo:
-
-```sh
-cerne setup
-```
-
-O assistente faz no máximo cinco perguntas, cada uma com uma sugestão que você aceita com Enter: onde está
-o código, onde criar o workspace, qual chat você usa, quem escreve o código e se quer um workflow de
-especificação. Ele mostra todas as mudanças antes de pedir uma única confirmação e termina com o comando
-que abre o chat. Seu repositório de código é vinculado, sem ser movido nem alterado.
-[Começando com o Cerne](docs/pt-BR/getting-started.md) vai da instalação ao primeiro pedido.
-
-Execute `cerne setup` de novo em um workspace existente para completá-lo ou para atualizá-lo depois de
-instalar uma versão nova do Cerne. `cerne` sozinho mostra a situação e o próximo passo.
-
-### O que ele cria
-
-```text
-minha-app-workspace/
-├── knowledge/        repositório Git privado
-│   ├── cerne.json    identifica o projeto e seus repositórios
-│   ├── product/  specs/  decisions/  policies/  runs/
-│   └── README.md
-└── source/           somente sem --source; com ele, seu repositório fica onde está
-```
-
-Os repositórios são independentes, e a raiz do workspace não é um deles. `knowledge/README.md` explica as
-coleções. O Cerne não cria commits nem remotos e coloca um `.gitkeep` em cada diretório obrigatório, porque
-o Git não rastreia diretórios vazios; você pode removê-lo depois de adicionar conteúdo.
-
-### Sem o assistente
-
-Cada etapa é um comando próprio, que também funciona em scripts:
-
-```sh
-cerne init meu-projeto --source ../minha-app  # ou --clone <origem>, ou nenhum para um projeto novo
-cd meu-projeto
-cerne workflow setup --provider speckit       # opcional; ou openspec
-cerne skill install claude                    # ou codex, antigravity
-cerne triage install claude                   # ou codex
-cerne runtime set implementer codex --workspace
-cerne doctor
-```
-
-Consulte a [referência dos comandos](docs/pt-BR/commands.md) para os detalhes de cada um.
-
-### Skills
-
-O Cerne instala suas skills no workspace, e por isso elas não afetam seus outros projetos. Com `--global`,
-valem para a máquina inteira. Além do contexto do projeto, a `cerne-product-discovery` questiona uma ideia
-imatura antes de você especificá-la, e a `cerne-git-workflow` inspeciona os repositórios e pede uma
-confirmação separada antes de o agente executar cada branch, commit, push ou Pull Request. Duas skills de
-terceiros vêm junto, em versões fixadas: [`repo-polish`](https://github.com/WilliamSampaio/repo-polish) e
-[`ponytail`](https://github.com/DietrichGebert/ponytail), que muda como o agente escreve código. Veja
-[`cerne skill install`](docs/pt-BR/commands.md#cerne-skill-install-codexclaudeantigravity-cerne-contextcerne-product-discoverycerne-git-workflowrepo-polishponytail---global).
-
-### Triagem e delegação
-
-No Claude Code ou no Codex, o Cerne pode classificar o que você pede e entregar cada passo do trabalho ao
-agente que você escolheu. O `cerne setup` conecta o chat; `cerne runtime set` muda quem cumpre cada papel, e
-`cerne triage status` mostra o resultado.
-
-`cerne runtime models` pergunta a cada ferramenta quais modelos ela oferece (veja [`cerne runtime`](docs/pt-BR/commands.md#cerne-runtime-listmodelssetunsetaddremoveblockunblock) para detalhes). Quando o chat acabou de encontrar
-uma causa com evidências e você pede a correção, ele vai direto para a implementação se os arquivos não
-tiverem mudado. Ao final de um fluxo, ele informa os tokens usados em cada passo delegado (ou diz que o
-uso é desconhecido). Se um agente atingir seu limite de uso, o chat informa isso e oferece assumir os
-papéis daquela ferramenta pelo resto da conversa, sem mudar sua configuração. Para conversar no Codex,
-use `cerne triage install codex` e aprove o hook com `/hooks`. O Antigravity também pode cumprir papéis
-pelo `agy`. Instale-o e faça login antes. Ele foi verificado com o `agy` 1.5.31 real no Linux; Windows
-e macOS seguem a documentação dele. Veja [Seu primeiro pedido](docs/pt-BR/getting-started.md#abra-o-chat-e-faça-seu-primeiro-pedido) para o passo a passo completo.
-
 ## Manifesto
 
 O arquivo `knowledge/cerne.json` identifica o projeto e localiza seus repositórios de código:
@@ -269,95 +286,18 @@ estável, e `--json` nunca recebe acabamento.
 
 ## Segurança e privacidade
 
-- `doctor` e `status` são somente de leitura.
-- `link` atualiza apenas `knowledge/cerne.json`, depois que todas as validações passam.
-- O setup usa argumentos fixos, não usa shell, recebe ambiente reduzido, HOME/perfil temporário do
-  provider e desabilita a telemetria do OpenSpec. Não recebe o caminho de source e não registra a
-  saída bruta do provider. O provider ainda é um executável local: use somente instalações confiáveis.
-- O clone usa argumentos Git fixos sem shell, allowlist de protocolos, staging privado e promoção
-  sem substituição. Origem e saída Git bruta não entram na saída do Cerne nem na auditoria, e
-  clonar nunca grava a origem no manifesto; a autenticação permanece externa e o Git mantém a origem como remoto `origin`.
-- `restore` mantém o audit privado em `~/.cerne/audit`, valida os dois limites Git e usa rollback
-  por identidade com promoção sem substituição. Origens declaradas no manifesto são exibidas e só são
-  usadas após confirmação ou com `--use-declared-origins`.
-- `origin set` é o único comando que grava uma origem no manifesto. Aceita somente `https` e `ssh` sem
-  credenciais, query ou fragmento, e nunca exibe a URL.
-- `skill install` escreve somente no workspace mais próximo ou, com `--global`, no perfil do agente. Valida o pacote oficial
-  incorporado antes da cópia e recusa conteúdo desconhecido no destino. As skills de terceiros
-  (`repo-polish` e `ponytail`) são baixadas sem credenciais e só são instaladas se corresponderem ao
-  conteúdo fixado.
-- `triage` e `delegate` guardam suas escolhas somente na sua máquina, em `~/.cerne`, nunca nos
-  repositórios administrados. A tarefa e os arquivos que um agente lê podem ser enviados ao fornecedor
-  dele; `cerne runtime block` impede um agente em um workspace.
-- Depois de cada passo delegado, o Cerne compara o knowledge e todos os repositórios registrados com o
-  estado anterior e informa o que é proibido, sem reverter. Ele não detecta mudanças em arquivos
-  ignorados pelo Git nem fora desses repositórios. A auditoria em `~/.cerne/audit` nunca contém a tarefa
-  nem a resposta, e nenhum agente é iniciado sem ela.
-- Uma tentativa falha preserva o workspace base e a auditoria, removendo somente uma nova raiz
-  pertencente ao provider.
-- A inspeção Git desativa locks opcionais e prompts e remove variáveis `GIT_*` capazes de
-  redirecionar os processos filhos.
-- Somente `init --clone`, `restore` ou `skill install` explícito pode acessar uma origem; só os dois
-  primeiros podem usar credenciais externas.
-- Não coloque tokens, senhas, chaves privadas ou outros segredos nos repositórios administrados.
+- O Cerne mantém seus arquivos locais e nunca faz commit, push ou publicação deles.
+- A tarefa e os arquivos que um agente lê podem ser enviados ao fornecedor dele. `cerne runtime block`
+  impede um agente em um workspace.
+- Nunca guarde tokens, senhas ou chaves privadas em nenhum dos repositórios.
 
-## Projeto técnico
-
-O código mantém responsabilidades pequenas e explícitas:
-
-```text
-cmd/cerne/          argumentos, saída do terminal e códigos de saída
-internal/workspace/ regras de domínio e operações do workspace
-internal/gitexec/   adaptador para o executável Git local
-internal/filecheck/ verificações multiplataforma de permissões
-internal/workflowexec/ adaptadores para executáveis locais opcionais de workflow
-internal/skillinstall/ instalação das skills do Cerne no workspace ou na máquina
-internal/prompt/    perguntas no terminal, com setas ou números
-internal/delegation/ fluxos, papéis, escolhas locais, verificação e auditoria dos passos delegados
-internal/runtimeexec/ adaptadores que executam os agentes e aplicam os limites que cada um oferece
-internal/chathook/  hook de triagem na configuração do Claude Code e do Codex
-```
-
-A implementação prefere a biblioteca padrão de Go. Comportamentos específicos de sistema de
-arquivos são isolados com build tags. O CI executa os testes em Linux, Windows e macOS. O domínio é
-separado da impressão no terminal para permitir reutilização em interfaces futuras.
-
-## Desenvolvimento
-
-```sh
-go build -o cerne ./cmd/cerne
-go install ./cmd/cerne
-go test ./...
-go test -count=1 ./...
-go vet ./...
-gofmt -w <arquivos-go-alterados>
-```
-
-Atalhos equivalentes estão disponíveis via `make build`, `make install-local`, `make test`,
-`make test-fresh`, `make vet`, `make fmt` e `make check`. Use `make install-path` para ver onde
-`make install-local` disponibiliza o executável. Para instalar em outro diretório, defina `GOBIN`,
-por exemplo `GOBIN=/tmp/bin make install-local`.
-
-Os testes usam o pacote `testing`, diretórios temporários e apenas repositórios Git locais. Eles não
-dependem de rede nem credenciais.
+Consulte [todas as regras](docs/pt-BR/safety.md).
 
 ## Como contribuir
 
-Contribuições são bem-vindas:
-
-1. Abra uma issue ou discuta o comportamento antes de uma alteração grande.
-2. Crie uma branch focada e mantenha as regras de domínio fora da impressão do terminal.
-3. Adicione ou atualize um teste que falhe sem a mudança proposta.
-4. Execute `gofmt`, `go vet ./...` e `go test -count=1 ./...`.
-5. Abra um pull request explicando o objetivo, a issue, os comandos de
-   validação e qualquer impacto de compatibilidade no CLI.
-
-Use assuntos curtos no estilo Conventional Commits, como `feat: add command` ou
-`fix: preserve manifest`.
-
-Para dúvidas e relatos de erros, [abra uma issue](https://github.com/WilliamSampaio/cerne/issues/new).
-
-O histórico de versões está documentado em [CHANGELOG.md](CHANGELOG.md).
+Contribuições são bem-vindas: consulte o [CONTRIBUTING.md](CONTRIBUTING.md), em inglês. Para dúvidas e
+relatos de erros, [abra uma issue](https://github.com/WilliamSampaio/cerne/issues/new). O histórico de
+versões está em [CHANGELOG.md](CHANGELOG.md).
 
 ## Roadmap e escopo
 
