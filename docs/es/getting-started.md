@@ -3,7 +3,7 @@
 [English](../en/getting-started.md) · [Português (Brasil)](../pt-BR/getting-started.md) ·
 **Español**
 
-Para Cerne v0.20.0 (manifiesto v2). [Sugiere una corrección](https://github.com/WilliamSampaio/cerne/issues/new).
+Para Cerne v0.21.0 (manifiesto v2). [Sugiere una corrección](https://github.com/WilliamSampaio/cerne/issues/new).
 
 Cerne mantiene las especificaciones, decisiones e instrucciones de IA de un proyecto en un
 repositorio Git `knowledge`, separado de sus repositorios de código `source`, para que personas y
@@ -24,8 +24,9 @@ curl --proto '=https' --tlsv1.2 -fsSL \
 ```
 
 El instalador escribe solo `~/.local/bin/cerne`, nunca usa `sudo` y nunca edita archivos de perfil
-del shell. Si `~/.local/bin` no está en `PATH`, añádelo manualmente. Para versiones fijas,
-instalación manual o eliminar Cerne, consulta [Instalación](../../README.es.md#instalación).
+del shell. Si `~/.local/bin` no está en `PATH`, añádelo manualmente. Para versiones fijas o
+instalación manual, consulta [Instalación](../../README.es.md#instalación). Para eliminar Cerne,
+consulta [Desinstala](#desinstala).
 
 Para instalar con Go (necesario en Windows):
 
@@ -158,6 +159,38 @@ cerne restore ../knowledge.git --source ../source-existente
 ```
 
 Cerne crea un destino nuevo y se niega a reemplazar uno existente.
+
+## Desinstala
+
+```sh
+cerne uninstall --dry-run
+cerne uninstall
+```
+
+El primer comando solo muestra lo que se eliminaría y conservaría. El segundo muestra la misma lista y
+pregunta antes de cambiar nada. Después, Cerne elimina, en este orden:
+
+1. su hook y sus permisos en Claude Code y Codex;
+2. las skills que instaló para todos los proyectos;
+3. su configuración e historial en `~/.cerne`;
+4. el propio programa. En Windows, o si otra herramienta lo instaló, Cerne muestra el archivo para que
+   lo borres.
+
+Tus proyectos nunca cambian: `knowledge`, el código y las skills del workspace quedan donde están. Las
+skills que cambiaste se conservan, y Cerne pregunta antes de borrar tus propios flujos y roles. En
+scripts, usa `--yes`, que también los conserva.
+
+Si un paso falla, el programa permanece, para que resuelvas la causa y ejecutes el comando otra vez.
+
+Cerne te deja esto a ti:
+
+- **El autocompletado** que añadiste a `~/.bashrc` o `~/.zshrc`.
+- **Las skills del workspace**, en `.claude/skills` y `.agents/skills`. Puedes borrar las carpetas que
+  contienen `.cerne-install.json`.
+- **El registro de Codex** de tu aprobación del hook, en `config.toml`, en `[hooks.state]`.
+
+**¿Borraste el programa a mano?** Los chats siguen llamando a un hook que ya no existe. Reinstala Cerne y
+ejecuta `cerne uninstall`.
 
 ## Detalles de los comandos
 

@@ -33,6 +33,7 @@ var topLevelCompletionItems = []completionItem{
 	{"runtime", "completion.desc.runtime"},
 	{"delegate", "completion.desc.delegate"},
 	{"completion", "completion.desc.completion"},
+	{"uninstall", "completion.desc.uninstall"},
 }
 
 // Second-level completion is limited to subcommands with a fixed, closed vocabulary at that

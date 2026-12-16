@@ -650,6 +650,19 @@ puede crear el registro, el agente no se inicia.
 Estado 0: completado o ayuda. Estado 1: rechazado, no completado o con un registro de auditoría incompleto.
 Estado 2: uso inválido.
 
+## `cerne uninstall [--dry-run|--yes]`
+
+Elimina Cerne de este ordenador: el hook y los permisos en los chats, las skills instaladas para todos los
+proyectos, `~/.cerne` y el programa, en este orden. Muestra la lista y pregunta antes; rechazar termina con
+estado 0. `--dry-run` solo muestra la lista, y `--yes` no pregunta. Fuera de un terminal, uno de ellos es
+obligatorio.
+
+Siempre se conservan: los proyectos, las skills que Cerne no instaló, las skills que cambiaste y los archivos
+de `~/.cerne` que Cerne no creó. Tus propios flujos y roles, y las skills de otra versión de Cerne, solo se
+eliminan si lo aceptas en el terminal. En Windows, o cuando el `cerne` de `PATH` es un enlace simbólico, el
+programa queda para que lo borres. Un fallo termina con estado 1 y conserva el programa. Un paso delegado no
+puede ejecutar este comando.
+
 ## `cerne completion <bash|zsh>`
 
 Imprime en stdout un script de completion de shell que completa los nombres de subcomando de `cerne`,

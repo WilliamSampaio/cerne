@@ -583,6 +583,7 @@ Used by agents and automation:
 Preferences:
   config      Manages user preferences
   completion  Generates a shell completion script (bash, zsh)
+  uninstall   Removes Cerne from this computer
 
 Options:
   --lang       Uses en or pt-BR for this invocation only
@@ -735,8 +736,9 @@ Effects:
 	"git.inspect.usage":                                 "error: invalid argument\nusage: cerne git inspect --runtime <codex|claude|antigravity> --task <task-id> --json\n",
 	"git.inspect.agent-deprecated":                      "warning: --agent is deprecated; use --runtime %s instead\n",
 	"git.failure":                                       "error: could not inspect workspace Git\ncorrection: check the workspace and try again\n",
-	"command.missing":                                   "error: provide a command\nusage: cerne <setup|init|restore|doctor|status|link|unlink|origin|migrate|workflow|context|skill|git|triage|pipeline|runtime|delegate|config|completion>\n",
-	"command.unknown":                                   "error: unknown command\nusage: cerne <setup|init|restore|doctor|status|link|unlink|origin|migrate|workflow|context|skill|git|triage|pipeline|runtime|delegate|config|completion>\n",
+	"command.missing":                                   "error: provide a command\nusage: cerne <setup|init|restore|doctor|status|link|unlink|origin|migrate|workflow|context|skill|git|triage|pipeline|runtime|delegate|config|completion|uninstall>\n",
+	"command.unknown":                                   "error: unknown command\nusage: cerne <setup|init|restore|doctor|status|link|unlink|origin|migrate|workflow|context|skill|git|triage|pipeline|runtime|delegate|config|completion|uninstall>\n",
+	"completion.desc.uninstall":                         "Removes Cerne from this computer",
 	"completion.desc.setup":                             "Guides workspace and chat setup",
 	"completion.desc.setup.plain":                       "Uses numbered choices",
 	"common.cwd":                                        "error: could not get the current directory\ncorrection: run the command in an accessible directory\n",
