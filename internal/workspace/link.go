@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"bytes"
 	"errors"
 	"os"
 	"path/filepath"
@@ -250,7 +251,9 @@ func manifestLinkSource(knowledge, source string) string {
 	return filepath.Clean(source)
 }
 
-func writeManifestAtomically(path string, content []byte) error {
+var errManifestChanged = errors.New("manifesto alterado durante a preparação")
+
+func writeManifestAtomically(path string, content []byte, expected ...[]byte) error {
 	info, err := os.Stat(path)
 	if err != nil {
 		return err
@@ -276,6 +279,12 @@ func writeManifestAtomically(path string, content []byte) error {
 	}
 	if err := temp.Close(); err != nil {
 		return err
+	}
+	if len(expected) != 0 {
+		current, err := os.ReadFile(path)
+		if err != nil || !bytes.Equal(current, expected[0]) {
+			return errManifestChanged
+		}
 	}
 	return replaceManifestFile(tempPath, path)
 }

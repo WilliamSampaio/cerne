@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/signal"
 	"path"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"text/tabwriter"
@@ -231,6 +232,7 @@ func runRestore(args []string, stdout, stderr io.Writer, messages localizer) int
 	for _, repository := range result.Missing {
 		fmt.Fprint(stdout, messages.text("restore.repository.missing", repository.Name, repository.Path, repository.Name))
 	}
+	suggestSetup(stdout, filepath.Dir(result.KnowledgePath), messages)
 	return 0
 }
 

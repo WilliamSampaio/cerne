@@ -3,25 +3,19 @@
 [English](../en/getting-started.md) · [Português (Brasil)](../pt-BR/getting-started.md) ·
 **Español**
 
-Para Cerne v0.19.0 (manifiesto v2). [Sugiere una corrección](https://github.com/WilliamSampaio/cerne/issues/new).
+Para Cerne v0.20.0 (manifiesto v2). [Sugiere una corrección](https://github.com/WilliamSampaio/cerne/issues/new).
 
-Cerne mantiene las especificaciones, decisiones e instrucciones de IA de un proyecto separadas de su
-código fuente, para que los agentes trabajen con el mismo contexto sin contaminar lo que entregas.
+Cerne mantiene las especificaciones, decisiones e instrucciones de IA de un proyecto en un
+repositorio Git `knowledge`, separado de sus repositorios de código `source`, para que personas y
+agentes trabajen con el mismo contexto sin mezclar ambos. La raíz del workspace conecta estos
+repositorios y no es un repositorio Git. Cerne nunca hace commit, push, publicación ni despliegue de
+tu trabajo.
 
-Administra un espacio de trabajo de software con dos repositorios Git independientes:
-
-- `knowledge` guarda contexto del producto, decisiones, políticas y registros de ejecución.
-  Normalmente es privado.
-- `source` guarda el código fuente de la aplicación.
-
-La raíz del espacio de trabajo conecta estos repositorios, pero no es un repositorio Git. Cerne no
-hace commit, push, publicación ni despliegue de tu trabajo.
-
-## Antes de comenzar
+## Instala
 
 Necesitas Git en `PATH` y Linux, macOS o Windows (con Go en Windows).
 
-En Linux y macOS, instala el binario standalone estable más reciente sin Go:
+En Linux y macOS, instala el binario standalone más reciente sin Go:
 
 ```sh
 curl --proto '=https' --tlsv1.2 -fsSL \
@@ -33,45 +27,71 @@ El instalador escribe solo `~/.local/bin/cerne`, nunca usa `sudo` y nunca edita 
 del shell. Si `~/.local/bin` no está en `PATH`, añádelo manualmente. Para versiones fijas,
 instalación manual o eliminar Cerne, consulta [Instalación](../../README.es.md#instalación).
 
-Para instalar Cerne con Go (necesario en Windows):
+Para instalar con Go (necesario en Windows):
 
 ```sh
 go install github.com/WilliamSampaio/cerne-cli/cmd/cerne@latest
 cerne --version
 ```
 
-Go instala el binario en `GOBIN`, o en `GOPATH/bin` cuando `GOBIN` no está definido. Añade ese
-directorio a `PATH` si no se encuentra el comando `cerne`.
+Go instala el binario en `GOBIN` o en `GOPATH/bin`. Añade ese directorio a `PATH` si no se encuentra
+`cerne`. Los mensajes de la CLI están en inglés por defecto; consulta
+[Idioma](../../README.es.md#idioma) para cambiar a portugués de Brasil.
 
-## Crea tu espacio de trabajo
+## Configura con `cerne setup`
 
-Elige el comando que represente dónde está ahora tu código fuente:
-
-| Punto de partida | Comando | Qué sucede |
-| --- | --- | --- |
-| Proyecto nuevo | `cerne init mi-proyecto` | Crea repositorios `knowledge` y `source` vacíos. |
-| Repositorio local existente | `cerne init mi-proyecto --source ../mi-app` | Vincula el repositorio sin moverlo ni modificarlo. |
-| Repositorio remoto existente | `cerne init mi-proyecto --clone git@host:org/mi-app.git` | Clona el repositorio en el espacio de trabajo como `source`. |
-
-Entra en el espacio de trabajo y comprueba su estructura:
+Ejecuta `cerne setup` dentro del repositorio Git de tu proyecto (o en cualquier carpeta para un
+proyecto nuevo):
 
 ```sh
-cd mi-proyecto
-cerne doctor
-cerne status
-cerne context
+cd mi-app
+cerne setup
 ```
 
-`doctor` valida la estructura y los límites de seguridad. `status` resume el estado local de Git en
-ambos repositorios y termina con el próximo comando sugerido. `context` muestra las rutas y el
-workflow opcional detectado por Cerne. Estos comandos son de solo lectura. Los mensajes de la CLI
-están en inglés por defecto; consulta [Idioma](../../README.es.md#idioma) para cambiar a portugués de
-Brasil.
+El asistente comprueba qué está instalado y hace como máximo cinco preguntas, cada una con una
+sugerencia aceptada con Enter:
+
+1. **Dónde está el código** — repositorio actual, otra ruta, clonar un origen o proyecto nuevo.
+2. **Dónde crear el workspace** — sugerido junto al repositorio (`../mi-app-workspace`).
+3. **En qué chat conversas** — Claude Code o Codex.
+4. **Quién escribe el código** — este chat u otro agente instalado.
+5. **Qué workflow de especificación usar** — `Ahora no`, Spec Kit u OpenSpec.
+
+Nada cambia antes de confirmar el resumen. Rechazar, pulsar Esc o Ctrl-C, o cerrar la entrada deja
+todos los archivos intactos.
+
+> **Privacidad:** Cuando un agente trabaja en un paso, la tarea y los archivos que lee pueden enviarse
+> a su proveedor. Cerne nunca hace commit ni push; revisar y hacer commit te corresponde a ti.
+
+## Abre tu chat y haz tu primera solicitud
+
+Cuando `cerne setup` termina, muestra el comando para abrir tu chat en la raíz del workspace, por
+ejemplo:
+
+```sh
+cd ../mi-app-workspace && claude
+```
+
+Abre siempre el chat en la raíz del workspace para que cargue las skills del workspace y el triaje.
+
+- **Solo en Codex:** abre Codex, ejecuta `/hooks` y aprueba el hook de Cerne antes de enviar un
+  mensaje. Hasta entonces, Codex lo ignora.
+
+Pide un cambio con palabras sencillas, por ejemplo: *"El descuento se aplica dos veces. Corrígelo."*
+El chat elige un flujo, ejecuta los pasos de solo lectura sin preguntar y pide tu aprobación antes de
+delegar un paso que escribe.
+
+Para desactivar el triaje en este workspace o quitarlo del chat:
+
+```sh
+cerne triage off
+cerne triage uninstall claude
+```
 
 ## Entiende la estructura
 
 ```text
-mi-proyecto/
+mi-app-workspace/
 ├── knowledge/
 │   ├── .git/
 │   ├── cerne.json
@@ -85,57 +105,52 @@ mi-proyecto/
     └── .git/
 ```
 
-Empieza por `knowledge/README.md`; usa el idioma efectivo `en` o `pt-BR` y explica las colecciones,
-los límites entre los repositorios y los comandos seguros sin depender de un workflow o agente.
+Con `--source`, que el asistente usa para tu repositorio actual, el código queda donde está y aquí no hay
+carpeta `source/`.
 
-Trabaja con `knowledge` y `source` como repositorios separados: cada uno tiene su propio historial,
-ramas, commits y remotos. No guardes credenciales ni secretos en ninguno de ellos.
+Empieza por `knowledge/README.md`; usa tu idioma efectivo (`en` o `pt-BR`) y explica las colecciones
+y los límites. Trabaja con `knowledge` y `source` como repositorios Git separados: cada uno tiene su
+propio historial, ramas y remotos. Nunca guardes credenciales ni secretos en ninguno de ellos.
 
-## Workflow opcional
+## Completa o actualiza un workspace existente
 
-Puedes preparar un workflow de especificación compatible al crear el espacio de trabajo:
+Ejecuta `cerne setup` dentro de un workspace existente para ver qué está listo y actuar solo en lo
+que falta o está desactualizado:
 
-```sh
-cerne init mi-proyecto --workflow speckit
-cerne init mi-proyecto --workflow openspec
-```
+- convertir un manifiesto antiguo (`cerne migrate`);
+- actualizar skills de Cerne desactualizadas en los chats conectados;
+- reinstalar hooks de triaje cambiados;
+- preparar un workflow declarado o adoptar Spec Kit u OpenSpec cuando no hay ninguno declarado.
 
-Cerne usa una instalación local existente de `specify` u `openspec`; nunca instala ni actualiza
-estas herramientas. Si el ejecutable no está disponible durante la creación, instálalo por separado
-y después ejecuta:
+Si todo está listo, `cerne setup` no cambia nada.
 
-```sh
-cerne workflow setup
-```
+## Paso a paso sin el asistente
 
-Para instalar también las skills opcionales de Cerne para un agente (aquí para Codex; `claude` y
-`antigravity` son las otras opciones), ejecuta:
+Para scripts o automatización, cada paso tiene un comando propio:
 
 ```sh
-cerne skill install codex
+cerne init mi-proyecto --source ../mi-app
+cd mi-proyecto
+cerne workflow setup --provider speckit --runtime claude
+cerne skill install claude
+cerne triage install claude
+cerne runtime set implementer codex --workspace
 ```
 
-`codex` y `claude` instalan todas las skills oficiales compatibles; `antigravity` instala la skill de
-flujo Git. Todos reciben también las skills de terceros
-[`repo-polish`](https://github.com/WilliamSampaio/repo-polish) y
-[`ponytail`](https://github.com/DietrichGebert/ponytail), descargadas en versiones fijadas. `ponytail`
-cambia cómo el agente escribe código en todos tus proyectos, no solo en workspaces de Cerne; di `"stop
-ponytail"` para desactivarla en una conversación, o borra su carpeta para quitarla (instalar el
-portafolio de nuevo la trae de vuelta). Consulta [`cerne skill
-install`](commands.md#cerne-skill-install-codexclaudeantigravity-cerne-contextcerne-product-discoverycerne-git-workflowrepo-polishponytail)
-para más detalles.
+Usa `cerne init mi-proyecto` para un proyecto vacío o `--clone <origen>` para clonar un repositorio
+remoto. Comprueba el workspace en cualquier momento con `cerne`, `cerne status` o `cerne doctor`.
 
 ## Restaura un espacio de trabajo existente
 
-Si el manifiesto [declara los orígenes](commands.md#cerne-origin-setunset-nombre) de los repositorios de
-código, basta con el origen de `knowledge`. Cerne muestra lo que va a clonar y pide confirmación:
+Si el manifiesto [declara los orígenes](commands.md#cerne-origin-setunset-nombre) de los
+repositorios de código, basta con el origen de `knowledge`. Cerne muestra lo que va a clonar y pide
+confirmación:
 
 ```sh
 cerne restore git@host:org/knowledge.git
 ```
 
-Para declararlos antes, ejecuta `cerne origin set source` en el workspace y haz commit y push del
-repositorio knowledge. Sin origen declarado, indica un origen o una ruta local para `source`:
+Sin origen declarado, indica `--clone` o `--source`:
 
 ```sh
 cerne restore git@host:org/knowledge.git --clone git@host:org/source.git
@@ -143,67 +158,6 @@ cerne restore ../knowledge.git --source ../source-existente
 ```
 
 Cerne crea un destino nuevo y se niega a reemplazar uno existente.
-
-## Delega tu primera solicitud
-
-Desde Claude Code o Codex, Cerne puede clasificar lo que pides y entregar cada paso del trabajo al agente
-que elegiste. Es opcional. Necesitas:
-
-- `cerne` en el `PATH`: `cerne --version` debe funcionar sin la ruta completa;
-- la herramienta en la que conversas, Claude Code o Codex, y el agente que hará el trabajo, ambos
-  instalados y con la sesión iniciada;
-- un [workspace](#crea-tu-espacio-de-trabajo) cuyo `source` ya tenga el código que hay que corregir.
-
-**Antes de empezar:** la tarea y los archivos que lee un agente pueden enviarse al proveedor de ese agente.
-Cerne nunca hace commit ni push; revisar el resultado y hacer el commit te corresponde a ti.
-
-Ejecuta los comandos en la raíz del workspace:
-
-1. Instala el triaje en la herramienta en la que conversas. Para Codex, usa `codex` en lugar de `claude`:
-
-   ```sh
-   cerne triage install claude
-   ```
-
-2. Solo en Codex, ábrelo, ejecuta `/hooks` y aprueba el hook de Cerne. Hasta entonces, Codex lo ignora.
-
-3. Elige quién implementa y compruébalo:
-
-   ```sh
-   cerne runtime set implementer codex
-   cerne runtime list
-   ```
-
-   El agente debe aparecer como `available`. Esto indica que se encontró su comando, no que hayas
-   iniciado sesión. Un rol sin runtime lo cumple el propio chat. También puedes elegir `claude` y
-   `antigravity`; Antigravity ejecuta `agy` (instálalo e inicia sesión primero). Añade `--model` para
-   elegir el modelo (`cerne runtime models` muestra los nombres) y `--effort` para elegir el nivel de
-   esfuerzo.
-
-4. Abre un chat nuevo en la raíz del workspace y pide una corrección con palabras sencillas, por ejemplo:
-   "El descuento se aplica dos veces. Corrígelo". El chat dice qué flujo eligió y pide tu aprobación antes
-   de delegar un paso que escribe.
-
-5. Comprueba cuándo actuó el triaje por última vez en cada chat y quién cumple cada rol:
-
-   ```sh
-   cerne triage status
-   ```
-
-6. Para detenerlo, desactiva el triaje en este workspace o elimínalo del chat con `claude` o `codex`:
-
-   ```sh
-   cerne triage off
-   cerne triage uninstall claude
-   ```
-
-En Linux, instalar `bwrap` y `socat` añade un sandbox cuando Claude escribe. Esta protección adicional es
-opcional.
-
-Para elegir otros roles y modelos o crear flujos propios, consulta
-[`cerne triage`](commands.md#cerne-triage-install-claudecodexuninstall-claudecodexonoffacceptstatus) y los
-comandos siguientes. Si algo no funciona, consulta la
-[solución de problemas](troubleshooting.md#el-triaje-está-instalado-en-codex-pero-nunca-actuó).
 
 ## Detalles de los comandos
 

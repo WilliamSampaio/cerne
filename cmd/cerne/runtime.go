@@ -214,7 +214,10 @@ func runRuntimeModels(name string, stdout, stderr io.Writer, messages localizer,
 			output = stderr
 		}
 		if name == "" {
-			fmt.Fprintln(stdout, runtimeName)
+			if i > 0 && layoutEnabled(stdout) {
+				fmt.Fprintln(stdout)
+			}
+			fmt.Fprintln(stdout, sectionTitle(stdout, runtimeName))
 		}
 		var reason messageID
 		switch {
@@ -242,7 +245,7 @@ func runRuntimeModels(name string, stdout, stderr io.Writer, messages localizer,
 			continue
 		}
 		if name != "" {
-			fmt.Fprintln(stdout, runtimeName)
+			fmt.Fprintln(stdout, sectionTitle(stdout, runtimeName))
 		}
 		labels := make([]string, len(results[i].models))
 		for j, model := range results[i].models {
@@ -278,6 +281,7 @@ func runRuntimeModels(name string, stdout, stderr io.Writer, messages localizer,
 
 func renderRuntimes(stdout io.Writer, messages localizer, settings delegation.Settings, definitions delegation.Definitions) {
 	root := optionalWorkspaceRoot()
+	listTitle(stdout, messages, "runtime.list.title")
 	fmt.Fprint(stdout, messages.text("runtime.list.runtimes"))
 	names := runtimeNames(settings)
 	width := columnWidth(names)
@@ -290,7 +294,12 @@ func renderRuntimes(stdout io.Writer, messages localizer, settings delegation.Se
 		if settings.Blocked(root, name) {
 			state = "runtime.state.blocked"
 		}
-		fmt.Fprintf(stdout, "  %-*s  %s\n", width, name, messages.text(messageID(state)))
+		label := messages.text(messageID(state))
+		if layoutEnabled(stdout) {
+			icon := map[string]string{"runtime.state.available": "✓", "runtime.state.unavailable": "–", "runtime.state.blocked": "!"}[state]
+			label = mark(stdout, icon) + " " + label
+		}
+		fmt.Fprintf(stdout, "  %-*s  %s\n", width, name, label)
 	}
 	fmt.Fprint(stdout, messages.text("runtime.list.agents"))
 	width = columnWidth(definitions.AgentIDs())

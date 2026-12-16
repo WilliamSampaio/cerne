@@ -18,6 +18,16 @@ cerne --version
 
 Para `erro: Git indisponível`, instale o Git e verifique se `git --version` funciona no mesmo shell.
 
+## O `cerne setup` precisa de um terminal
+
+O assistente faz perguntas, e por isso é recusado em scripts, pipes e CI. Use os comandos listados na
+mensagem, descritos em [passo a passo sem o assistente](getting-started.md#passo-a-passo-sem-o-assistente).
+
+## O `cerne setup` diz que o cerne não está no `PATH`
+
+O chat chama o `cerne` a cada mensagem, e por isso a triagem precisa dele no `PATH`. Acrescente a pasta mostrada
+na mensagem ao arquivo de inicialização do shell, abra um terminal novo e execute `cerne setup` de novo.
+
 ## Workspace não localizado
 
 `erro: workspace Cerne não localizado` significa que o diretório atual não está dentro de um
@@ -87,6 +97,18 @@ knowledge/runs/source-clone.json
 Depois, associe um source local válido ou remova manualmente o workspace incompleto após confirmar
 que ele não contém nada necessário. O `init` não possui modo de retomada.
 
+## Atualizar projetos de uma versão anterior
+
+Instale a versão nova e execute na raiz de cada projeto:
+
+```sh
+cerne setup
+```
+
+Ele mostra o que está desatualizado e atualiza depois que você confirma. Se o manifesto foi convertido, revise e
+faça commit do `cerne.json` no repositório knowledge. A partir daí, todos naquele workspace precisam do Cerne
+0.16.0 ou mais novo.
+
 ## O manifesto usa o formato anterior
 
 Comandos que informam `manifesto usa o formato anterior` exigem que o manifesto seja convertido uma
@@ -125,6 +147,17 @@ durante a recuperação.
 `erro: pacote oficial cerne-skills incorporado está inacessível` significa que o pacote incorporado não
 pôde ser materializado ou validado. Verifique o acesso ao diretório temporário do sistema e reinstale o
 Cerne antes de repetir `cerne skill install <codex|claude|antigravity>`.
+
+## A skill da máquina está desatualizada
+
+`cerne skill install` instala no workspace, mas o Claude Code continuaria usando a cópia mais antiga da sua pasta
+pessoal. Atualize essa cópia com o comando mostrado na correção, ou deixe o `cerne setup` fazer isso:
+
+```sh
+cerne skill install claude cerne-context --global
+```
+
+Se o Cerne não instalou essa cópia, atualize-a ou mova-a você mesmo.
 
 ## A triagem está instalada no Codex, mas nunca agiu
 

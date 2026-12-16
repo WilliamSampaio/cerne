@@ -44,6 +44,38 @@ cerne --lang pt-BR config set language pt-BR
 
 O Cerne recusa links simbólicos e caminhos de configuração inseguros em vez de segui-los.
 
+## `cerne`
+
+Sem argumentos, em um terminal, mostra a versão e, dentro de um workspace, o que está pronto, desatualizado ou
+ausente, com um único próximo passo. Só lê arquivos locais e retorna status `0`. Redirecionado, é uso
+inválido: a mensagem vai para stderr com status `2`.
+
+## `cerne setup [--plain]`
+
+Completa o workspace mais próximo ou cria um, se não houver. Faz no máximo cinco perguntas (onde está o código,
+onde criar o workspace, qual chat você usa, quem escreve o código e qual workflow de especificação) e pula as
+que o workspace já responde ou que têm uma única opção. Cada sugestão é aceita com Enter.
+
+Em um workspace existente, também propõe converter um manifesto antigo, atualizar as skills do Cerne
+desatualizadas em todos os chats conectados, reinstalar uma triagem alterada e preparar um workflow declarado.
+Com um manifesto antigo, há uma pergunta a mais: depois da conversão, todos no workspace precisam do Cerne
+0.16.0 ou mais novo.
+
+Antes de alterar qualquer coisa, lista cada efeito com o comando equivalente, os arquivos que mudam na sua pasta
+pessoal e o acesso à rede, e pede uma confirmação. Executa os mesmos comandos descritos nesta referência, com
+suas verificações e registros de auditoria. A escolha de quem escreve o código vale para este workspace.
+
+| Situação | Resultado |
+| --- | --- |
+| Recusa, Esc, Ctrl-C ou fim da entrada antes de confirmar | Nada muda, status `0` |
+| Uma etapa falha ou é interrompida | As concluídas ficam, as que dependem dela não são executadas, status `1`; execute de novo para continuar |
+| Nada está faltando | Nada muda, status `0` |
+| stdin ou stdout não é um terminal | Recusa com os comandos equivalentes, status `1` |
+
+Escolha com as setas, `j`/`k` ou números. `--plain`, ou `TERM=dumb`, usa listas numeradas, que também servem a
+leitores de tela. A triagem precisa do `cerne` no `PATH`. O assistente nunca instala agentes ou ferramentas de
+workflow, inicia um agente, faz commit ou push, nem altera seu código.
+
 ## `cerne init <project-name> [--source ... | --clone ...] [--workflow ... [--runtime ...]]`
 
 Cria um workspace abaixo do diretório atual. O destino deve estar ausente ou ser um diretório
@@ -116,13 +148,38 @@ toda a restauração é revertida. Os adicionais não obtidos são listados ao f
 `cerne link` que os registra novamente. Um knowledge cujo manifesto ainda usa o formato anterior é
 recusado; consulte a [solução de problemas](troubleshooting.md#o-manifesto-usa-o-formato-anterior).
 
-## `cerne skill install <codex|claude|antigravity> [cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish|ponytail]`
+## `cerne skill install <codex|claude|antigravity> [cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish|ponytail] [--global]`
 
-Sem argumento de skill, instala todo o portfólio compatível no perfil do agente do usuário atual. Codex
-e Claude recebem `cerne-context`, `cerne-product-discovery` e `cerne-git-workflow`; Antigravity recebe
-`cerne-git-workflow`. Todos os agentes também recebem as skills de terceiros `repo-polish` e `ponytail`.
-Com argumento de skill, instala exatamente aquela skill. Os destinos são `~/.codex/skills/<skill>`,
-`~/.claude/skills/<skill>` ou `~/.gemini/config/skills/<skill>`.
+Sem argumento de skill, instala todo o portfólio compatível. Codex e Claude recebem `cerne-context`,
+`cerne-product-discovery` e `cerne-git-workflow`; Antigravity recebe `cerne-git-workflow`. Todos os agentes
+também recebem as skills de terceiros `repo-polish` e `ponytail`. Com argumento de skill, instala exatamente
+aquela skill.
+
+| Agente | No workspace (padrão) | Na máquina (`--global`) |
+| --- | --- | --- |
+| Claude Code | `.claude/skills` | `~/.claude/skills` |
+| Codex | `.agents/skills` | `~/.codex/skills` |
+| Antigravity | `.agents/skills` | `~/.gemini/config/skills` |
+
+Por padrão, as skills vão para a raiz do workspace mais próximo e afetam só aquele projeto. Abra o agente nessa
+raiz: ele não as procura de dentro de um repositório. Codex e Antigravity dividem a mesma pasta. Fora de um
+workspace, o comando é recusado, a menos que você use `--global`, que instala para todos os seus projetos.
+
+O Claude Code sempre prefere a cópia da máquina, e o Codex mostra as duas. Por isso, antes de instalar em um
+workspace, o Cerne olha a cópia da máquina de cada skill:
+
+| Cópia da máquina | O que acontece no workspace |
+| --- | --- |
+| Ausente | A skill é instalada ou atualizada |
+| Mesma versão ou mais nova | A da máquina é usada, e nada é instalado |
+| Mais antiga | Essa skill não é instalada; atualize-a com `--global`, ou à mão se o Cerne não a instalou |
+| Não reconhecida | Essa skill não é instalada; mova a cópia antes |
+
+Uma skill oficial que não pode ser instalada não impede as demais, e o comando retorna status `1`.
+
+Os [passos delegados](#cerne-delegate-readwrite---pipeline-fluxo---stage-passo---task-texto----task-file-arquivo-opções)
+recebem a lista das skills do Cerne instaladas que o agente deles ainda não carrega, em qualquer papel e fluxo.
+Somente cópias desta versão sem alterações são oferecidas, e os limites do passo prevalecem sobre as skills.
 
 `cerne-product-discovery` avalia criticamente ideias de produto e features sem criar arquivos ou
 iniciar workflow por padrão. Quando uma ideia está pronta e Spec Kit está configurado, pede uma
@@ -131,8 +188,7 @@ disponível para Antigravity nesta versão porque a ponte Spec Kit do Cerne supo
 
 [`repo-polish`](https://github.com/WilliamSampaio/repo-polish) (versão 0.1.2, MIT) avalia a apresentação
 de um repositório GitHub; para usá-la é preciso Python 3.11+, Git e internet.
-[`ponytail`](https://github.com/DietrichGebert/ponytail) (versão 5.4.0, MIT) muda o modo como o agente
-escreve código em todos os seus projetos, não apenas em workspaces do Cerne. Somente a skill principal e
+[`ponytail`](https://github.com/DietrichGebert/ponytail) (versão 5.4.0, MIT) muda o modo como o agente escreve código: só neste projeto por padrão, em todos com `--global`. Somente a skill principal e
 a licença são instaladas, não os hooks, comandos nem outras skills daquele projeto. Diga `"stop ponytail"`
 para desligá-la em uma conversa; apague a pasta da skill para removê-la, e instale o portfólio de novo
 para trazê-la de volta.
@@ -142,8 +198,7 @@ as instala se o conteúdo corresponder à revisão e à integridade fixadas nest
 arquivo dessas skills é executado na instalação. O Cerne nunca procura versões mais novas; uma nova
 versão fixada chega com uma nova release.
 
-Se você já tem `repo-polish` ou `ponytail`, o Cerne compara o `metadata.version` da sua cópia com a
-versão fixada. Ele procura no perfil do agente, seguindo links simbólicos, e para Codex e Antigravity
+Se você já tem `repo-polish` ou `ponytail`, o Cerne compara o `metadata.version` da sua cópia na máquina com a versão fixada. Ele procura no perfil do agente, seguindo links simbólicos, e para Codex e Antigravity
 também em `~/.agents/skills`, que ambos leem. Com a mesma versão ou uma mais nova, o Cerne usa a sua
 cópia, não baixa nada e retorna status `0`. Uma cópia mais antiga, ou sem versão legível (incluindo a
 cópia da origem da `ponytail`, que não tem versão), é mantida intacta e tratada como falha, conforme
@@ -184,10 +239,20 @@ inválido usa stderr/status `2`. Auditorias privadas em `~/.cerne/audit` cobrem 
 excluem conversas, output Git, URLs remotas, tokens, conteúdo de arquivos, corpo de PR e erros
 brutos. A evidência da execução pertence ao agente ou harness, não ao audit do Cerne.
 
-## `cerne workflow setup [--runtime codex|claude]`
+## `cerne workflow setup [--provider speckit|openspec] [--runtime codex|claude]`
 
-Localiza o workspace ancestral mais próximo e materializa o provider declarado no manifesto. Não
-aceita provider, caminho nem opção de força. Com `--runtime`, o workflow declarado deve ser Spec Kit
+Localiza o workspace ancestral mais próximo e materializa o provider declarado no manifesto. Não aceita caminho
+nem opção de força.
+
+`--provider speckit|openspec` adota um workflow em um workspace que não tem um: o Cerne prepara a estrutura,
+valida e só então declara o provider no manifesto. Os documentos existentes continuam como estão. O comando é
+recusado se houver outro workflow declarado, se a ferramenta não estiver instalada ou se a estrutura estiver
+parcial; nesses casos o manifesto não muda. O Cerne não troca um workspace de provider.
+
+O Spec Kit guarda as especificações em `knowledge/specs` e é dono de `knowledge/.specify`. O OpenSpec as guarda
+em `knowledge/openspec/specs` e é dono de `knowledge/openspec`.
+
+Com `--runtime`, o workflow declarado deve ser Spec Kit
 e o Cerne prepara ou atualiza a ponte de descoberta na raiz para o agente local escolhido. Cada
 subprocesso real de provider ou integração de agente cria um JSON de auditoria sanitizado em
 `knowledge/runs`; executável ausente e layout pronto sem setup de agente não criam auditoria. Para
@@ -234,6 +299,9 @@ fetch nem compara com remotos.
 O relatório termina com `Próximo comando:` e o comando sugerido, que nunca é executado:
 `cerne workflow setup` quando o workflow declarado ainda não foi preparado, e `cerne context --json`
 nos demais casos. Usa o mesmo estado de workflow que `cerne context --json` informa.
+
+Em um terminal, aparecem só as contagens diferentes de zero, e o próximo passo é voltado a uma pessoa:
+`cerne setup` enquanto houver algo pendente, ou o comando que abre o chat conectado.
 
 ## `cerne link <caminho> [--as <nome>] [--replace]`
 

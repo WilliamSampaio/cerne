@@ -111,9 +111,9 @@ func TestRenderContextColorOnTTY(t *testing.T) {
 	}
 	output := string(content)
 	for _, want := range []string{
-		"── " + ansiBold + "example" + ansiReset,
-		"── " + ansiBold + "Knowledge" + ansiReset,
-		"── " + ansiBold + "Source" + ansiReset,
+		ansiBold + "example" + ansiReset,
+		ansiBold + "Knowledge" + ansiReset,
+		ansiBold + "Source" + ansiReset,
 		ansiDim + "Status" + ansiReset,
 		ansiDim + "Root" + ansiReset,
 	} {

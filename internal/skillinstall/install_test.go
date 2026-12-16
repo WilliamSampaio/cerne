@@ -16,7 +16,7 @@ func TestInstallUsesEmbeddedPackageByDefault(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.Outcome != "installed" || result.Version != "0.5.2" || result.Skill != SkillName {
+	if result.Outcome != "installed" || result.Version != "0.5.3" || result.Skill != SkillName {
 		t.Fatalf("result = %#v", result)
 	}
 	skill := readText(t, filepath.Join(result.Destination, "SKILL.md"))
@@ -241,7 +241,7 @@ func TestInstallUpgradesOfficialContextFrom051To052(t *testing.T) {
 	defer os.RemoveAll(previous)
 	manifestPath := filepath.Join(previous, manifestFile)
 	manifest := readText(t, manifestPath)
-	writeFile(t, manifestPath, strings.Replace(manifest, `"version": "0.5.2"`, `"version": "0.5.1"`, 1))
+	writeFile(t, manifestPath, strings.Replace(manifest, `"version": "0.5.3"`, `"version": "0.5.1"`, 1))
 	contract := filepath.Join(previous, "skills", SkillName, "references", "context-contract.md")
 	writeFile(t, contract, "previous official contract\n")
 	first, err := Install("codex", Options{HomeDir: home, PackageDir: previous})
@@ -253,7 +253,7 @@ func TestInstallUpgradesOfficialContextFrom051To052(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.Outcome != "upgraded" || result.Version != "0.5.2" || result.Destination != first.Destination {
+	if result.Outcome != "upgraded" || result.Version != "0.5.3" || result.Destination != first.Destination {
 		t.Fatalf("upgrade = %#v", result)
 	}
 	if got := readText(t, filepath.Join(result.Destination, "notes.txt")); got != "keep" {

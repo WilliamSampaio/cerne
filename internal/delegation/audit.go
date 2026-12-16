@@ -28,6 +28,7 @@ type auditRecord struct {
 	Effort        string      `json:"effort,omitempty"`
 	Repository    string      `json:"repository"`
 	References    []string    `json:"references,omitempty"`
+	Skills        []string    `json:"skills,omitempty"`
 	Authorization string      `json:"authorization"`
 	Status        string      `json:"status"`
 	Changes       []Change    `json:"changes,omitempty"`

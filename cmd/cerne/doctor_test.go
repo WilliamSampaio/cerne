@@ -185,8 +185,7 @@ func TestRenderDiagnosisColorOnTTY(t *testing.T) {
 		ansiGreen + "✓" + ansiReset,
 		ansiYellow + "!" + ansiReset,
 		ansiRed + "✗" + ansiReset,
-		"── " + ansiBold + "doctor" + ansiReset,
-		shortRule(),
+		ansiBold + "Workspace check" + ansiReset,
 		ansiDim + "Manifest" + ansiReset,
 	} {
 		if !strings.Contains(output, want) {

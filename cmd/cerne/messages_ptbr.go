@@ -164,23 +164,32 @@ Uso:
   cerne --help
   cerne --version
 
-Comandos:
+Para começar:
+  setup       Guia a configuração do workspace e do chat
+  status      Exibe o estado local dos repositórios
+  doctor      Valida a estrutura e a segurança do workspace
+
+Workspace e repositórios:
   init        Cria um workspace Cerne
   restore     Restaura um workspace Cerne existente
-  doctor      Valida a estrutura e a segurança do workspace
-  status      Exibe o estado local dos repositórios
   link        Vincula um repositório Git local como source
   unlink      Desvincula um repositório adicional do workspace
   origin      Declara ou remove a origem Git de um repositório
   migrate     Converte o manifesto para o formato atual
   workflow    Inicializa o workflow declarado no workspace
-  context     Exibe o contexto estrutural do workspace
-  skill       Instala skills Cerne no perfil do agente
-  git         Coordena inspeção Git segura
+
+Chat e agentes:
   triage      Tria mensagens do chat e delega o fluxo
+  skill       Instala skills do Cerne no workspace ou para o usuário
   pipeline    Mostra os fluxos e papéis usados pela triagem
   runtime     Escolhe qual agente executa cada papel
+
+Usados por agentes e automação:
+  context     Exibe o contexto estrutural do workspace
+  git         Coordena inspeção Git segura
   delegate    Executa um passo de um fluxo em outro agente
+
+Preferências:
   config      Administra preferências do usuário
   completion  Gera script de completion de shell (bash, zsh)
 
@@ -222,7 +231,12 @@ Precedência:
 	messageConfigInvalid:                                      "erro: configuração de idioma inválida\ncorreção: use cerne --lang pt-BR config set language <en|pt-BR> para repará-la\n",
 	messageConfigWrite:                                        "erro: não foi possível atualizar a configuração do usuário\ncorreção: verifique as permissões de ~/.cerne e tente novamente\n",
 	messageHomeUnavailable:                                    "erro: não foi possível localizar o diretório pessoal\ncorreção: configure um diretório pessoal acessível\n",
-	"skill.usage":                                             "erro: argumento inválido\nuso: cerne skill install <codex|claude|antigravity> [cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish|ponytail]\n",
+	"skill.usage":                                             "erro: argumento inválido\nuso: cerne skill install <codex|claude|antigravity> [cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish|ponytail] [--global]\n",
+	"skill.workspace-required":                                "erro: workspace não encontrado\ncorreção: entre em um workspace Cerne ou use --global para instalar em todos os projetos\n",
+	"skill.machine":                                           "Usando skill da máquina: %s\n",
+	"skill.failure.machine-outdated-managed":                  "erro: a skill da máquina está desatualizada\ncorreção: execute cerne skill install %s %s --global\n",
+	"skill.failure.machine-outdated":                          "erro: a skill da máquina está desatualizada\ncorreção: atualize ou mova a cópia da máquina antes de instalar neste workspace\n",
+	"skill.failure.machine-conflict":                          "erro: skill da máquina não reconhecida conflita com a instalação no workspace\ncorreção: mova a cópia da máquina antes de instalar neste workspace\n",
 	"skill.installed":                                         "Skill instalada: %s\n",
 	"skill.already":                                           "Skill já instalada: %s\n",
 	"skill.upgraded":                                          "Skill atualizada: %s\n",
@@ -330,8 +344,10 @@ Efeitos:
 	"git.inspect.usage":                                 "erro: argumento inválido\nuso: cerne git inspect --runtime <codex|claude|antigravity> --task <task-id> --json\n",
 	"git.inspect.agent-deprecated":                      "aviso: --agent está depreciada; use --runtime %s\n",
 	"git.failure":                                       "erro: não foi possível consultar o Git do workspace\ncorreção: verifique o workspace e tente novamente\n",
-	"command.missing":                                   "erro: informe um comando\nuso: cerne <init|restore|doctor|status|link|workflow|context|skill|git|config>\n",
-	"command.unknown":                                   "erro: comando desconhecido\nuso: cerne <init|restore|doctor|status|link|workflow|context|skill|git|config>\n",
+	"command.missing":                                   "erro: informe um comando\nuso: cerne <setup|init|restore|doctor|status|link|unlink|origin|migrate|workflow|context|skill|git|triage|pipeline|runtime|delegate|config|completion>\n",
+	"command.unknown":                                   "erro: comando desconhecido\nuso: cerne <setup|init|restore|doctor|status|link|unlink|origin|migrate|workflow|context|skill|git|triage|pipeline|runtime|delegate|config|completion>\n",
+	"completion.desc.setup":                             "Guia a configuração do workspace e do chat",
+	"completion.desc.setup.plain":                       "Usa escolhas por número",
 	"common.cwd":                                        "erro: não foi possível obter o diretório atual\ncorreção: execute o comando em um diretório acessível\n",
 	"common.git":                                        "erro: Git indisponível\ncorreção: instale o Git e disponibilize-o no PATH\n",
 	"common.home":                                       "erro: não foi possível localizar o diretório pessoal\ncorreção: configure um diretório pessoal acessível\n",
@@ -382,7 +398,10 @@ Efeitos:
 	"agent.discovery":                                   "Agent: %s\nDescoberta: pronta\n",
 	"workflow.pending.warning":                          "aviso: executável %q não encontrado; workflow %s não inicializado\n",
 	"workflow.pending.correction":                       "correção: instale %s e execute %q dentro do workspace\n",
-	"workflow.usage":                                    "erro: argumento inválido\nuso: cerne workflow setup [--runtime <codex|claude>]\n",
+	"workflow.switch-unsupported":                       "erro: workflow %q já declarado no manifesto\ncorreção: trocar de provider não é suportado\n",
+	"workflow.provider-missing":                         "erro: executável %q não encontrado\ncorreção: instale-o e repita cerne workflow setup --provider %s\n",
+	"workflow.manifest-changed":                         "erro: manifesto alterado durante a preparação\ncorreção: preserve a edição e revise a estrutura criada em %s\n",
+	"workflow.usage":                                    "erro: argumento inválido\nuso: cerne workflow setup [--runtime <codex|claude>] | cerne workflow setup --provider <speckit|openspec> [--runtime <codex|claude>]\n",
 	"workflow.agent-deprecated":                         "aviso: --agent está depreciada; use --runtime %s\n",
 	"workflow.failure.default":                          "erro: não foi possível inicializar o workflow\ncorreção: verifique o workspace e tente novamente\n",
 	"workflow.executor.missing":                         "erro: executável %q não encontrado\ncorreção: instale %s e execute novamente\n",
@@ -546,6 +565,18 @@ Efeitos:
 	"runtime.state.unavailable":                         "indisponível",
 	"runtime.state.blocked":                             "impedido neste workspace",
 	"pipeline.usage":                                    "erro: argumento inválido\nuso: cerne pipeline <list|show <fluxo>|role <papel>|validate>\n",
+	"definition.flow.fix":                               "Corrige algo que falha ou se comporta errado.",
+	"definition.flow.idea":                              "Avalia uma ideia vaga ou se vale a pena fazê-la.",
+	"definition.flow.improvement":                       "Faz uma mudança ou adição definida no que já funciona.",
+	"definition.flow.question":                          "Investiga como ou por que o projeto se comporta assim.",
+	"definition.role.advisor":                           "Avalia uma ideia com senso crítico antes de alguém construí-la.",
+	"definition.role.analyst":                           "Investiga uma pergunta ou problema e relata as evidências.",
+	"definition.role.implementer":                       "Implementa uma mudança definida em um repositório e a verifica.",
+	"definition.role.reviewer":                          "Revisa uma mudança em relação ao objetivo e relata problemas reais.",
+	"doctor.title":                                      "Verificação do workspace",
+	"pipeline.list.title":                               "Fluxos e papéis",
+	"runtime.list.title":                                "Agentes e papéis",
+	"triage.status.title":                               "Triagem",
 	"pipeline.list.pipelines":                           "Fluxos:\n",
 	"pipeline.list.agents":                              "Papéis:\n",
 	"pipeline.list.invalid":                             "\nHá definições inválidas; execute cerne pipeline validate para ver as causas.\n",

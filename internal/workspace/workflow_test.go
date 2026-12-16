@@ -374,6 +374,156 @@ func TestWorkflowFailureCleanupPartialAndAuditFinalization(t *testing.T) {
 	})
 }
 
+func TestAdoptWorkflowPreservesManifestAndDocuments(t *testing.T) {
+	parent := t.TempDir()
+	base, err := Init(parent, "example", fakeInitRepository)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifestPath := filepath.Join(base.KnowledgePath, "cerne.json")
+	initial, err := os.ReadFile(manifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(initial, &raw); err != nil {
+		t.Fatal(err)
+	}
+	raw["extra"] = json.RawMessage(`{"owner":"user"}`)
+	initial, err = json.MarshalIndent(raw, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(manifestPath, initial, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	document := filepath.Join(base.KnowledgePath, "specs", "existing.md")
+	if err := os.WriteFile(document, []byte("keep this"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	definition := readyDefinition("speckit", "specs", ".specify", ".specify/options.json")
+	resolver := func(string) (WorkflowDefinition, error) { return definition, nil }
+	result, err := SetupWorkflowWithProvider(filepath.Join(base.KnowledgePath, "specs"), resolver, "speckit", "")
+	if err != nil || result.State != WorkflowConfigured {
+		t.Fatalf("result=%#v error=%v", result, err)
+	}
+	manifest := readManifestJSON(t, filepath.Dir(base.KnowledgePath))
+	var extra map[string]string
+	var workflow map[string]string
+	if json.Unmarshal(manifest["extra"], &extra) != nil || extra["owner"] != "user" || json.Unmarshal(manifest["workflow"], &workflow) != nil || workflow["provider"] != "speckit" {
+		t.Fatalf("manifest=%v", manifest)
+	}
+	if readText(t, document) != "keep this" {
+		t.Fatal("document changed")
+	}
+	before := readText(t, manifestPath)
+	result, err = SetupWorkflowWithProvider(base.KnowledgePath, resolver, "speckit", "")
+	if err != nil || result.State != WorkflowUnchanged || readText(t, manifestPath) != before {
+		t.Fatalf("repetition: result=%#v error=%v", result, err)
+	}
+}
+
+func TestAdoptWorkflowRefusalsPreserveManifest(t *testing.T) {
+	for _, variant := range []string{"missing", "provider", "partial", "changed"} {
+		t.Run(variant, func(t *testing.T) {
+			base, err := Init(t.TempDir(), "example", fakeInitRepository)
+			if err != nil {
+				t.Fatal(err)
+			}
+			manifestPath := filepath.Join(base.KnowledgePath, "cerne.json")
+			before := readText(t, manifestPath)
+			definition := readyDefinition("speckit", "specs", ".specify", ".specify/options.json")
+			if variant == "missing" {
+				definition.Available = false
+			}
+			if variant == "provider" {
+				definition.Setup = func(knowledge string) error { return errors.New("failed") }
+			}
+			if variant == "partial" {
+				if err := os.Mkdir(filepath.Join(base.KnowledgePath, ".specify"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if variant == "changed" {
+				definition.Setup = func(knowledge string) error {
+					if err := readyDefinition("speckit", "specs", ".specify", ".specify/options.json").Setup(knowledge); err != nil {
+						return err
+					}
+					return os.WriteFile(manifestPath, []byte(before+" "), 0o644)
+				}
+			}
+			result, err := SetupWorkflowWithProvider(base.KnowledgePath, func(string) (WorkflowDefinition, error) { return definition, nil }, "speckit", "")
+			var failure WorkflowFailure
+			if !errors.As(err, &failure) {
+				t.Fatalf("expected workflow failure: %v", err)
+			}
+			knowledge, err := filepath.EvalSymlinks(base.KnowledgePath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if variant == "changed" && result.LayoutPath != filepath.Join(knowledge, ".specify") {
+				t.Fatalf("created folder = %q", result.LayoutPath)
+			}
+			want := before
+			if variant == "changed" {
+				want += " "
+			}
+			if got := readText(t, manifestPath); got != want {
+				t.Fatalf("manifest changed: %q", got)
+			}
+		})
+	}
+}
+
+func TestAdoptWorkflowDeclaresBeforeRuntimeFailureAndRefusesSwitch(t *testing.T) {
+	base, err := Init(t.TempDir(), "example", fakeInitRepository)
+	if err != nil {
+		t.Fatal(err)
+	}
+	definition := readySpecKitDefinitionWithAgents()
+	target := definition.Agents["codex"]
+	target.Setup = func(string) error { return errors.New("runtime failed") }
+	definition.Agents["codex"] = target
+	resolver := func(string) (WorkflowDefinition, error) { return definition, nil }
+	result, err := SetupWorkflowWithProvider(base.KnowledgePath, resolver, "speckit", "codex")
+	var failure WorkflowFailure
+	if !errors.As(err, &failure) || failure.Code != "agent-integration-failed" || result.State != WorkflowConfigured {
+		t.Fatalf("result=%#v error=%v", result, err)
+	}
+	manifest := readManifestJSON(t, filepath.Dir(base.KnowledgePath))
+	if string(manifest["workflow"]) == "" {
+		t.Fatal("valid workflow was not declared")
+	}
+	before := readText(t, filepath.Join(base.KnowledgePath, "cerne.json"))
+	_, err = SetupWorkflowWithProvider(base.KnowledgePath, resolver, "openspec", "")
+	if !errors.As(err, &failure) || failure.Code != "workflow-switch-unsupported" || readText(t, filepath.Join(base.KnowledgePath, "cerne.json")) != before {
+		t.Fatalf("switch refusal: %v", err)
+	}
+}
+
+func TestAdoptOpenSpecReusesValidLayout(t *testing.T) {
+	base, err := Init(t.TempDir(), "example", fakeInitRepository)
+	if err != nil {
+		t.Fatal(err)
+	}
+	definition := readyDefinition("openspec", "openspec/specs", "openspec", "openspec/config.yaml")
+	if err := definition.Setup(base.KnowledgePath); err != nil {
+		t.Fatal(err)
+	}
+	marker := filepath.Join(base.KnowledgePath, "openspec", "config.yaml")
+	before := readText(t, marker)
+	definition.Setup = func(string) error { t.Fatal("valid layout was run again"); return nil }
+	result, err := SetupWorkflowWithProvider(base.KnowledgePath, func(string) (WorkflowDefinition, error) { return definition, nil }, "openspec", "")
+	if err != nil || result.State != WorkflowUnchanged || readText(t, marker) != before {
+		t.Fatalf("result=%#v error=%v", result, err)
+	}
+	manifest := readManifestJSON(t, filepath.Dir(base.KnowledgePath))
+	var workflow map[string]string
+	if json.Unmarshal(manifest["workflow"], &workflow) != nil || workflow["provider"] != "openspec" {
+		t.Fatalf("manifest=%v", manifest)
+	}
+}
+
 func readyDefinition(provider, specs, root, marker string) WorkflowDefinition {
 	return WorkflowDefinition{
 		Provider: provider, Executor: "provider", CanonicalSpecs: specs,

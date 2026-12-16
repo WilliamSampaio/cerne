@@ -7,20 +7,24 @@ import (
 	"strings"
 
 	"github.com/WilliamSampaio/cerne-cli/internal/skillinstall"
+	"github.com/WilliamSampaio/cerne-cli/internal/workspace"
 )
 
-const skillHelp = `Instala o portfólio de skills do Cerne no perfil do agente.
+const skillHelp = `Instala o portfólio de skills do Cerne no workspace ancestral mais próximo por padrão.
 
 Uso:
-  cerne skill install <codex|claude|antigravity>
-  cerne skill install <codex|claude|antigravity> <cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish|ponytail>
+  cerne skill install <codex|claude|antigravity> [--global]
+  cerne skill install <codex|claude|antigravity> <cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish|ponytail> [--global]
   cerne skill install --help
   cerne skill --help
 
-Autorização:
-  Este comando é a autorização explícita para modificar somente o perfil do
-  usuário atual do agente informado. init, restore e workflow setup não
-  instalam skills por implicação.
+Destinos:
+  Por padrão, Claude Code usa <workspace>/.claude/skills; Codex e Antigravity
+  usam <workspace>/.agents/skills. Essas skills afetam só este projeto.
+  --global instala para todos os projetos: Claude Code usa ~/.claude/skills,
+  Codex ~/.codex/skills e Antigravity ~/.gemini/config/skills.
+  Se o agente já carrega uma cópia da máquina igual ou mais nova, o Cerne a usa.
+  Cópias mais antigas ou não reconhecidas impedem aquela skill.
 
 Pacote:
   Usa o pacote oficial cerne-skills incorporado ao binário, sem rede. O
@@ -38,26 +42,12 @@ Skill de terceiros:
   Sem o nome de uma skill, ela é instalada depois das oficiais; se falhar, as
   oficiais permanecem e o comando avisa em stderr com status 0. Pedida pelo
   nome, a falha retorna status 1.
-  ponytail 5.4.0 (MIT) muda como o agente escreve código em todos os seus projetos.
+  ponytail 5.4.0 (MIT) muda como o agente escreve código só neste projeto por padrão;
+  com --global afeta todos os seus projetos.
   Origem: https://github.com/DietrichGebert/ponytail
   "stop ponytail" a desliga nesta conversa. Excluir a pasta da skill a remove;
   instalar o portfólio novamente a traz de volta. Segue as mesmas regras de
   download fixado, integridade e cópias existentes.
-
-Destinos:
-  codex:  ~/.codex/skills/cerne-context
-  claude: ~/.claude/skills/cerne-context
-  codex:  ~/.codex/skills/cerne-product-discovery
-  claude: ~/.claude/skills/cerne-product-discovery
-  codex:  ~/.codex/skills/cerne-git-workflow
-  claude: ~/.claude/skills/cerne-git-workflow
-  antigravity: ~/.gemini/config/skills/cerne-git-workflow
-  codex:  ~/.codex/skills/repo-polish
-  claude: ~/.claude/skills/repo-polish
-  antigravity: ~/.gemini/config/skills/repo-polish
-  codex:  ~/.codex/skills/ponytail
-  claude: ~/.claude/skills/ponytail
-  antigravity: ~/.gemini/config/skills/ponytail
 
 Saídas:
   Sucesso e ajuda usam stdout. Falhas usam stderr.
@@ -73,7 +63,7 @@ Exemplos:
   cerne skill install claude cerne-product-discovery
   cerne skill install antigravity cerne-git-workflow
   cerne skill install claude repo-polish
-  cerne skill install claude ponytail
+  cerne skill install claude ponytail --global
 `
 
 func runSkill(args []string, stdout, stderr io.Writer, messages localizer) int {
@@ -81,24 +71,57 @@ func runSkill(args []string, stdout, stderr io.Writer, messages localizer) int {
 		fmt.Fprint(stdout, messages.text(messageSkillHelp))
 		return 0
 	}
-	if (len(args) != 2 && len(args) != 3) || args[0] != "install" || !skillinstall.SupportedRuntime(args[1]) {
+	if len(args) < 2 || args[0] != "install" {
 		fmt.Fprint(stderr, messages.text("skill.usage"))
 		return 2
 	}
+	global := false
+	var positionals []string
+	for _, arg := range args[1:] {
+		if arg == "--global" {
+			if global {
+				fmt.Fprint(stderr, messages.text("skill.usage"))
+				return 2
+			}
+			global = true
+		} else if strings.HasPrefix(arg, "-") {
+			fmt.Fprint(stderr, messages.text("skill.usage"))
+			return 2
+		} else {
+			positionals = append(positionals, arg)
+		}
+	}
+	if len(positionals) < 1 || len(positionals) > 2 || !skillinstall.SupportedRuntime(positionals[0]) {
+		fmt.Fprint(stderr, messages.text("skill.usage"))
+		return 2
+	}
+	agent := positionals[0]
 	skill := skillinstall.SkillName
-	if len(args) == 3 {
-		skill = args[2]
+	if len(positionals) == 2 {
+		skill = positionals[1]
 	}
-	if len(args) == 3 && !skillinstall.SupportsSkill(args[1], skill) {
+	if len(positionals) == 2 && !skillinstall.SupportsSkill(agent, skill) {
 		fmt.Fprint(stderr, messages.text("skill.usage"))
 		return 2
+	}
+	root := ""
+	if !global {
+		current, err := currentDirectory()
+		if err == nil {
+			root, _ = workspace.FindRoot(current)
+		}
+		if root == "" {
+			fmt.Fprint(stderr, messages.text("skill.workspace-required"))
+			return 1
+		}
 	}
 	skills := []string{skill}
-	if len(args) == 2 {
-		skills = skillinstall.SupportedSkills(args[1])
+	if len(positionals) == 1 {
+		skills = skillinstall.SupportedSkills(agent)
 	}
+	failed := false
 	for _, skill := range skills {
-		result, err := skillinstall.Install(args[1], skillinstall.Options{Skill: skill})
+		result, err := skillinstall.Install(agent, skillinstall.Options{Skill: skill, WorkspaceRoot: root})
 		entry, thirdParty := skillinstall.ThirdParty(skill)
 		if err != nil {
 			var failure skillinstall.Failure
@@ -111,14 +134,24 @@ func runSkill(args []string, stdout, stderr io.Writer, messages localizer) int {
 			text := messages.text(id)
 			if id == "skill.failure.existing-outdated" {
 				text = messages.text(id, result.Version, entry.Version, result.Destination)
+			} else if id == "skill.failure.machine-outdated-managed" {
+				text = messages.text(id, agent, skill)
 			}
-			if thirdParty && len(args) == 2 {
+			if thirdParty && len(positionals) == 1 {
 				// The official skills are already installed and do not depend on this origin.
 				_, detail, _ := strings.Cut(text, ": ")
-				fmt.Fprint(stderr, messages.text("skill.third-party.skipped", skill, detail, args[1], skill))
+				retrySkill := skill
+				if global {
+					retrySkill += " --global"
+				}
+				fmt.Fprint(stderr, messages.text("skill.third-party.skipped", skill, detail, agent, retrySkill))
 				continue
 			}
 			fmt.Fprint(stderr, text)
+			if len(positionals) == 1 {
+				failed = true
+				continue
+			}
 			return 1
 		}
 		switch result.Outcome {
@@ -126,6 +159,8 @@ func runSkill(args []string, stdout, stderr io.Writer, messages localizer) int {
 			fmt.Fprint(stdout, messages.text("skill.already", result.Skill))
 		case "available":
 			fmt.Fprint(stdout, messages.text("skill.available", result.Skill))
+		case "machine":
+			fmt.Fprint(stdout, messages.text("skill.machine", result.Skill))
 		case "upgraded":
 			fmt.Fprint(stdout, messages.text("skill.upgraded", result.Skill))
 		default:
@@ -134,9 +169,14 @@ func runSkill(args []string, stdout, stderr io.Writer, messages localizer) int {
 		fmt.Fprint(stdout, messages.text("skill.result", result.Runtime, result.Version, result.Destination))
 		if result.Outcome == "available" {
 			fmt.Fprint(stdout, messages.text("skill.available.note"))
+		} else if result.Outcome == "machine" {
+			// The machine copy is already loaded by this agent.
 		} else if thirdParty {
 			fmt.Fprint(stdout, messages.text("skill.third-party.source", entry.Origin, entry.License))
 		}
+	}
+	if failed {
+		return 1
 	}
 	return 0
 }

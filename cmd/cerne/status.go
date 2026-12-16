@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"strconv"
 	"strings"
 
@@ -83,18 +84,26 @@ func runStatus(args []string, stdout, stderr io.Writer, messages localizer) int 
 	if workflow := workspace.Context(current, workflowexec.Describe).Workflow; workflow != nil {
 		state = workflow.State
 	}
-	renderStatus(stdout, report, nextCommand(state), messages)
+	next := nextCommand(state)
+	if home, err := os.UserHomeDir(); err == nil && layoutEnabled(stdout) {
+		if situation, err := readSetupSituation(current, home, setupLookPath); err == nil {
+			next, _ = suggestedStep(situation, current, string(messages.language) == "pt-BR")
+		}
+	}
+	renderStatus(stdout, report, next, messages)
 	return 0
 }
 
 func renderStatus(stdout io.Writer, report workspace.WorkspaceReport, next string, messages localizer) {
-	if !layoutEnabled(stdout) {
-		renderStatusPlain(stdout, report, messages)
-	} else {
+	if layoutEnabled(stdout) {
 		renderStatusStyled(stdout, report, messages)
+		fmt.Fprintln(stdout)
+		fmt.Fprintln(stdout, nextStep(stdout, next, ""))
+		return
 	}
+	renderStatusPlain(stdout, report, messages)
 	fmt.Fprintln(stdout)
-	fmt.Fprint(stdout, messages.text("status.next", styledText(stdout, next, ansiBold)))
+	fmt.Fprint(stdout, messages.text("status.next", next))
 }
 
 // statusRepositoryLabel devolve o rótulo traduzido de knowledge e source; para um repositório
@@ -129,37 +138,40 @@ func renderStatusPlain(stdout io.Writer, report workspace.WorkspaceReport, messa
 }
 
 func renderStatusStyled(stdout io.Writer, report workspace.WorkspaceReport, messages localizer) {
-	project := strings.TrimSuffix(messages.text("status.project", report.ProjectName), "\n")
-	fmt.Fprintln(stdout, styledText(stdout, project, ansiBold))
-	fmt.Fprintln(stdout, strings.TrimSuffix(messages.text("status.workspace", report.Root), "\n\n"))
+	fmt.Fprintln(stdout, heading(stdout, report.ProjectName, report.Root))
 
 	width := columnWidth([]string{
 		messages.text("status.label.path"),
 		messages.text("status.label.branch"),
-		messages.text("status.label.commit"),
 		messages.text("status.label.state"),
-		messages.text("status.label.modified"),
-		messages.text("status.label.staged"),
-		messages.text("status.label.untracked"),
 	})
-
-	for index, repository := range report.Repositories {
-		if index > 0 {
-			fmt.Fprintln(stdout)
+	for _, repository := range report.Repositories {
+		field := func(label messageID, value string) {
+			fmt.Fprintln(stdout, "  "+alignedField(stdout, messages.text(label), width, value))
 		}
-		fmt.Fprintln(stdout, sectionRule(stdout, statusRepositoryLabel(messages, repository.Name)))
+		fmt.Fprintln(stdout)
+		fmt.Fprintln(stdout, sectionTitle(stdout, statusRepositoryLabel(messages, repository.Name)))
 		branch, commit := statusBranchCommit(repository, messages)
-		stateSeverity := repositorySeverity(repository.State)
-		stateIcon := colorizeIcon(stdout, symbol(stateSeverity), severityColor(stateSeverity))
-		stateLabel := stateIcon + " " + messages.text(messageID("status.state."+repository.State))
-
-		fmt.Fprintln(stdout, alignedField(stdout, messages.text("status.label.path"), width, repository.Path))
-		fmt.Fprintln(stdout, alignedField(stdout, messages.text("status.label.branch"), width, branch))
-		fmt.Fprintln(stdout, alignedField(stdout, messages.text("status.label.commit"), width, commit))
-		fmt.Fprintln(stdout, alignedField(stdout, messages.text("status.label.state"), width, stateLabel))
-		fmt.Fprintln(stdout, alignedField(stdout, messages.text("status.label.modified"), width, strconv.Itoa(repository.ModifiedCount)))
-		fmt.Fprintln(stdout, alignedField(stdout, messages.text("status.label.staged"), width, strconv.Itoa(repository.StagedCount)))
-		fmt.Fprintln(stdout, alignedField(stdout, messages.text("status.label.untracked"), width, strconv.Itoa(repository.UntrackedCount)))
+		field("status.label.path", repository.Path)
+		field("status.label.branch", branch+" "+styledText(stdout, commit, ansiDim))
+		state := mark(stdout, symbol(repositorySeverity(repository.State))) + " " + messages.text(messageID("status.state."+repository.State))
+		var counts []string
+		for _, count := range []struct {
+			label messageID
+			value int
+		}{
+			{"status.label.modified", repository.ModifiedCount},
+			{"status.label.staged", repository.StagedCount},
+			{"status.label.untracked", repository.UntrackedCount},
+		} {
+			if count.value > 0 {
+				counts = append(counts, strings.ToLower(messages.text(count.label))+": "+strconv.Itoa(count.value))
+			}
+		}
+		if len(counts) > 0 {
+			state += " (" + strings.Join(counts, ", ") + ")"
+		}
+		field("status.label.state", state)
 	}
 }
 

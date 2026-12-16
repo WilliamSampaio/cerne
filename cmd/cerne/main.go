@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 
 	"github.com/WilliamSampaio/cerne-cli/internal/filecheck"
 	"github.com/WilliamSampaio/cerne-cli/internal/gitexec"
@@ -25,6 +26,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		home, _ := os.UserHomeDir()
 		return runTriageHook(args[2:], os.Stdin, stdout, home)
 	}
+	stderr = presentDiagnostics(stderr)
 	languageValue, commandArgs, valid := parseGlobalLanguage(args)
 	if !valid {
 		fmt.Fprint(stderr, (localizer{language: localization.Default}).text(messageInvalidGlobalOption))
@@ -62,11 +64,23 @@ func runLocalized(args []string, stdout, stderr io.Writer, messages localizer, h
 		return 0
 	}
 	if len(args) == 0 {
+		if setupIsTerminal(stdout) {
+			return runHome(stdout, stderr, messages, home)
+		}
 		return commandUsageError(stderr, messages, "command.missing")
 	}
+	stdout = presentResults(stdout, args, messages)
 	switch args[0] {
+	case "setup":
+		return runSetup(args[1:], stdout, stderr, messages, home)
 	case "init":
-		return runInit(args[1:], stdout, stderr, messages)
+		status := runInit(args[1:], stdout, stderr, messages)
+		if parsed, ok := parseInitArgs(args[1:]); ok && status == 0 {
+			if current, err := currentDirectory(); err == nil {
+				suggestSetup(stdout, filepath.Join(current, parsed.Name), messages)
+			}
+		}
+		return status
 	case "restore":
 		return runRestore(args[1:], stdout, stderr, messages)
 	case "doctor":

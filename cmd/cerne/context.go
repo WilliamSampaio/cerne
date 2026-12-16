@@ -161,16 +161,17 @@ func renderContextStyled(stdout io.Writer, report workspace.ContextReport, messa
 	if report.Workspace != nil && report.Workspace.Name != "" {
 		title = report.Workspace.Name
 	}
-	fmt.Fprintln(stdout, sectionRule(stdout, title))
-	fmt.Fprintln(stdout, alignedField(stdout, "Status", width, contextStatus(messages, report.Status)))
+	fmt.Fprintln(stdout, heading(stdout, title, ""))
+	fmt.Fprintln(stdout)
+	fmt.Fprintln(stdout, "  "+alignedField(stdout, "Status", width, contextStatus(messages, report.Status)))
 	if report.Workspace != nil {
-		fmt.Fprintln(stdout, alignedField(stdout, "Root", width, report.Workspace.Root))
+		fmt.Fprintln(stdout, "  "+alignedField(stdout, "Root", width, report.Workspace.Root))
 	}
 
 	if report.Knowledge != nil {
 		fmt.Fprintln(stdout)
-		fmt.Fprintln(stdout, sectionRule(stdout, "Knowledge"))
-		fmt.Fprintln(stdout, alignedField(stdout, messages.text("status.label.path"), width, report.Knowledge.Path))
+		fmt.Fprintln(stdout, sectionTitle(stdout, "Knowledge"))
+		fmt.Fprintln(stdout, "  "+alignedField(stdout, messages.text("status.label.path"), width, report.Knowledge.Path))
 		contextStyledField(stdout, messages, "context.label.product", width, report.Knowledge.ProductPath)
 		contextStyledField(stdout, messages, "context.label.specs", width, report.Knowledge.SpecsPath)
 		contextStyledField(stdout, messages, "context.label.decisions", width, report.Knowledge.DecisionsPath)
@@ -179,23 +180,23 @@ func renderContextStyled(stdout io.Writer, report workspace.ContextReport, messa
 
 	if report.Source != nil {
 		fmt.Fprintln(stdout)
-		fmt.Fprintln(stdout, sectionRule(stdout, "Source"))
-		fmt.Fprintln(stdout, alignedField(stdout, messages.text("status.label.path"), width, report.Source.Path))
+		fmt.Fprintln(stdout, sectionTitle(stdout, "Source"))
+		fmt.Fprintln(stdout, "  "+alignedField(stdout, messages.text("status.label.path"), width, report.Source.Path))
 		location := messages.text("context.location.outside")
 		if report.Source.InsideWorkspace {
 			location = messages.text("context.location.inside")
 		}
-		fmt.Fprintln(stdout, alignedField(stdout, messages.text("context.label.location"), width, location))
+		fmt.Fprintln(stdout, "  "+alignedField(stdout, messages.text("context.label.location"), width, location))
 	}
 
 	if report.Workflow != nil {
 		fmt.Fprintln(stdout)
-		fmt.Fprintln(stdout, sectionRule(stdout, "Workflow"))
+		fmt.Fprintln(stdout, sectionTitle(stdout, "Workflow"))
 		if !report.Workflow.Declared {
-			fmt.Fprintln(stdout, styledText(stdout, messages.text("context.workflow.unset"), ansiDim))
+			fmt.Fprintln(stdout, "  "+styledText(stdout, messages.text("context.workflow.unset"), ansiDim))
 		} else {
 			line := report.Workflow.Provider + " (" + contextWorkflowState(messages, report.Workflow.State) + ")"
-			fmt.Fprintln(stdout, styledText(stdout, line, ansiDim))
+			fmt.Fprintln(stdout, "  "+line)
 		}
 	}
 
@@ -207,14 +208,14 @@ func renderContextStyled(stdout io.Writer, report workspace.ContextReport, messa
 		if problem.Severity == "warning" {
 			symbol = "!"
 		}
-		fmt.Fprint(stdout, messages.text("context.problem", symbol, contextComponent(messages, problem.Component), contextProblemDetail(messages, problem.Code)))
-		fmt.Fprint(stdout, messages.text("context.correction", contextProblemCorrection(messages, problem.Code)))
+		fmt.Fprint(stdout, messages.text("context.problem", mark(stdout, symbol), contextComponent(messages, problem.Component), contextProblemDetail(messages, problem.Code)))
+		fmt.Fprintln(stdout, "  "+mark(stdout, "›")+" "+contextProblemCorrection(messages, problem.Code))
 	}
 }
 
 func contextStyledField(output io.Writer, messages localizer, label messageID, width int, path string) {
 	if path != "" {
-		fmt.Fprintln(output, alignedField(output, messages.text(label), width, path))
+		fmt.Fprintln(output, "  "+alignedField(output, messages.text(label), width, path))
 	}
 }
 

@@ -123,6 +123,28 @@ func TestRunCompletesAndAuditsWithoutContent(t *testing.T) {
 	}
 }
 
+func TestRunOffersSkillsAsReferencesAndAuditsNames(t *testing.T) {
+	fixture := newRunFixture(t)
+	directory := filepath.Join(fixture.request.Workspace.Root, ".agents", "skills", "ponytail")
+	file := filepath.Join(directory, "SKILL.md")
+	fixture.request.Skills = map[string][]SkillOffer{"codex": {{Name: "ponytail", Description: "Code writing guidance", Path: file, Directory: directory, Files: []string{file}}}}
+	if _, err := fixture.run(); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(fixture.received.References, []string{directory, file}) {
+		t.Fatalf("references = %v", fixture.received.References)
+	}
+	for _, part := range []string{"# Available Cerne skills", "ponytail: Code writing guidance", filepath.Join(directory, "SKILL.md"), "Read a skill only when its description fits the task", "not documentation"} {
+		if !strings.Contains(fixture.received.Task, part) {
+			t.Fatalf("task missing %q", part)
+		}
+	}
+	audit := fixture.audits(t)[0]
+	if !strings.Contains(audit, `"skills": [`) || !strings.Contains(audit, `"ponytail"`) || strings.Contains(audit, directory) {
+		t.Fatalf("audit = %s", audit)
+	}
+}
+
 func TestComposeTaskKnowledgeReferencePrecedence(t *testing.T) {
 	const sentence = "The references in knowledge are the project rules and prevail over code and comments; report any disagreement."
 	for _, test := range []struct {

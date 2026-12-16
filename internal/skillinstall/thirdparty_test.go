@@ -75,6 +75,26 @@ func TestInstallThirdPartySkill(t *testing.T) {
 	}
 }
 
+func TestOffersPinnedThirdPartyWorkspaceCopy(t *testing.T) {
+	origin := thirdPartyOrigin(t)
+	origin.pin(t, "1.0.0", map[string]string{"SKILL.md": "---\nname: repo-polish\ndescription: Review repository presentation.\n---\n", "LICENSE": "MIT\n"})
+	home, root := t.TempDir(), t.TempDir()
+	installed, err := Install("claude", Options{HomeDir: home, WorkspaceRoot: root, Skill: RepoPolishSkill})
+	if err != nil {
+		t.Fatal(err)
+	}
+	offers := Offers(home, root, "codex")
+	if len(offers) != 1 || offers[0].Name != RepoPolishSkill || offers[0].Description != "Review repository presentation." {
+		t.Fatalf("offers = %+v", offers)
+	}
+	if err := os.WriteFile(filepath.Join(installed.Destination, "SKILL.md"), []byte("changed"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := Offers(home, root, "codex"); len(got) != 0 {
+		t.Fatalf("tampered offered: %+v", got)
+	}
+}
+
 func TestThirdPartyFailuresPreserveDestination(t *testing.T) {
 	origin := thirdPartyOrigin(t)
 	origin.pin(t, "1.0.0", map[string]string{"SKILL.md": "one\n", "LICENSE": "MIT\n"})

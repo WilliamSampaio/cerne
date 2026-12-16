@@ -1,6 +1,9 @@
 package main
 
 import (
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"reflect"
 	"strings"
 	"testing"
@@ -8,6 +11,55 @@ import (
 	"github.com/WilliamSampaio/cerne-cli/internal/delegation"
 	"github.com/WilliamSampaio/cerne-cli/internal/localization"
 )
+
+func TestCommandListsCoverDispatcher(t *testing.T) {
+	file, err := parser.ParseFile(token.NewFileSet(), "main.go", nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var commands []string
+	ast.Inspect(file, func(node ast.Node) bool {
+		function, ok := node.(*ast.FuncDecl)
+		if !ok || function.Name.Name != "runLocalized" {
+			return true
+		}
+		ast.Inspect(function.Body, func(node ast.Node) bool {
+			statement, ok := node.(*ast.CaseClause)
+			if !ok || len(statement.List) != 1 {
+				return true
+			}
+			if literal, ok := statement.List[0].(*ast.BasicLit); ok && literal.Kind == token.STRING {
+				commands = append(commands, strings.Trim(literal.Value, `"`))
+			}
+			return true
+		})
+		return false
+	})
+	if len(commands) != len(topLevelCompletionItems) {
+		t.Fatalf("dispatcher=%v completion=%v", commands, topLevelCompletionItems)
+	}
+	for _, language := range []localization.Language{localization.English, localization.PortugueseBrazil} {
+		catalog := messageCatalogs[language]
+		help := catalog[messageGlobalHelp]
+		for _, command := range commands {
+			if !strings.Contains(help, "\n  "+command+" ") {
+				t.Errorf("%s help lacks %s", language, command)
+			}
+			for _, key := range []messageID{"command.missing", "command.unknown"} {
+				if !strings.Contains(catalog[key], "|"+command+"|") && !strings.Contains(catalog[key], "<"+command+"|") && !strings.Contains(catalog[key], "|"+command+">") {
+					t.Errorf("%s %s lacks %s", language, key, command)
+				}
+			}
+			found := false
+			for _, item := range topLevelCompletionItems {
+				found = found || item.name == command
+			}
+			if !found {
+				t.Errorf("completion lacks %s", command)
+			}
+		}
+	}
+}
 
 func TestMessageCatalogsHaveIdenticalKeys(t *testing.T) {
 	english := messageCatalogs[localization.English]

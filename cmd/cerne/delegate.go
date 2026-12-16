@@ -7,12 +7,14 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
 	"github.com/WilliamSampaio/cerne-cli/internal/delegation"
+	"github.com/WilliamSampaio/cerne-cli/internal/skillinstall"
 )
 
 func runDelegate(args []string, stdout, stderr io.Writer, messages localizer, home string) int {
@@ -62,6 +64,12 @@ func delegateStage(request delegation.Request, stderr io.Writer, messages locali
 	if err != nil {
 		return delegation.StepResult{}, err
 	}
+	request.Skills = map[string][]delegation.SkillOffer{}
+	for _, name := range skillOfferRuntimes(settings) {
+		for _, offer := range skillinstall.Offers(request.Home, request.Workspace.Root, name) {
+			request.Skills[name] = append(request.Skills[name], delegation.SkillOffer{Name: offer.Name, Description: offer.Description, Path: offer.Path, Directory: offer.Directory, Files: offer.Files})
+		}
+	}
 	definitions, err := loadDefinitions(request.Home, settings)
 	if err != nil {
 		return delegation.StepResult{}, err
@@ -74,6 +82,16 @@ func delegateStage(request delegation.Request, stderr io.Writer, messages locali
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
 	return delegation.Run(ctx, request, definitions, settings, delegationRuntime(settings), inspect)
+}
+
+func skillOfferRuntimes(settings delegation.Settings) []string {
+	runtimes := []string{"claude", "codex", "antigravity"}
+	for name := range settings.Runtimes {
+		if !slices.Contains(runtimes, name) {
+			runtimes = append(runtimes, name)
+		}
+	}
+	return runtimes
 }
 
 func parseDelegateArgs(args []string) (request delegation.Request, taskFile string, ok bool) {

@@ -276,6 +276,7 @@ func runTriageStatus(stdout, stderr io.Writer, messages localizer, home string) 
 	if err != nil {
 		return renderDelegationFailure(stderr, messages, err)
 	}
+	listTitle(stdout, messages, "triage.status.title")
 	fmt.Fprint(stdout, messages.text("triage.status.chats"))
 	width := columnWidth(chathook.Chats)
 	for _, chat := range chathook.Chats {

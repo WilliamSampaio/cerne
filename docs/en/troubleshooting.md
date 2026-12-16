@@ -20,6 +20,16 @@ cerne --version
 
 For `error: Git is unavailable`, install Git and make sure `git --version` works in the same shell.
 
+## `cerne setup` needs a terminal
+
+The assistant asks questions, so it is refused in scripts, pipes, and CI. Use the commands listed in the
+message, described in [step by step without the assistant](getting-started.md#step-by-step-without-the-assistant).
+
+## `cerne setup` says that cerne is not in `PATH`
+
+The chat calls `cerne` on every message, so triage needs it in `PATH`. Add the folder shown in the message to
+your shell startup file, open a new terminal, and run `cerne setup` again.
+
 ## Workspace not found
 
 `error: Cerne workspace not found` means the current directory is not inside a workspace that
@@ -88,6 +98,17 @@ knowledge/runs/source-clone.json
 Then either associate a valid local source or remove the incomplete workspace manually after
 confirming it contains nothing you need. `init` has no resume mode.
 
+## Updating projects from an older version
+
+Install the new version, then run this at the root of each project:
+
+```sh
+cerne setup
+```
+
+It shows what is outdated and updates it after you confirm. If the manifest was converted, review and commit
+`cerne.json` in the knowledge repository. From then on, everyone in that workspace needs Cerne 0.16.0 or newer.
+
 ## The manifest uses the previous format
 
 Commands that report `manifest uses the previous format` need the manifest to be converted once. Run
@@ -126,6 +147,17 @@ recovery.
 `error: the embedded official cerne-skills package is unavailable` means the embedded package could not
 be materialized or validated. Check access to the system temporary directory and reinstall Cerne before
 retrying `cerne skill install <codex|claude|antigravity>`.
+
+## The machine skill is outdated
+
+`cerne skill install` installs in the workspace, but Claude Code would keep using the older copy of your home
+folder. Update that copy with the command shown in the correction, or let `cerne setup` do it:
+
+```sh
+cerne skill install claude cerne-context --global
+```
+
+If Cerne did not install that copy, update or move it yourself.
 
 ## Triage is installed in Codex but has never acted
 

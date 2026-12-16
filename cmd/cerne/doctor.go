@@ -101,7 +101,7 @@ func renderDiagnosisPlain(stdout io.Writer, diagnosis workspace.Diagnosis, messa
 }
 
 func renderDiagnosisStyled(stdout io.Writer, diagnosis workspace.Diagnosis, messages localizer) {
-	fmt.Fprintln(stdout, sectionRule(stdout, "doctor"))
+	fmt.Fprintln(stdout, heading(stdout, messages.text("doctor.title"), ""))
 	fmt.Fprintln(stdout)
 
 	labels := make([]string, len(diagnosis.Checks))
@@ -113,18 +113,16 @@ func renderDiagnosisStyled(stdout io.Writer, diagnosis workspace.Diagnosis, mess
 	for _, check := range diagnosis.Checks {
 		label, detail, correction := localizedCheck(messages, check)
 		icon := colorizeIcon(stdout, symbol(check.Severity), severityColor(check.Severity))
-		fmt.Fprintln(stdout, icon+" "+alignedField(stdout, label, width, detail))
+		fmt.Fprintln(stdout, "  "+icon+" "+alignedField(stdout, label, width, detail))
 		if check.Correction != "" {
-			corrText := strings.TrimSuffix(strings.TrimPrefix(messages.text("diagnosis.correction", correction), "; "), "\n")
-			fmt.Fprintln(stdout, "    "+styledText(stdout, corrText, ansiDim))
+			fmt.Fprintln(stdout, "    "+mark(stdout, "›")+" "+correction)
 		}
 	}
 
 	fmt.Fprintln(stdout)
-	fmt.Fprintln(stdout, shortRule())
-	fmt.Fprintln(stdout)
 	summary := strings.TrimSuffix(diagnosisSummary(diagnosis.Status, messages), "\n")
-	fmt.Fprintln(stdout, styledText(stdout, summary, ansiBold))
+	severity := map[workspace.Status]workspace.Severity{workspace.Invalid: workspace.Error, workspace.Warnings: workspace.Warning}[diagnosis.Status]
+	fmt.Fprintln(stdout, mark(stdout, symbol(severity))+" "+styledText(stdout, summary, ansiBold))
 }
 
 func diagnosisSummary(status workspace.Status, messages localizer) string {

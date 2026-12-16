@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -41,6 +42,7 @@ const (
 type WorkflowResult struct {
 	ProjectName   string
 	KnowledgePath string
+	LayoutPath    string
 	Provider      string
 	Executor      string
 	State         WorkflowState
@@ -117,11 +119,24 @@ func SetupWorkflow(start string, resolve WorkflowResolver) (WorkflowResult, erro
 }
 
 func SetupWorkflowWithRuntime(start string, resolve WorkflowResolver, agent string) (WorkflowResult, error) {
+	return setupWorkflow(start, resolve, "", agent)
+}
+
+// SetupWorkflowWithProvider declares a workflow only after its layout is valid.
+func SetupWorkflowWithProvider(start string, resolve WorkflowResolver, provider, agent string) (WorkflowResult, error) {
+	return setupWorkflow(start, resolve, provider, agent)
+}
+
+func setupWorkflow(start string, resolve WorkflowResolver, provider, agent string) (WorkflowResult, error) {
 	root, manifestPath, err := locateWorkspace(start)
 	if err != nil {
 		return WorkflowResult{}, workflowFailure("workspace-not-found", "workspace Cerne não localizado", "crie um workspace com cerne init <nome-do-projeto> ou restaure um com cerne restore <origem-knowledge> --clone <origem-source>")
 	}
-	data, err := readManifest(manifestPath)
+	initial, readErr := os.ReadFile(manifestPath)
+	data, err := parseManifest(initial)
+	if readErr != nil {
+		err = readErr
+	}
 	if errors.Is(err, errManifestOutdated) {
 		return WorkflowResult{}, workflowFailure("manifest-outdated", manifestOutdatedCause, manifestOutdatedCorrection)
 	}
@@ -129,18 +144,60 @@ func SetupWorkflowWithRuntime(start string, resolve WorkflowResolver, agent stri
 		return WorkflowResult{}, workflowFailure("manifest-invalid", "manifesto ausente ou inválido", "corrija ou restaure knowledge/cerne.json")
 	}
 	if !data.WorkflowDeclared {
-		return WorkflowResult{}, workflowFailure("workflow-not-configured", "workflow não configurado no manifesto", "crie um novo workspace com \"cerne init <project-name> --workflow <speckit|openspec>\"")
+		if provider == "" {
+			return WorkflowResult{}, workflowFailure("workflow-not-configured", "workflow não configurado no manifesto", "execute cerne workflow setup --provider <speckit|openspec> neste workspace")
+		}
+	} else if provider != "" && provider != data.WorkflowProvider {
+		return WorkflowResult{}, workflowFailure("workflow-switch-unsupported", data.WorkflowProvider, "")
+	} else {
+		provider = data.WorkflowProvider
 	}
 	knowledge := filepath.Join(root, "knowledge")
 	source, sourceErr := validateSourcePath(knowledge, data.Source)
 	if regularDir(knowledge) != nil || sourceErr != nil || regularDir(source) != nil || samePath(knowledge, source) || containsPath(knowledge, source) || containsPath(source, knowledge) {
 		return WorkflowResult{}, workflowFailure("workspace-invalid", "workspace Cerne inválido", "execute cerne doctor e corrija o workspace antes do setup")
 	}
-	definition, err := resolve(data.WorkflowProvider)
+	definition, err := resolve(provider)
 	if err != nil {
-		return WorkflowResult{}, workflowFailure("workflow-unsupported", "workflow declarado não é suportado", "use speckit ou openspec em um novo workspace")
+		return WorkflowResult{}, workflowFailure("workflow-unsupported", "workflow declarado não é suportado", "atualize o Cerne para uma versão compatível com o workflow declarado")
 	}
-	result, err := applyWorkflow(knowledge, definition, "setup", "workflow setup", agent)
+	if !data.WorkflowDeclared && !definition.Available {
+		return WorkflowResult{}, workflowFailure("workflow-executor-missing", definition.Executor, provider)
+	}
+	prepareAgent := agent
+	if !data.WorkflowDeclared {
+		prepareAgent = ""
+	}
+	result, err := applyWorkflow(knowledge, definition, "setup", "workflow setup", prepareAgent)
+	if err == nil && !data.WorkflowDeclared && result.State != WorkflowPending {
+		current, readErr := os.ReadFile(manifestPath)
+		if readErr != nil || !bytes.Equal(current, initial) {
+			return result, workflowFailure("manifest-changed", "manifesto alterado durante a preparação", "preserve a edição e revise a estrutura criada em "+result.LayoutPath)
+		}
+		edit, editErr := readEditableManifest(manifestPath)
+		if editErr != nil {
+			return result, workflowFailure("manifest-update-failed", "manifesto não pode ser atualizado", "verifique knowledge/cerne.json e repita o comando")
+		}
+		current, readErr = os.ReadFile(manifestPath)
+		if readErr != nil || !bytes.Equal(current, initial) {
+			return result, workflowFailure("manifest-changed", "manifesto alterado durante a preparação", "preserve a edição e revise a estrutura criada em "+result.LayoutPath)
+		}
+		edit.raw["workflow"] = json.RawMessage(`{"provider":` + string(rawString(provider)) + `}`)
+		content, encodeErr := edit.encode()
+		if encodeErr != nil {
+			return result, workflowFailure("manifest-update-failed", "manifesto não pode ser atualizado", "verifique knowledge/cerne.json e repita o comando")
+		}
+		writeErr := writeManifestAtomically(manifestPath, content, initial)
+		if errors.Is(writeErr, errManifestChanged) {
+			return result, workflowFailure("manifest-changed", "manifesto alterado durante a preparação", "preserve a edição e revise a estrutura criada em "+result.LayoutPath)
+		}
+		if writeErr != nil {
+			return result, workflowFailure("manifest-update-failed", "manifesto não pode ser atualizado", "verifique knowledge/cerne.json e repita o comando")
+		}
+		if agent != "" {
+			result, err = applyRuntimeDiscovery(result, knowledge, definition, agent)
+		}
+	}
 	result.ProjectName = data.Name
 	return result, err
 }
@@ -151,6 +208,7 @@ func applyWorkflow(knowledge string, definition WorkflowDefinition, operation, a
 	if err != nil {
 		return result, workflowFailure("workflow-definition-invalid", "definição de workflow inválida", "atualize o Cerne e tente novamente")
 	}
+	result.LayoutPath = root
 	state, err := workflowLayout(root, marker)
 	if err != nil {
 		return result, workflowFailure("workflow-layout-invalid", "estrutura do workflow inválida ou parcial", "resolva manualmente a estrutura parcial antes de tentar novamente")
