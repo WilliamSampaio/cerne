@@ -34,7 +34,11 @@ if test "\${1:-}" = "--platform"; then
   exit 0
 fi
 if test "\${1:-}" = "skill" && test "\${2:-}" = "install"; then
-  echo "skill \${3:-}"
+  if test "\${3:-}" = "--help"; then
+    if test "$version" = "v1.2.4" || test "$version" = "v1.2.11"; then echo 'usage: skill install [--global]'; else echo 'usage: skill install'; fi
+    exit 0
+  fi
+  echo "skill \${3:-} \${4:-}"
   exit $skill_status
 fi
 exit 2
@@ -112,6 +116,8 @@ done
 cp "$work/release/download/v1.2.3/"* "$work/release/latest/download/"
 mkdir -p "$work/release/download/v1.2.4"
 make_asset v1.2.4 linux amd64 "$work/release/download/v1.2.4" 1
+mkdir -p "$work/release/download/v1.2.11"
+make_asset v1.2.11 linux amd64 "$work/release/download/v1.2.11"
 mkdir -p "$work/release/download/v1.2.3-rc.1"
 make_asset v1.2.3-rc.1 linux amd64 "$work/release/download/v1.2.3-rc.1"
 mkdir -p "$work/release/download/v1.2.5" "$work/release/download/v1.2.6" "$work/release/download/v1.2.7" "$work/release/download/v1.2.8" "$work/release/download/v1.2.9" "$work/release/download/v1.2.10"
@@ -215,6 +221,8 @@ grep -- '--https-only' "$root/install.sh" >/dev/null
 
 run_install --version v1.2.3 --runtime codex >"$work/install-runtime"
 grep 'skill codex' "$work/install-runtime" >/dev/null
+run_install --version v1.2.11 --runtime codex >"$work/install-runtime-global"
+grep 'skill codex --global' "$work/install-runtime-global" >/dev/null
 run_install --version v1.2.3 --runtime claude >"$work/install-runtime-claude"
 grep 'skill claude' "$work/install-runtime-claude" >/dev/null
 run_install --version v1.2.3 --runtime antigravity >"$work/install-runtime-antigravity"
@@ -229,6 +237,7 @@ if run_install --version v1.2.4 --runtime codex >"$work/install-skill-fail" 2>/d
 	exit 1
 fi
 grep 'cerne v1.2.4' "$work/install-skill-fail" >/dev/null
+grep 'skill codex --global' "$work/install-skill-fail" >/dev/null
 
 if run_install --runtime unknown >/dev/null 2>/dev/null; then
 	echo "expected unsupported runtime failure" >&2

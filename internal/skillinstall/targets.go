@@ -70,6 +70,18 @@ func TargetPath(home, runtime string, skill ...string) (string, error) {
 	return target, nil
 }
 
+// WorkspacePath is the copy loaded when an agent opens the workspace root.
+func WorkspacePath(root, runtime, skill string) (string, error) {
+	if !SupportsSkill(runtime, skill) {
+		return "", ErrInvalidAgent
+	}
+	folder := ".agents"
+	if runtime == "claude" {
+		folder = ".claude"
+	}
+	return filepath.Join(root, folder, "skills", skill), nil
+}
+
 func pathInside(parent, child string) (bool, error) {
 	parent, err := filepath.Abs(parent)
 	if err != nil {

@@ -313,7 +313,14 @@ case ":$PATH:" in
 esac
 
 if test -n "$runtime"; then
-	if "$target" skill install "$runtime"; then
+	# The installed binary may predate workspace skills. Help is read-only.
+	if "$target" skill install --help 2>/dev/null | grep -q -- '--global'; then
+		if "$target" skill install "$runtime" --global; then
+			printf 'skill installed for: %s\n' "$runtime"
+		else
+			fail "cerne was installed, but skill installation failed for $runtime"
+		fi
+	elif "$target" skill install "$runtime"; then
 		printf 'skill installed for: %s\n' "$runtime"
 	else
 		fail "cerne was installed, but skill installation failed for $runtime"

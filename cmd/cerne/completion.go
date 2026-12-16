@@ -160,7 +160,7 @@ const bashCompletionTemplate = `_cerne_completions() {
       "workflow setup") COMPREPLY=( $(compgen -W "--provider --runtime" -- "${COMP_WORDS[3]}") ) ;;
       "config set"|"config get"|"config unset") COMPREPLY=( $(compgen -W "%s" -- "${COMP_WORDS[3]}") ) ;;
       "origin set"|"origin unset") COMPREPLY=( $(compgen -W "%s" -- "${COMP_WORDS[3]}") ) ;;
-      "skill install") COMPREPLY=( $(compgen -W "%s" -- "${COMP_WORDS[3]}") ) ;;
+      "skill install") COMPREPLY=( $(compgen -W "%s --global" -- "${COMP_WORDS[3]}") ) ;;
       "triage install"|"triage uninstall") COMPREPLY=( $(compgen -W "%s" -- "${COMP_WORDS[3]}") ) ;;
       "pipeline show") COMPREPLY=( $(compgen -W "%s" -- "${COMP_WORDS[3]}") ) ;;
       "pipeline role"|"runtime set"|"runtime unset") COMPREPLY=( $(compgen -W "%s" -- "${COMP_WORDS[3]}") ) ;;
@@ -177,8 +177,8 @@ const bashCompletionTemplate = `_cerne_completions() {
       COMPREPLY=( $(compgen -W "%s" -- "${COMP_WORDS[4]}") )
     elif [ "${COMP_WORDS[1]}" = "skill" ] && [ "${COMP_WORDS[2]}" = "install" ]; then
       case "${COMP_WORDS[3]}" in
-        antigravity) COMPREPLY=( $(compgen -W "%s" -- "${COMP_WORDS[4]}") ) ;;
-        codex|claude) COMPREPLY=( $(compgen -W "%s" -- "${COMP_WORDS[4]}") ) ;;
+        antigravity) COMPREPLY=( $(compgen -W "%s --global" -- "${COMP_WORDS[4]}") ) ;;
+        codex|claude) COMPREPLY=( $(compgen -W "%s --global" -- "${COMP_WORDS[4]}") ) ;;
       esac
     elif [ "${COMP_WORDS[1]}" = "runtime" ] && [ "${COMP_WORDS[2]}" = "set" ]; then
       COMPREPLY=( $(compgen -W "%s" -- "${COMP_WORDS[4]}") )
@@ -186,6 +186,9 @@ const bashCompletionTemplate = `_cerne_completions() {
   fi
   if [ "$COMP_CWORD" -eq 5 ] && [ "${COMP_WORDS[1]}" = "workflow" ] && [ "${COMP_WORDS[2]}" = "setup" ]; then
     COMPREPLY=( $(compgen -W "--provider --runtime" -- "${COMP_WORDS[5]}") )
+  fi
+  if [ "$COMP_CWORD" -eq 5 ] && [ "${COMP_WORDS[1]}" = "skill" ] && [ "${COMP_WORDS[2]}" = "install" ]; then
+    COMPREPLY=( $(compgen -W "--global" -- "${COMP_WORDS[5]}") )
   fi
   if [ "$COMP_CWORD" -eq 6 ] && [ "${COMP_WORDS[1]}" = "workflow" ] && [ "${COMP_WORDS[2]}" = "setup" ]; then
     if [ "${COMP_WORDS[5]}" = "--provider" ]; then
@@ -254,6 +257,7 @@ _cerne() {
       ) ;;
       "skill install") values=(
 %s
+        '--global:install for all projects'
       ) ;;
       "triage install"|"triage uninstall") values=(
 %s
@@ -283,9 +287,11 @@ _cerne() {
       case ${words[4]} in
         antigravity) values=(
 %s
+          '--global:install for all projects'
         ) ;;
         codex|claude) values=(
 %s
+          '--global:install for all projects'
         ) ;;
       esac
     elif [[ ${words[2]} == runtime && ${words[3]} == set ]]; then
@@ -297,6 +303,10 @@ _cerne() {
   elif (( CURRENT == 6 )) && [[ ${words[2]} == workflow && ${words[3]} == setup ]]; then
     local -a values
     values=( '--provider:workflow provider' '--runtime:chat runtime' )
+    _describe 'option' values
+  elif (( CURRENT == 6 )) && [[ ${words[2]} == skill && ${words[3]} == install ]]; then
+    local -a values
+    values=( '--global:install for all projects' )
     _describe 'option' values
   elif (( CURRENT == 7 )) && [[ ${words[2]} == workflow && ${words[3]} == setup ]]; then
     local -a values

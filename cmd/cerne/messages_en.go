@@ -1,18 +1,21 @@
 package main
 
 var englishMessages = map[messageID]string{
-	messageSkillHelp: `Installs the Cerne skill portfolio in an agent profile.
+	messageSkillHelp: `Installs the Cerne skill portfolio in the nearest Cerne workspace by default.
 
 Usage:
-  cerne skill install <codex|claude|antigravity>
-  cerne skill install <codex|claude|antigravity> <cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish|ponytail>
+  cerne skill install <codex|claude|antigravity> [--global]
+  cerne skill install <codex|claude|antigravity> <cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish|ponytail> [--global]
   cerne skill install --help
   cerne skill --help
 
-Authorization:
-  This command explicitly authorizes changes only to the current user's profile
-  for the selected agent. init, restore, and workflow setup never install skills
-  implicitly.
+Destinations:
+  By default, Claude Code uses <workspace>/.claude/skills; Codex and Antigravity
+  use <workspace>/.agents/skills. These skills affect only this project.
+  --global installs for all projects: Claude Code uses ~/.claude/skills,
+  Codex ~/.codex/skills, and Antigravity ~/.gemini/config/skills.
+  If the agent already loads a machine copy of the same or newer version,
+  Cerne uses it. Older or unrecognized machine copies block that skill.
 
 Package:
   Uses the official cerne-skills package embedded in the binary, without network
@@ -30,26 +33,12 @@ Third-party skill:
   copy and downloads nothing. Without a skill name, it is installed after the official
   skills; if it fails, they stay installed and the command warns on stderr with
   status 0. When requested by name, failure returns status 1.
-  ponytail 5.4.0 (MIT) changes how the agent writes code in all your projects.
+  ponytail 5.4.0 (MIT) changes how the agent writes code in this project by default;
+  with --global it changes all your projects.
   Origin: https://github.com/DietrichGebert/ponytail
   "stop ponytail" turns it off in a conversation. Delete its skill folder to
   remove it; installing the portfolio again brings it back. It follows the
   same pinned download, integrity, and existing-copy rules.
-
-Destinations:
-  codex:  ~/.codex/skills/cerne-context
-  claude: ~/.claude/skills/cerne-context
-  codex:  ~/.codex/skills/cerne-product-discovery
-  claude: ~/.claude/skills/cerne-product-discovery
-  codex:  ~/.codex/skills/cerne-git-workflow
-  claude: ~/.claude/skills/cerne-git-workflow
-  antigravity: ~/.gemini/config/skills/cerne-git-workflow
-  codex:  ~/.codex/skills/repo-polish
-  claude: ~/.claude/skills/repo-polish
-  antigravity: ~/.gemini/config/skills/repo-polish
-  codex:  ~/.codex/skills/ponytail
-  claude: ~/.claude/skills/ponytail
-  antigravity: ~/.gemini/config/skills/ponytail
 
 Output:
   Success and help use stdout. Failures use stderr.
@@ -65,7 +54,7 @@ Examples:
   cerne skill install claude cerne-product-discovery
   cerne skill install antigravity cerne-git-workflow
   cerne skill install claude repo-polish
-  cerne skill install claude ponytail
+  cerne skill install claude ponytail --global
 `,
 	messageTriageHelp: `Triages each chat message in a Cerne workspace and delegates its flow.
 
@@ -318,7 +307,7 @@ Workflow:
   OpenSpec uses openspec/specs and openspec. --runtime codex|claude is accepted only
   with Spec Kit and creates local discovery without changing the manifest.
   Cerne uses existing local installations and does not install agents or providers.
-  Use cerne skill install <agent> to install the global skill.
+  Use cerne skill install <agent> --global to install the global skill.
 
 Effects:
   Always creates knowledge as an independent Git repository. The destination must
@@ -624,7 +613,12 @@ Precedence:
 	messageConfigInvalid:                                      "error: invalid language configuration\ncorrection: use cerne --lang en config set language <en|pt-BR> to repair it\n",
 	messageConfigWrite:                                        "error: could not update the user configuration\ncorrection: check the permissions of ~/.cerne and try again\n",
 	messageHomeUnavailable:                                    "error: could not locate the home directory\ncorrection: configure an accessible home directory\n",
-	"skill.usage":                                             "error: invalid argument\nusage: cerne skill install <codex|claude|antigravity> [cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish|ponytail]\n",
+	"skill.usage":                                             "error: invalid argument\nusage: cerne skill install <codex|claude|antigravity> [cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish|ponytail] [--global]\n",
+	"skill.workspace-required":                                "error: no workspace found\ncorrection: enter a Cerne workspace or use --global to install for all projects\n",
+	"skill.machine":                                           "Using machine skill: %s\n",
+	"skill.failure.machine-outdated-managed":                  "error: the machine skill is outdated\ncorrection: run cerne skill install %s %s --global\n",
+	"skill.failure.machine-outdated":                          "error: the machine skill is outdated\ncorrection: update or move the machine copy before installing in this workspace\n",
+	"skill.failure.machine-conflict":                          "error: unrecognized machine skill conflicts with the workspace installation\ncorrection: move the machine copy before installing in this workspace\n",
 	"skill.installed":                                         "Installed skill: %s\n",
 	"skill.already":                                           "Skill already installed: %s\n",
 	"skill.upgraded":                                          "Upgraded skill: %s\n",

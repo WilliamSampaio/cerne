@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/WilliamSampaio/cerne-cli/internal/delegation"
+	"github.com/WilliamSampaio/cerne-cli/internal/skillinstall"
 )
 
 func runDelegate(args []string, stdout, stderr io.Writer, messages localizer, home string) int {
@@ -61,6 +62,16 @@ func delegateStage(request delegation.Request, stderr io.Writer, messages locali
 	settings, err := delegation.LoadSettings(request.Home)
 	if err != nil {
 		return delegation.StepResult{}, err
+	}
+	request.Skills = map[string][]delegation.SkillOffer{}
+	runtimes := []string{"claude", "codex", "antigravity"}
+	for name := range settings.Runtimes {
+		runtimes = append(runtimes, name)
+	}
+	for _, name := range runtimes {
+		for _, offer := range skillinstall.Offers(request.Home, request.Workspace.Root, name) {
+			request.Skills[name] = append(request.Skills[name], delegation.SkillOffer{Name: offer.Name, Description: offer.Description, Path: offer.Path, Directory: offer.Directory, Files: offer.Files})
+		}
 	}
 	definitions, err := loadDefinitions(request.Home, settings)
 	if err != nil {

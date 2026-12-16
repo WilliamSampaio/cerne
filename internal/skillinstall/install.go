@@ -14,10 +14,11 @@ import (
 )
 
 type Options struct {
-	HomeDir    string
-	PackageDir string
-	Skill      string
-	Now        func() time.Time
+	HomeDir       string
+	WorkspaceRoot string // empty retains the machine installation
+	PackageDir    string
+	Skill         string
+	Now           func() time.Time
 	// Fetch downloads a third-party revision; nil uses the local Git executable.
 	Fetch func(origin, revision, destination string) error
 }
@@ -93,13 +94,36 @@ func Install(agent string, options Options) (Result, error) {
 			return result, failure("home-unavailable", "não foi possível localizar o diretório pessoal", "configure um diretório pessoal acessível")
 		}
 	}
-	destination, err := TargetPath(home, agent, skillName)
+	var destination string
+	var err error
+	if options.WorkspaceRoot != "" {
+		destination, err = WorkspacePath(options.WorkspaceRoot, agent, skillName)
+	} else {
+		destination, err = TargetPath(home, agent, skillName)
+	}
 	if err != nil {
 		return result, failure("destination-invalid", "destino do agente inválido", "configure um diretório pessoal acessível")
 	}
 	result.Runtime = agent
 	result.Skill = skillName
 	result.Destination = destination
+	if options.WorkspaceRoot != "" {
+		copy := machineCopy(home, agent, skillName)
+		switch copy.State {
+		case SkillCurrent:
+			result.Destination, result.Version, result.Outcome = copy.Path, copy.Version, "machine"
+			return result, nil
+		case SkillOutdated:
+			result.Destination, result.Version = copy.Path, copy.Version
+			if copy.Managed {
+				return result, failure("machine-outdated-managed", "a cópia da máquina é mais antiga", "cerne skill install "+agent+" "+skillName+" --global")
+			}
+			return result, failure("machine-outdated", "a cópia da máquina é mais antiga", "atualize ou mova a cópia da máquina")
+		case SkillUnmanaged:
+			result.Destination = copy.Path
+			return result, failure("machine-conflict", "cópia da máquina não reconhecida", "mova a cópia da máquina antes de instalar")
+		}
+	}
 	now := time.Now
 	if options.Now != nil {
 		now = options.Now
@@ -132,24 +156,30 @@ func Install(agent string, options Options) (Result, error) {
 	if entry, ok := thirdPartySkills[skillName]; ok {
 		// Everything that can be decided locally is decided before any network access.
 		result.Version = entry.Version
-		current, exists, err := readMarker(destination, agent)
+		current, exists, err := readMarkerAt(destination, agent, options.WorkspaceRoot != "" && agent != "claude")
 		if !exists {
-			if found, ok := findExisting(home, agent, skillName, destination, entry.Version); ok {
-				result.Destination = found.Path
-				result.Version = found.Version
-				audit.existing = found.Path
-				switch {
-				case found.Version == "":
-					return fail(failure("unknown-destination", "destino existente não é gerenciado pelo Cerne", "remova ou mova o conteúdo existente antes de instalar"))
-				case atLeast(found.Version, entry.Version):
-					return succeed("available")
-				default:
-					return fail(failure("existing-outdated", "a cópia existente é mais antiga que a fixada pelo Cerne", "atualize a cópia existente ou mova-a antes de instalar"))
+			if options.WorkspaceRoot == "" {
+				if found, ok := findExisting(home, agent, skillName, destination, entry.Version); ok {
+					result.Destination = found.Path
+					result.Version = found.Version
+					audit.existing = found.Path
+					switch {
+					case found.Version == "":
+						return fail(failure("unknown-destination", "destino existente não é gerenciado pelo Cerne", "remova ou mova o conteúdo existente antes de instalar"))
+					case atLeast(found.Version, entry.Version):
+						return succeed("available")
+					default:
+						return fail(failure("existing-outdated", "a cópia existente é mais antiga que a fixada pelo Cerne", "atualize a cópia existente ou mova-a antes de instalar"))
+					}
 				}
 			}
 		}
 		if err != nil {
 			return fail(err)
+		}
+		if options.WorkspaceRoot != "" && exists && current.Skill == skillName && current.Package == packageName(skillName) && current.Version != entry.Version && atLeast(current.Version, entry.Version) {
+			result.Version = current.Version
+			return succeed("already")
 		}
 		if exists && current.Skill == skillName && current.Revision == entry.Revision {
 			if digest, err := contentDigest(destination, current.Files); err == nil && digest == entry.Digest {
@@ -171,12 +201,16 @@ func Install(agent string, options Options) (Result, error) {
 	}
 	result.Version = pkg.Version
 
-	current, exists, err := readMarker(destination, agent)
+	current, exists, err := readMarkerAt(destination, agent, options.WorkspaceRoot != "" && agent != "claude")
 	if err != nil {
 		return fail(err)
 	}
+	if options.WorkspaceRoot != "" && exists && current.Skill == skillName && current.Package == packageName(skillName) && current.Version != pkg.Version && atLeast(current.Version, pkg.Version) {
+		result.Version = current.Version
+		return succeed("already")
+	}
 	sameContent := false
-	if exists && current.Package == packageName(skillName) && current.Skill == skillName && current.Runtime == agent && current.Version == pkg.Version {
+	if exists && current.Package == packageName(skillName) && current.Skill == skillName && (current.Runtime == agent || options.WorkspaceRoot != "" && agent != "claude") && current.Version == pkg.Version {
 		sameContent = managedContentEqual(destination, pkg, current)
 	}
 	if sameContent {
@@ -188,7 +222,11 @@ func Install(agent string, options Options) (Result, error) {
 		}
 	}
 
-	staging, err := stagePackage(pkg, home, destination, agent)
+	installRoot := home
+	if options.WorkspaceRoot != "" {
+		installRoot = options.WorkspaceRoot
+	}
+	staging, err := stagePackage(pkg, installRoot, destination, agent)
 	if err != nil {
 		return fail(err)
 	}
@@ -305,6 +343,10 @@ func ensureInstallDirectory(path string) error {
 }
 
 func readMarker(destination, agent string) (marker, bool, error) {
+	return readMarkerAt(destination, agent, false)
+}
+
+func readMarkerAt(destination, agent string, shared bool) (marker, bool, error) {
 	info, err := os.Lstat(destination)
 	if errors.Is(err, os.ErrNotExist) {
 		return marker{}, false, nil
@@ -320,7 +362,7 @@ func readMarker(destination, agent string) (marker, bool, error) {
 	if err := json.Unmarshal(data, &m); err != nil || !SupportedSkill(m.Skill) || m.Package != packageName(m.Skill) || m.Runtime == "" {
 		return marker{}, false, failure("unknown-destination", "destino existente não é gerenciado pelo Cerne", "remova ou mova o conteúdo existente antes de instalar")
 	}
-	if m.Runtime != agent || !validSemver(m.Version) || len(m.Files) == 0 {
+	if (m.Runtime != agent && !(shared && (m.Runtime == "codex" || m.Runtime == "antigravity"))) || !validSemver(m.Version) || len(m.Files) == 0 {
 		return marker{}, false, failure("unknown-destination", "destino existente não é gerenciado pelo Cerne", "remova ou mova o conteúdo existente antes de instalar")
 	}
 	for _, file := range m.Files {

@@ -37,6 +37,9 @@ func Inspect(home, agent, skill string) (SkillState, error) {
 		return SkillUnmanaged, nil
 	}
 	if entry, ok := thirdPartySkills[skill]; ok {
+		if atLeast(current.Version, entry.Version) && current.Version != entry.Version {
+			return SkillCurrent, nil
+		}
 		if current.Version != entry.Version || current.Origin != entry.Origin || current.Revision != entry.Revision {
 			return SkillOutdated, nil
 		}
@@ -51,6 +54,9 @@ func Inspect(home, agent, skill string) (SkillState, error) {
 		return "", err
 	}
 	defer os.RemoveAll(pkg.Root)
+	if atLeast(current.Version, pkg.Version) && current.Version != pkg.Version {
+		return SkillCurrent, nil
+	}
 	if current.Version == pkg.Version && managedContentEqual(destination, pkg, current) {
 		return SkillCurrent, nil
 	}

@@ -55,7 +55,7 @@ Workflow:
   é local, cria descoberta na raiz do workspace e não entra no manifesto.
   O Cerne usa somente instalações locais existentes, sem instalar agentes,
   atualizar providers ou fornecer credenciais. Se ausente, o setup fica pendente.
-  Para instalar a skill global, use cerne skill install <agent>.
+  Para instalar a skill global, use cerne skill install <agent> --global.
 
 Efeitos:
   Sempre cria knowledge como Git independente. O destino deve estar ausente ou
