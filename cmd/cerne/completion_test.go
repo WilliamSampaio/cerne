@@ -97,7 +97,7 @@ func TestBashCompletionSuggestsSecondLevelActions(t *testing.T) {
 		"cerne origin":   {"set", "unset"},
 		"cerne triage":   {"install", "uninstall", "on", "off", "accept", "status"},
 		"cerne pipeline": {"list", "show", "role", "validate"},
-		"cerne runtime":  {"list", "set", "unset", "add", "remove", "block", "unblock"},
+		"cerne runtime":  {"list", "models", "set", "unset", "add", "remove", "block", "unblock"},
 		"cerne delegate": {"read", "write"},
 	}
 	for compWords, want := range cases {
@@ -145,6 +145,7 @@ func TestBashCompletionSuggestsThirdAndFourthLevelValues(t *testing.T) {
 		{"cerne runtime set", 3, []string{"advisor", "analyst", "implementer", "reviewer"}},
 		{"cerne runtime unset", 3, []string{"advisor", "analyst", "implementer", "reviewer"}},
 		{"cerne runtime block", 3, []string{"claude", "codex", "antigravity"}},
+		{"cerne runtime models", 3, []string{"claude", "codex", "antigravity"}},
 		{"cerne runtime unblock", 3, []string{"claude", "codex", "antigravity"}},
 		{"cerne runtime set analyst", 4, []string{"claude", "codex", "antigravity"}},
 		{"cerne runtime set my-role", 4, []string{"claude", "codex", "antigravity"}},
@@ -217,12 +218,12 @@ func TestZshCompletionSuggestsTriageValues(t *testing.T) {
 			{"first", first, "subcommands=(", "", []string{"triage", "pipeline", "runtime", "delegate"}},
 			{"triage", second, "triage) actions=(", "triage.", []string{"install", "uninstall", "on", "off", "accept", "status"}},
 			{"pipeline", second, "pipeline) actions=(", "pipeline.", []string{"list", "show", "role", "validate"}},
-			{"runtime", second, "runtime) actions=(", "runtime.", []string{"list", "set", "unset", "add", "remove", "block", "unblock"}},
+			{"runtime", second, "runtime) actions=(", "runtime.", []string{"list", "models", "set", "unset", "add", "remove", "block", "unblock"}},
 			{"delegate", second, "delegate) actions=(", "delegate.", []string{"read", "write"}},
 			{"chats", third, `"triage install"|"triage uninstall") values=(`, "agent.", []string{"claude", "codex"}},
 			{"flows", third, `"pipeline show") values=(`, "flow.", []string{"question", "fix", "improvement", "idea"}},
 			{"roles", third, `"pipeline role"|"runtime set"|"runtime unset") values=(`, "role.", []string{"advisor", "analyst", "implementer", "reviewer"}},
-			{"blocked", third, `"runtime block"|"runtime unblock") values=(`, "agent.", []string{"codex", "claude", "antigravity"}},
+			{"blocked", third, `"runtime block"|"runtime unblock"|"runtime models") values=(`, "agent.", []string{"codex", "claude", "antigravity"}},
 			{"bound", fourth, "${words[2]} == runtime && ${words[3]} == set ]]; then\n      values=(", "agent.", []string{"codex", "claude", "antigravity"}},
 		} {
 			_, block, found := strings.Cut(c.section, c.opening)

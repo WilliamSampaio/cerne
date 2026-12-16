@@ -69,6 +69,7 @@ var secondLevelCompletionItems = []struct {
 	}},
 	{"runtime", []completionItem{
 		{"list", "completion.desc.runtime.list"},
+		{"models", "completion.desc.runtime.models"},
 		{"set", "completion.desc.runtime.set"},
 		{"unset", "completion.desc.runtime.unset"},
 		{"add", "completion.desc.runtime.add"},
@@ -162,7 +163,7 @@ const bashCompletionTemplate = `_cerne_completions() {
       "triage install"|"triage uninstall") COMPREPLY=( $(compgen -W "%s" -- "${COMP_WORDS[3]}") ) ;;
       "pipeline show") COMPREPLY=( $(compgen -W "%s" -- "${COMP_WORDS[3]}") ) ;;
       "pipeline role"|"runtime set"|"runtime unset") COMPREPLY=( $(compgen -W "%s" -- "${COMP_WORDS[3]}") ) ;;
-      "runtime block"|"runtime unblock") COMPREPLY=( $(compgen -W "%s" -- "${COMP_WORDS[3]}") ) ;;
+      "runtime block"|"runtime unblock"|"runtime models") COMPREPLY=( $(compgen -W "%s" -- "${COMP_WORDS[3]}") ) ;;
     esac
     return
   fi
@@ -247,7 +248,7 @@ _cerne() {
       "pipeline role"|"runtime set"|"runtime unset") values=(
 %s
       ) ;;
-      "runtime block"|"runtime unblock") values=(
+      "runtime block"|"runtime unblock"|"runtime models") values=(
 %s
       ) ;;
     esac

@@ -131,6 +131,7 @@ Example:
 
 Usage:
   cerne runtime list
+  cerne runtime models [runtime]
   cerne runtime set <role> <runtime> [--model <model>]
                     [--effort <low|medium|high|xhigh|max>] [--workspace]
   cerne runtime unset <role> [--workspace]
@@ -148,6 +149,10 @@ Scope:
   Without --effort, the reasoning effort is medium, except for Antigravity
   models ending in a level, such as gemini-4-hydrogen-high. The model sets it.
   Declared commands without {effort} do not receive an effort level.
+
+Models:
+  models asks each tool for its list, which may use the network. No prompt is
+  sent. Being listed does not guarantee access. Any name is accepted in --model.
 
 Privacy:
   The task and the files an agent reads may be sent to its vendor.
@@ -862,6 +867,7 @@ Effects:
 	"completion.desc.pipeline.validate":                 "Checks your own flows and roles",
 	"completion.desc.runtime":                           "Chooses which agent runs each role",
 	"completion.desc.runtime.list":                      "Lists runtimes and who performs each role",
+	"completion.desc.runtime.models":                    "Lists models reported by each tool",
 	"completion.desc.runtime.set":                       "Chooses the runtime of a role",
 	"completion.desc.runtime.unset":                     "Removes the choice for a role",
 	"completion.desc.runtime.add":                       "Declares a runtime",
@@ -913,7 +919,16 @@ Effects:
 	"delegation.pending":                                "warning: this workspace has its own flows or roles that are not accepted on this machine and are being ignored; run cerne triage accept to list and accept them\n",
 	"delegation.executor.chat":                          "this chat",
 	"delegation.executor.blocked":                       "this chat; %s is blocked in this workspace",
-	"runtime.usage":                                     "error: invalid argument\nusage: cerne runtime <list|set|unset|add|remove|block|unblock>; see cerne runtime --help\n",
+	"runtime.usage":                                     "error: invalid argument\nusage: cerne runtime <list|models|set|unset|add|remove|block|unblock>; see cerne runtime --help\n",
+	"runtime.models.blocked":                            "  %s is blocked in this workspace\n",
+	"runtime.models.unsupported":                        "  %s does not list models; any name is still accepted in --model\n",
+	"runtime.models.unavailable":                        "  %s is not installed\n",
+	"runtime.models.timeout":                            "  %s took too long to list models; open it to check that it is signed in and online\n",
+	"runtime.models.interrupted":                        "  %s model query was interrupted\n",
+	"runtime.models.failed":                             "  %s could not list models; open it to check that it is signed in and online\n",
+	"runtime.models.default":                            "default",
+	"runtime.models.error":                              "error: %s\n",
+	"runtime.models.note":                               "Being listed does not guarantee access. Any name is accepted in --model.\n",
 	"runtime.set":                                       "Role %s will be performed by %s.\n",
 	"runtime.unset":                                     "Removed the choice for role %s.\n",
 	"runtime.add":                                       "Declared runtime: %s\n",

@@ -1,10 +1,16 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"io"
+	"os"
+	"os/signal"
 	"slices"
 	"strings"
+	"sync"
+	"syscall"
 
 	"github.com/WilliamSampaio/cerne-cli/internal/delegation"
 	"github.com/WilliamSampaio/cerne-cli/internal/runtimeexec"
@@ -29,6 +35,13 @@ func runRuntime(args []string, stdout, stderr io.Writer, messages localizer, hom
 		if root = optionalWorkspaceRoot(); root == "" {
 			return renderDelegationFailure(stderr, messages, delegation.Failure{Code: "workspace-not-found"})
 		}
+	}
+	if request.action == "models" {
+		settings, err := delegation.LoadSettings(home)
+		if err != nil {
+			return renderDelegationFailure(stderr, messages, err)
+		}
+		return runRuntimeModels(request.name, stdout, stderr, messages, settings)
 	}
 	if request.action == "list" || request.action == "set" {
 		settings, err := delegation.LoadSettings(home)
@@ -133,6 +146,11 @@ func parseRuntimeArgs(args []string) (runtimeRequest, bool) {
 	switch request.action {
 	case "list":
 		expected = 0
+	case "models":
+		if len(names) > 1 {
+			return request, false
+		}
+		expected = len(names)
 	case "set":
 		expected = 2
 	case "block", "unblock":
@@ -153,16 +171,118 @@ func parseRuntimeArgs(args []string) (runtimeRequest, bool) {
 	return request, true
 }
 
-func renderRuntimes(stdout io.Writer, messages localizer, settings delegation.Settings, definitions delegation.Definitions) {
-	root := optionalWorkspaceRoot()
-	fmt.Fprint(stdout, messages.text("runtime.list.runtimes"))
+func runtimeNames(settings delegation.Settings) []string {
 	names := append([]string{}, delegation.BuiltinRuntimes...)
 	for name := range settings.Runtimes {
 		names = append(names, name)
 	}
+	return slices.Compact(sortedNames(names))
+}
+
+func runRuntimeModels(name string, stdout, stderr io.Writer, messages localizer, settings delegation.Settings) int {
+	if name != "" && !settings.KnownRuntime(name) {
+		return renderDelegationFailure(stderr, messages, delegation.Failure{Code: "runtime-not-found"})
+	}
+	names := runtimeNames(settings)
+	if name != "" {
+		names = []string{name}
+	}
+	root := optionalWorkspaceRoot()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	defer stop()
+	type result struct {
+		models []runtimeexec.Model
+		err    error
+	}
+	results := make([]result, len(names))
+	var group sync.WaitGroup
+	for i, runtimeName := range names {
+		if settings.Blocked(root, runtimeName) {
+			continue
+		}
+		group.Add(1)
+		go func() {
+			defer group.Done()
+			results[i].models, results[i].err = runtimeexec.Models(ctx, runtimeName, settings.Command(runtimeName))
+		}()
+	}
+	group.Wait()
+	success := false
+	for i, runtimeName := range names {
+		output := stdout
+		if name != "" {
+			output = stderr
+		}
+		if name == "" {
+			fmt.Fprintln(stdout, runtimeName)
+		}
+		var reason messageID
+		switch {
+		case settings.Blocked(root, runtimeName):
+			reason = "runtime.models.blocked"
+		case errors.Is(results[i].err, runtimeexec.ErrModelsUnsupported):
+			reason = "runtime.models.unsupported"
+		case errors.Is(results[i].err, runtimeexec.ErrUnavailable):
+			reason = "runtime.models.unavailable"
+		case errors.Is(results[i].err, context.DeadlineExceeded):
+			reason = "runtime.models.timeout"
+		case errors.Is(results[i].err, context.Canceled):
+			reason = "runtime.models.interrupted"
+		case results[i].err != nil:
+			reason = "runtime.models.failed"
+		default:
+			success = true
+		}
+		if reason != "" {
+			if name != "" {
+				fmt.Fprint(output, messages.text("runtime.models.error", strings.TrimSpace(messages.text(reason, runtimeName))))
+			} else {
+				fmt.Fprint(output, messages.text(reason, runtimeName))
+			}
+			continue
+		}
+		if name != "" {
+			fmt.Fprintln(stdout, runtimeName)
+		}
+		labels := make([]string, len(results[i].models))
+		for j, model := range results[i].models {
+			labels[j] = model.Name
+		}
+		width := columnWidth(labels)
+		for _, model := range results[i].models {
+			detail := ""
+			if model.DisplayName != "" && model.DisplayName != model.Name {
+				detail = model.DisplayName
+			}
+			if model.Version != "" {
+				if detail != "" {
+					detail += " "
+				}
+				detail += "(" + model.Version + ")"
+			}
+			if model.Default {
+				if detail != "" {
+					detail += ", "
+				}
+				detail += messages.text("runtime.models.default")
+			}
+			fmt.Fprintln(stdout, "  "+alignedField(stdout, model.Name, width, detail))
+		}
+	}
+	if success {
+		fmt.Fprint(stdout, messages.text("runtime.models.note"))
+		return 0
+	}
+	return 1
+}
+
+func renderRuntimes(stdout io.Writer, messages localizer, settings delegation.Settings, definitions delegation.Definitions) {
+	root := optionalWorkspaceRoot()
+	fmt.Fprint(stdout, messages.text("runtime.list.runtimes"))
+	names := runtimeNames(settings)
 	width := columnWidth(names)
 	// Um arquivo editado à mão pode declarar um nome que já tem suporte pronto.
-	for _, name := range slices.Compact(sortedNames(names)) {
+	for _, name := range names {
 		state := "runtime.state.unavailable"
 		if runtimeexec.Available(name, settings.Command(name)) {
 			state = "runtime.state.available"

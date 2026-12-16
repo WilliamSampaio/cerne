@@ -8,6 +8,7 @@ import (
 // codex usa o sandbox do próprio Codex, que limita gravações mas não leituras. Ao escrever, as regras
 // de comando do usuário são ignoradas, porque as que liberam um comando o executam fora do sandbox.
 var codex = adapter{
+	models: &modelQuery{args: []string{"debug", "models"}, parse: parseCodexModels},
 	arguments: func(request Request) []string {
 		arguments := []string{"exec", "--json", "--ephemeral", "--color", "never", "-C", request.Repository}
 		if request.Write {

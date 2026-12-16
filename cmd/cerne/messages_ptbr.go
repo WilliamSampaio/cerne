@@ -67,6 +67,7 @@ Exemplo:
 
 Uso:
   cerne runtime list
+  cerne runtime models [runtime]
   cerne runtime set <papel> <runtime> [--model <modelo>]
                     [--effort <low|medium|high|xhigh|max>] [--workspace]
   cerne runtime unset <papel> [--workspace]
@@ -84,6 +85,10 @@ Alcance:
   Sem --effort, o esforço é medium, exceto em modelos do Antigravity cujo
   nome termina em um nível, como gemini-4-hydrogen-high. O modelo define o nível.
   Comandos declarados sem {effort} não recebem nível de esforço.
+
+Modelos:
+  models pede a lista a cada ferramenta, que pode usar a rede. Nenhum prompt é
+  enviado. Estar na lista não garante acesso. --model ainda aceita qualquer nome.
 
 Privacidade:
   A tarefa e os arquivos que um agente lê podem ser enviados ao fornecedor dele.
@@ -462,6 +467,7 @@ Efeitos:
 	"completion.desc.pipeline.validate":                 "Verifica os fluxos e papéis próprios",
 	"completion.desc.runtime":                           "Escolhe qual agente executa cada papel",
 	"completion.desc.runtime.list":                      "Lista os runtimes e quem cumpre cada papel",
+	"completion.desc.runtime.models":                    "Lista os modelos informados por cada ferramenta",
 	"completion.desc.runtime.set":                       "Escolhe o runtime de um papel",
 	"completion.desc.runtime.unset":                     "Remove a escolha de um papel",
 	"completion.desc.runtime.add":                       "Declara um runtime",
@@ -513,7 +519,16 @@ Efeitos:
 	"delegation.pending":                                "aviso: este workspace tem fluxos ou papéis próprios que não foram aceitos nesta máquina e estão sendo ignorados; execute cerne triage accept para listá-los e aceitá-los\n",
 	"delegation.executor.chat":                          "este chat",
 	"delegation.executor.blocked":                       "este chat; %s está impedido neste workspace",
-	"runtime.usage":                                     "erro: argumento inválido\nuso: cerne runtime <list|set|unset|add|remove|block|unblock>; veja cerne runtime --help\n",
+	"runtime.usage":                                     "erro: argumento inválido\nuso: cerne runtime <list|models|set|unset|add|remove|block|unblock>; veja cerne runtime --help\n",
+	"runtime.models.blocked":                            "  %s está impedido neste workspace\n",
+	"runtime.models.unsupported":                        "  %s não informa os modelos; --model ainda aceita qualquer nome\n",
+	"runtime.models.unavailable":                        "  %s não está instalado\n",
+	"runtime.models.timeout":                            "  %s demorou demais para informar os modelos; abra a ferramenta e verifique a autenticação e a conexão\n",
+	"runtime.models.interrupted":                        "  consulta dos modelos de %s interrompida\n",
+	"runtime.models.failed":                             "  %s não conseguiu informar os modelos; abra a ferramenta e verifique a autenticação e a conexão\n",
+	"runtime.models.default":                            "padrão",
+	"runtime.models.error":                              "erro: %s\n",
+	"runtime.models.note":                               "Estar na lista não garante acesso. --model ainda aceita qualquer nome.\n",
 	"runtime.set":                                       "O papel %s será cumprido por %s.\n",
 	"runtime.unset":                                     "Escolha removida para o papel %s.\n",
 	"runtime.add":                                       "Runtime declarado: %s\n",
