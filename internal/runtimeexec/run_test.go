@@ -177,7 +177,7 @@ func TestRunPassesTaskModelEffortAndLimits(t *testing.T) {
 	for name, want := range map[string][]string{
 		"codex": {"exec", "--json", "--ephemeral", "--color", "never", "-C", repository, "-s", "read-only", "-m", "any/model", "-c", "model_reasoning_effort=high", "-"},
 		"claude": {"-p", "--no-session-persistence", "--strict-mcp-config", "--permission-mode", "dontAsk", "--tools", "Read,Grep,Glob",
-			"--allowedTools", "Read(" + claudePath(reference) + ")", "--model", "any/model", "--effort", "high", "--output-format", "json"},
+			"--allowedTools", "Read(" + claudePath(reference) + ")", "--system-prompt", claudeReadPrompt, "--model", "any/model", "--effort", "high", "--output-format", "stream-json", "--verbose"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			installFake(t, name, "echo")
@@ -253,9 +253,9 @@ func TestRunLimitsWritesToTheRepository(t *testing.T) {
 					t.Errorf("claude sem recusar %q: %v", rule, denials)
 				}
 			}
-			return slices.Contains(args, "Read,Grep,Glob,Edit,Write,Bash") && slices.Contains(args, "dontAsk") &&
+			return slices.Contains(args, "Read,Grep,Glob,Edit,Write,Bash") && slices.Contains(args, "dontAsk") && !slices.Contains(args, "--system-prompt") &&
 				slices.Equal(args[allowed+1:denied], []string{"Edit(" + claudePath(repository) + ")", "Bash", "Read(" + claudePath(reference) + ")"}) &&
-				slices.Equal(args[len(args)-6:], []string{"--model", "m", "--effort", "xhigh", "--output-format", "json"})
+				slices.Equal(args[len(args)-7:], []string{"--model", "m", "--effort", "xhigh", "--output-format", "stream-json", "--verbose"})
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

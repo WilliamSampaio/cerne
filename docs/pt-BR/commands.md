@@ -626,7 +626,9 @@ ausente, o que significa desconhecido, nunca zero. O Cerne não calcula preço n
 
 Uma recusa usa stderr, com um código e sem JSON, e nenhum agente é iniciado: por exemplo, `role-unbound` (o
 papel não tem runtime), `runtime-unavailable`, `runtime-blocked`, `workspace-busy` ou `retry-limit` (terceira
-escrita).
+escrita). Depois de uma recusa ou de um passo que não terminou, o stderr também diz ao chat como seguir, por
+exemplo depois de um limite de uso. Um passo de revisão recebe o diff das mudanças sem commit do repositório
+quando ele tem até 32.000 bytes, com o conteúdo dos arquivos novos que o `.gitignore` não exclui.
 
 Depois de cada passo, o Cerne compara o knowledge e todos os repositórios registrados com o estado anterior.
 `changes` lista cada arquivo alterado (`changed`), apagado (`deleted`) ou descartado (`discarded`, conteúdo sem
@@ -638,7 +640,9 @@ não detecta mudanças em arquivos ignorados pelo Git nem em arquivos fora dos r
 
 **Auditoria:** cada passo tem um registro privado em `~/.cerne/audit`, com workspace, fluxo, passo, papel,
 acesso, runtime, modelo, nível de esforço, repositório, referências, autorização, status, uso (quando
-informado), arquivos alterados, violações e horários. A tarefa e a resposta nunca são registradas. Se o
+informado), arquivos alterados, violações, as chamadas de ferramenta do delegado (a ferramenta, o arquivo,
+a pasta ou o glob que ela tocou e o tamanho da resposta; padrões de busca e comandos de shell não são
+registrados, e passos do Codex registram só o tipo de cada chamada) e horários. A tarefa e a resposta nunca são registradas. Se o
 registro não puder ser criado, o agente não é iniciado.
 
 Status 0: concluído ou ajuda. Status 1: recusado, não concluído ou com registro de auditoria incompleto.

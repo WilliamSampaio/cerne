@@ -156,7 +156,15 @@ func renderPipeline(stdout io.Writer, messages localizer, pipeline delegation.Pi
 		fmt.Fprint(stdout, messages.text("pipeline.next", strings.Join(pipeline.Next, ", ")))
 	}
 	renderPipelineKnowledge(stdout, messages, root)
-	fmt.Fprint(stdout, "\n"+delegation.Conduct)
+	fmt.Fprint(stdout, "\n"+delegation.Conduct(pipeline, chatAgent()))
+}
+
+// chatAgent identifica o agente da conversa que rodou o comando, quando ele se anuncia no ambiente.
+func chatAgent() string {
+	if os.Getenv("CLAUDECODE") != "" {
+		return "claude"
+	}
+	return ""
 }
 
 func renderPipelineKnowledge(stdout io.Writer, messages localizer, root string) {

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"slices"
 	"strings"
@@ -97,7 +98,7 @@ func TestEffortIsRefusedBeforeStarting(t *testing.T) {
 		for _, write := range []bool{false, true} {
 			installFake(t, name, "echo")
 			result, err := Run(context.Background(), name, command, Request{Repository: t.TempDir(), Effort: "high", Write: write})
-			if !errors.Is(err, ErrEffortUnsupported) || err.Error() != "runtime-effort-unsupported" || result != (Result{}) {
+			if !errors.Is(err, ErrEffortUnsupported) || err.Error() != "runtime-effort-unsupported" || !reflect.DeepEqual(result, Result{}) {
 				t.Errorf("%s: %#v, %v", name, result, err)
 			}
 		}
@@ -170,7 +171,7 @@ func TestDeclaredCommandRefusesTaskFileInsideTheRepository(t *testing.T) {
 	}
 	installFake(t, "tool", "file")
 	isolateTemp(t, temp)
-	if result, err := Run(context.Background(), "mine", []string{"tool", "{task_file}"}, Request{Repository: repository, Task: "x"}); err == nil || result != (Result{}) {
+	if result, err := Run(context.Background(), "mine", []string{"tool", "{task_file}"}, Request{Repository: repository, Task: "x"}); err == nil || !reflect.DeepEqual(result, Result{}) {
 		t.Errorf("executado: %#v", result)
 	}
 	expectEmpty(t, temp)
@@ -214,7 +215,7 @@ func TestDeclaredModelRulesBeforeStarting(t *testing.T) {
 		{[]string{"tool", "--m={model}"}, "", ErrModelRequired},
 		{[]string{"tool"}, "m", ErrModelUnsupported},
 	} {
-		if result, err := Run(context.Background(), "mine", test.command, Request{Repository: t.TempDir(), Model: test.model}); !errors.Is(err, test.want) || result != (Result{}) {
+		if result, err := Run(context.Background(), "mine", test.command, Request{Repository: t.TempDir(), Model: test.model}); !errors.Is(err, test.want) || !reflect.DeepEqual(result, Result{}) {
 			t.Errorf("%v: %#v, %v", test.command, result, err)
 		}
 	}

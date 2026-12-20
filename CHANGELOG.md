@@ -3,6 +3,30 @@
 All notable changes to Cerne are documented in this file. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## 0.21.1 - 2026-12-20
+
+### Changed
+
+- Delegating costs fewer tokens. In measurements with small Go tasks and the same accuracy, a fix through Cerne
+  used 58% less input and 62% less time than in 0.21.0:
+  - A change of a few lines in at most two files, with its cause already confirmed, is made by the chat itself
+    when you asked for it, and only the review is delegated. If the chat only proposed the change, it asks first.
+  - A review stage receives the diff of the uncommitted changes, including new files that `.gitignore` does not
+    exclude, and every stage receives the files changed earlier in the demand, so the delegate reads less. In the measurements, the review no longer rejected a
+    correct change.
+  - Claude stages that only read use a short system prompt instead of Claude Code's, about 3,300 fewer tokens
+    per step. Stages that write keep Claude Code's prompt: a short one did not save tokens there.
+  - `cerne pipeline show` lists only the rules of the flow shown. What to do after a refusal, a failure, or a
+    usage limit comes with the stage that stopped, on stderr.
+  - The chat runs a stage in the foreground with its longest time limit and no longer waits for it with
+    `sleep`, which cost minutes and tokens.
+
+### Added
+
+- The audit of each stage records the delegate's tool calls: the tool, the file, folder, or glob it touched, and
+  the size of the response. Search patterns and shell commands are not recorded, Codex stages record only the
+  kind of each call, and the calls stay out of the result the chat reads.
+
 ## 0.21.0 - 2026-12-16
 
 ### Added
