@@ -16,7 +16,7 @@ func TestInstallUsesEmbeddedPackageByDefault(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.Outcome != "installed" || result.Version != "0.5.3" || result.Skill != SkillName {
+	if result.Outcome != "installed" || result.Version != "0.6.0" || result.Skill != SkillName {
 		t.Fatalf("result = %#v", result)
 	}
 	skill := readText(t, filepath.Join(result.Destination, "SKILL.md"))
@@ -25,50 +25,17 @@ func TestInstallUsesEmbeddedPackageByDefault(t *testing.T) {
 	}
 }
 
-func TestInstallNamedProductDiscoverySkill(t *testing.T) {
-	for _, agent := range []string{"codex", "claude"} {
-		t.Run(agent, func(t *testing.T) {
-			home := t.TempDir()
-			result, err := Install(agent, Options{HomeDir: home, PackageDir: packageFixture(t, "1.0.0"), Skill: ProductDiscoverySkill})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if result.Skill != ProductDiscoverySkill || result.Outcome != "installed" {
-				t.Fatalf("result = %#v", result)
-			}
-			if readText(t, filepath.Join(result.Destination, "SKILL.md")) != "# Product\n" {
-				t.Fatal("product discovery skill not copied")
-			}
-		})
-	}
-	home := t.TempDir()
-	if _, err := Install("antigravity", Options{HomeDir: home, PackageDir: packageFixture(t, "1.0.0"), Skill: ProductDiscoverySkill}); err == nil {
-		t.Fatal("antigravity should reject product discovery skill")
-	}
-	if _, err := os.Stat(filepath.Join(home, ".cerne", "audit")); !os.IsNotExist(err) {
-		t.Fatalf("rejected product skill created audit: %v", err)
-	}
-}
-
-func TestInstallNamedGitWorkflowSkill(t *testing.T) {
+func TestInstallRejectsRetiredSkills(t *testing.T) {
 	for _, agent := range []string{"codex", "claude", "antigravity"} {
-		t.Run(agent, func(t *testing.T) {
+		for _, skill := range []string{"cerne-git-workflow", "cerne-product-discovery"} {
 			home := t.TempDir()
-			result, err := Install(agent, Options{HomeDir: home, PackageDir: packageFixture(t, "1.0.0"), Skill: GitWorkflowSkill})
-			if err != nil {
-				t.Fatal(err)
+			if _, err := Install(agent, Options{HomeDir: home, Skill: skill}); err == nil {
+				t.Fatalf("%s accepted %s", agent, skill)
 			}
-			if result.Skill != GitWorkflowSkill || result.Outcome != "installed" {
-				t.Fatalf("result = %#v", result)
+			if _, err := os.Stat(filepath.Join(home, ".cerne", "audit")); !os.IsNotExist(err) {
+				t.Fatalf("%s %s created audit: %v", agent, skill, err)
 			}
-			if readText(t, filepath.Join(result.Destination, "SKILL.md")) != "# Git\n" {
-				t.Fatal("git workflow skill not copied")
-			}
-			audit := readText(t, result.AuditPath)
-			if !strings.Contains(audit, `"skill": "cerne-git-workflow"`) {
-				t.Fatalf("audit did not record dynamic skill: %s", audit)
-			}
-		})
+		}
 	}
 }
 
@@ -241,7 +208,7 @@ func TestInstallUpgradesOfficialContextFrom051To052(t *testing.T) {
 	defer os.RemoveAll(previous)
 	manifestPath := filepath.Join(previous, manifestFile)
 	manifest := readText(t, manifestPath)
-	writeFile(t, manifestPath, strings.Replace(manifest, `"version": "0.5.3"`, `"version": "0.5.1"`, 1))
+	writeFile(t, manifestPath, strings.Replace(manifest, `"version": "0.6.0"`, `"version": "0.5.1"`, 1))
 	contract := filepath.Join(previous, "skills", SkillName, "references", "context-contract.md")
 	writeFile(t, contract, "previous official contract\n")
 	first, err := Install("codex", Options{HomeDir: home, PackageDir: previous})
@@ -253,7 +220,7 @@ func TestInstallUpgradesOfficialContextFrom051To052(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.Outcome != "upgraded" || result.Version != "0.5.3" || result.Destination != first.Destination {
+	if result.Outcome != "upgraded" || result.Version != "0.6.0" || result.Destination != first.Destination {
 		t.Fatalf("upgrade = %#v", result)
 	}
 	if got := readText(t, filepath.Join(result.Destination, "notes.txt")); got != "keep" {
@@ -418,4 +385,30 @@ func readText(t *testing.T, path string) string {
 		t.Fatal(err)
 	}
 	return string(data)
+}
+
+func TestMachineInstalledStates(t *testing.T) {
+	home := t.TempDir()
+	install := func(agent string) string {
+		t.Helper()
+		result, err := Install(agent, Options{HomeDir: home})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result.Destination
+	}
+	intact, extra := install("claude"), install("codex")
+	writeFile(t, filepath.Join(extra, "mine.md"), "mine\n")
+	states := map[string]InstalledState{}
+	for _, item := range MachineInstalled(home) {
+		states[item.Path] = item.State
+	}
+	if states[intact] != InstalledIntact || states[extra] != InstalledChanged || len(states) != 2 {
+		t.Fatalf("states = %v", states)
+	}
+	marker := filepath.Join(intact, ".cerne-install.json")
+	writeFile(t, marker, strings.Replace(readText(t, marker), `"version": "0.6.0"`, `"version": "0.1.0"`, 1))
+	if got := MachineInstalled(home); len(got) != 2 || got[0].State != InstalledOther && got[1].State != InstalledOther {
+		t.Fatalf("older marker: %+v", got)
+	}
 }

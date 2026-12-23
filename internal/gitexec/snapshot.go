@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 )
 
@@ -177,4 +178,32 @@ func digestDirectories(directories ...string) (string, error) {
 		}
 	}
 	return digestFiles(paths...)
+}
+
+func workflowReadOnlyOutput(git, directory string, args ...string) (string, error) {
+	command := exec.Command(git, append(readOnlyGitArgs(directory), args...)...)
+	command.Env = gitEnvironment(os.Environ())
+	output, err := command.CombinedOutput()
+	if err != nil {
+		return "", fmt.Errorf("consulta Git falhou em %q: %w", directory, err)
+	}
+	return string(output), nil
+}
+
+func sortedLines(output string) []string {
+	if strings.TrimSpace(output) == "" {
+		return nil
+	}
+	lines := strings.Split(strings.TrimRight(output, "\r\n"), "\n")
+	sort.Strings(lines)
+	return lines
+}
+
+func digestStrings(values ...string) string {
+	h := sha256.New()
+	for _, value := range values {
+		h.Write([]byte(value))
+		h.Write([]byte{0})
+	}
+	return hex.EncodeToString(h.Sum(nil))
 }

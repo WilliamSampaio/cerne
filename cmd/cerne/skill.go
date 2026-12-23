@@ -14,7 +14,7 @@ const skillHelp = `Instala o portfólio de skills do Cerne no workspace ancestra
 
 Uso:
   cerne skill install <codex|claude|antigravity> [--global]
-  cerne skill install <codex|claude|antigravity> <cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish|ponytail> [--global]
+  cerne skill install <codex|claude|antigravity> <cerne-context|repo-polish|ponytail> [--global]
   cerne skill install --help
   cerne skill --help
 
@@ -60,11 +60,13 @@ Efeitos:
 
 Exemplos:
   cerne skill install codex
-  cerne skill install claude cerne-product-discovery
-  cerne skill install antigravity cerne-git-workflow
+  cerne skill install antigravity repo-polish
   cerne skill install claude repo-polish
   cerne skill install claude ponytail --global
 `
+
+// retiredSkills were official skills; asking for one explains where it went.
+var retiredSkills = map[string]bool{"cerne-git-workflow": true, "cerne-product-discovery": true}
 
 func runSkill(args []string, stdout, stderr io.Writer, messages localizer) int {
 	if len(args) == 1 && args[0] == "--help" || len(args) == 2 && args[0] == "install" && args[1] == "--help" {
@@ -99,6 +101,10 @@ func runSkill(args []string, stdout, stderr io.Writer, messages localizer) int {
 	skill := skillinstall.SkillName
 	if len(positionals) == 2 {
 		skill = positionals[1]
+	}
+	if len(positionals) == 2 && retiredSkills[skill] {
+		fmt.Fprint(stderr, messages.text(messageID("skill.retired."+skill)))
+		return 2
 	}
 	if len(positionals) == 2 && !skillinstall.SupportsSkill(agent, skill) {
 		fmt.Fprint(stderr, messages.text("skill.usage"))

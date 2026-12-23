@@ -90,12 +90,10 @@ See the [command reference](docs/en/commands.md) for the details of each one.
 ### Skills
 
 Cerne installs its skills in the workspace, so they do not affect your other projects. With `--global`,
-they apply to the whole machine. Beyond project context, `cerne-product-discovery` challenges an immature
-idea before you specify it, and `cerne-git-workflow` inspects the repositories and asks for a separate
-confirmation before the agent runs each branch, commit, push, or Pull Request. Two third-party skills come
+they apply to the whole machine. `cerne-context` gives the agent the project context. Two third-party skills come
 along in pinned versions: [`repo-polish`](https://github.com/WilliamSampaio/repo-polish) and
 [`ponytail`](https://github.com/DietrichGebert/ponytail), which changes how the agent writes code. See
-[`cerne skill install`](docs/en/commands.md#cerne-skill-install-codexclaudeantigravity-cerne-contextcerne-product-discoverycerne-git-workflowrepo-polishponytail---global).
+[`cerne skill install`](docs/en/commands.md#cerne-skill-install-codexclaudeantigravity-cerne-contextrepo-polishponytail---global).
 
 ### Triage and delegation
 

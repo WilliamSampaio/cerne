@@ -65,7 +65,7 @@ func TestCLICommandsRefusePreviousFormat(t *testing.T) {
 	}
 	for _, language := range []string{"pt-BR", "en"} {
 		for _, args := range [][]string{
-			{"status"}, {"doctor"}, {"context"}, {"context", "--json"}, {"git", "inspect", "--runtime", "claude", "--task", "t1", "--json"},
+			{"status"}, {"doctor"}, {"context"}, {"context", "--json"},
 			{"link", other, "--replace"}, {"link", other, "--as", "other"}, {"unlink", "other"},
 			{"origin", "set", "source"}, {"origin", "unset", "source"}, {"workflow", "setup"},
 		} {
@@ -75,9 +75,6 @@ func TestCLICommandsRefusePreviousFormat(t *testing.T) {
 				expected := "cerne migrate"
 				if args[len(args)-1] == "--json" {
 					expected = "manifest-outdated"
-				}
-				if args[0] == "git" {
-					expected = "manifest_outdated"
 				}
 				if status != 1 || !strings.Contains(stdout+stderr, expected) {
 					t.Fatalf("status = %d\nstdout = %q\nstderr = %q", status, stdout, stderr)

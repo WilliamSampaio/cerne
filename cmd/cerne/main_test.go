@@ -67,7 +67,6 @@ Comandos:
   workflow    Inicializa o workflow declarado no workspace
   context     Exibe o contexto estrutural do workspace
   skill       Instala skills Cerne no perfil do agente
-  git         Coordena inspeção Git segura
   triage      Tria mensagens do chat e delega o fluxo
   pipeline    Mostra os fluxos e papéis usados pela triagem
   runtime     Escolhe qual agente executa cada papel
@@ -204,6 +203,7 @@ func TestCLIEnglishFailuresAndNeutralVersion(t *testing.T) {
 		want   string
 	}{
 		{args: []string{"unknown"}, status: 2, want: "error: unknown command\n"},
+		{args: []string{"git", "inspect", "--runtime", "claude", "--task", "t1", "--json"}, status: 2, want: "error: unknown command\n"},
 		{args: []string{"status", "extra"}, status: 2, want: "error: invalid argument\n"},
 		{args: []string{"workflow", "setup"}, status: 1, want: "error: Cerne workspace not found"},
 	} {

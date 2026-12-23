@@ -79,7 +79,6 @@ remotos para você.
 
 - [Primeiros passos](https://github.com/WilliamSampaio/cerne/blob/master/docs/pt-BR/getting-started.md)
 - [Referência de comandos](https://github.com/WilliamSampaio/cerne/blob/master/docs/pt-BR/commands.md)
-- [Inspeção Git e orientação de workflow](https://github.com/WilliamSampaio/cerne/blob/master/docs/pt-BR/commands.md#cerne-git-inspect)
 - [Solução de problemas](https://github.com/WilliamSampaio/cerne/blob/master/docs/pt-BR/troubleshooting.md)
 
 Não armazene segredos ou credenciais em knowledge ou source.

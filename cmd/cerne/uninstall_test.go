@@ -97,16 +97,16 @@ func TestUninstallKeepsOwnDefinitionsAndChangedSkills(t *testing.T) {
 	own := filepath.Join(f.home, ".cerne", "agents", "mine.md")
 	stray := filepath.Join(f.home, ".cerne", "notes.txt")
 	edited := filepath.Join(f.home, ".claude", "skills", skillinstall.SkillName, "SKILL.md")
-	extra := filepath.Join(f.home, ".claude", "skills", skillinstall.GitWorkflowSkill, "mine.md")
-	older := filepath.Join(f.home, ".claude", "skills", skillinstall.ProductDiscoverySkill, ".cerne-install.json")
-	for path, content := range map[string]string{own: "mine", stray: "mine", edited: "mine", extra: "mine"} {
+	f.run(t, 0, "skill", "install", "codex", "cerne-context", "--global")
+	older := filepath.Join(f.home, ".codex", "skills", skillinstall.SkillName, ".cerne-install.json")
+	for path, content := range map[string]string{own: "mine", stray: "mine", edited: "mine"} {
 		writeTestFile(t, path, content)
 	}
 	marker := readTestFile(t, older)
 	at := strings.Index(marker, `"version": "`) + len(`"version": "`)
 	writeTestFile(t, older, marker[:at]+"0.1.0"+marker[at+strings.Index(marker[at:], `"`):])
 	f.run(t, 0, "uninstall", "--yes")
-	for _, path := range []string{own, stray, edited, extra, older} {
+	for _, path := range []string{own, stray, edited, older} {
 		if uninstallMissing(t, path) {
 			t.Errorf("%s was removed", path)
 		}

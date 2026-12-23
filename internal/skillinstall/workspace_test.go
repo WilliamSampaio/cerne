@@ -8,33 +8,17 @@ import (
 )
 
 func TestWorkspaceInstallSharedAndHomeUntouched(t *testing.T) {
-	for _, agent := range []string{"claude", "codex", "antigravity"} {
+	for _, agent := range []string{"claude", "codex"} {
 		t.Run(agent, func(t *testing.T) {
 			home, root := t.TempDir(), t.TempDir()
 			pkg := packageFixture(t, "1.0.0")
-			first, err := Install(agent, Options{HomeDir: home, WorkspaceRoot: root, PackageDir: pkg, Skill: GitWorkflowSkill})
+			first, err := Install(agent, Options{HomeDir: home, WorkspaceRoot: root, PackageDir: pkg, Skill: SkillName})
 			if err != nil || first.Outcome != "installed" {
 				t.Fatalf("install: %+v %v", first, err)
 			}
-			want, _ := WorkspacePath(root, agent, GitWorkflowSkill)
+			want, _ := WorkspacePath(root, agent, SkillName)
 			if first.Destination != want {
 				t.Fatalf("destination = %s", first.Destination)
-			}
-			other := agent
-			if agent == "codex" {
-				other = "antigravity"
-			} else if agent == "antigravity" {
-				other = "codex"
-			}
-			if other != agent {
-				again, err := Install(other, Options{HomeDir: home, WorkspaceRoot: root, PackageDir: pkg, Skill: GitWorkflowSkill})
-				if err != nil || again.Outcome != "already" {
-					t.Fatalf("shared: %+v %v", again, err)
-				}
-				upgraded, err := Install(other, Options{HomeDir: home, WorkspaceRoot: root, PackageDir: packageFixture(t, "2.0.0"), Skill: GitWorkflowSkill})
-				if err != nil || upgraded.Outcome != "upgraded" {
-					t.Fatalf("shared upgrade: %+v %v", upgraded, err)
-				}
 			}
 			for _, folder := range []string{".claude", ".codex", ".gemini", ".agents"} {
 				if _, err := os.Lstat(filepath.Join(home, folder)); !os.IsNotExist(err) {
@@ -46,15 +30,15 @@ func TestWorkspaceInstallSharedAndHomeUntouched(t *testing.T) {
 }
 
 func TestWorkspaceInstallMachineDecisions(t *testing.T) {
-	for _, agent := range []string{"claude", "codex", "antigravity"} {
+	for _, agent := range []string{"claude", "codex"} {
 		t.Run(agent, func(t *testing.T) {
 			home, root := t.TempDir(), t.TempDir()
-			machine, err := Install(agent, Options{HomeDir: home, Skill: GitWorkflowSkill, PackageDir: packageFixture(t, "1.0.0")})
+			machine, err := Install(agent, Options{HomeDir: home, Skill: SkillName, PackageDir: packageFixture(t, "1.0.0")})
 			if err != nil {
 				t.Fatal(err)
 			}
-			want := WorkspacePathForTest(t, root, agent, GitWorkflowSkill)
-			used, err := Install(agent, Options{HomeDir: home, WorkspaceRoot: root, Skill: GitWorkflowSkill, PackageDir: packageFixture(t, "1.0.0")})
+			want := WorkspacePathForTest(t, root, agent, SkillName)
+			used, err := Install(agent, Options{HomeDir: home, WorkspaceRoot: root, Skill: SkillName, PackageDir: packageFixture(t, "1.0.0")})
 			if err != nil || used.Outcome != "machine" {
 				t.Fatalf("machine use: %+v %v", used, err)
 			}
@@ -69,14 +53,14 @@ func TestWorkspaceInstallMachineDecisions(t *testing.T) {
 			if err := os.WriteFile(markerPath, []byte(strings.Replace(string(markerData), "1.0.0", "0.1.0", 1)), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			_, err = Install(agent, Options{HomeDir: home, WorkspaceRoot: root, Skill: GitWorkflowSkill, PackageDir: packageFixture(t, "1.0.0")})
+			_, err = Install(agent, Options{HomeDir: home, WorkspaceRoot: root, Skill: SkillName, PackageDir: packageFixture(t, "1.0.0")})
 			if err == nil || !strings.Contains(err.Error(), "antiga") {
 				t.Fatalf("outdated: %v", err)
 			}
 			if err := os.WriteFile(filepath.Join(machine.Destination, ".cerne-install.json"), []byte("broken"), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			_, err = Install(agent, Options{HomeDir: home, WorkspaceRoot: root, Skill: GitWorkflowSkill, PackageDir: packageFixture(t, "1.0.0")})
+			_, err = Install(agent, Options{HomeDir: home, WorkspaceRoot: root, Skill: SkillName, PackageDir: packageFixture(t, "1.0.0")})
 			if err == nil || !strings.Contains(err.Error(), "reconhecida") {
 				t.Fatalf("conflict: %v", err)
 			}
@@ -95,12 +79,12 @@ func WorkspacePathForTest(t *testing.T, root, agent, skill string) string {
 
 func TestOffersOnlyIntactCopiesTheAgentDoesNotLoad(t *testing.T) {
 	home, root := t.TempDir(), t.TempDir()
-	installed, err := Install("claude", Options{HomeDir: home, WorkspaceRoot: root, Skill: GitWorkflowSkill})
+	installed, err := Install("claude", Options{HomeDir: home, WorkspaceRoot: root, Skill: SkillName})
 	if err != nil {
 		t.Fatal(err)
 	}
 	offers := Offers(home, root, "codex")
-	if len(offers) != 1 || offers[0].Name != GitWorkflowSkill || offers[0].Description == "" || offers[0].Path != filepath.Join(installed.Destination, "SKILL.md") {
+	if len(offers) != 1 || offers[0].Name != SkillName || offers[0].Description == "" || offers[0].Path != filepath.Join(installed.Destination, "SKILL.md") {
 		t.Fatalf("offers = %+v", offers)
 	}
 	if err := os.WriteFile(offers[0].Path, []byte("tampered"), 0o644); err != nil {
@@ -109,7 +93,7 @@ func TestOffersOnlyIntactCopiesTheAgentDoesNotLoad(t *testing.T) {
 	if got := Offers(home, root, "codex"); len(got) != 0 {
 		t.Fatalf("tampered offered: %+v", got)
 	}
-	if _, err := Install("codex", Options{HomeDir: home, Skill: GitWorkflowSkill}); err != nil {
+	if _, err := Install("codex", Options{HomeDir: home, Skill: SkillName}); err != nil {
 		t.Fatal(err)
 	}
 	if got := Offers(home, root, "codex"); len(got) != 0 {
@@ -119,7 +103,7 @@ func TestOffersOnlyIntactCopiesTheAgentDoesNotLoad(t *testing.T) {
 
 func TestOffersOtherAgentsMachineCopyAndDeclaredRuntime(t *testing.T) {
 	home, root := t.TempDir(), t.TempDir()
-	installed, err := Install("claude", Options{HomeDir: home, Skill: GitWorkflowSkill})
+	installed, err := Install("claude", Options{HomeDir: home, Skill: SkillName})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,42 +118,42 @@ func TestOffersOtherAgentsMachineCopyAndDeclaredRuntime(t *testing.T) {
 	}
 }
 
-func TestInspectAtSharedWorkspaceAndMachine(t *testing.T) {
+func TestInspectAtWorkspaceAndMachine(t *testing.T) {
 	home, root := t.TempDir(), t.TempDir()
-	if state, err := InspectAt(home, root, "codex", GitWorkflowSkill); err != nil || state != SkillAbsent {
+	if state, err := InspectAt(home, root, "codex", SkillName); err != nil || state != SkillAbsent {
 		t.Fatalf("absent: %s %v", state, err)
 	}
-	if _, err := Install("codex", Options{HomeDir: home, WorkspaceRoot: root, Skill: GitWorkflowSkill}); err != nil {
+	if _, err := Install("codex", Options{HomeDir: home, WorkspaceRoot: root, Skill: SkillName}); err != nil {
 		t.Fatal(err)
 	}
-	if state, err := InspectAt(home, root, "antigravity", GitWorkflowSkill); err != nil || state != SkillCurrent {
-		t.Fatalf("shared: %s %v", state, err)
+	if state, err := InspectAt(home, root, "codex", SkillName); err != nil || state != SkillCurrent {
+		t.Fatalf("workspace: %s %v", state, err)
 	}
-	if state, err := InspectAt(home, "", "codex", GitWorkflowSkill); err != nil || state != SkillAbsent {
+	if state, err := InspectAt(home, "", "codex", SkillName); err != nil || state != SkillAbsent {
 		t.Fatalf("machine: %s %v", state, err)
 	}
 }
 
 func TestInspectAtNewerManagedWorkspaceCopyIsCurrent(t *testing.T) {
 	home, root := t.TempDir(), t.TempDir()
-	result, err := Install("claude", Options{HomeDir: home, WorkspaceRoot: root, Skill: GitWorkflowSkill, PackageDir: packageFixture(t, "99.0.0")})
+	result, err := Install("claude", Options{HomeDir: home, WorkspaceRoot: root, Skill: SkillName, PackageDir: packageFixture(t, "99.0.0")})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if state, err := InspectAt(home, root, "claude", GitWorkflowSkill); err != nil || state != SkillCurrent {
+	if state, err := InspectAt(home, root, "claude", SkillName); err != nil || state != SkillCurrent {
 		t.Fatalf("newer: %s %v", state, err)
 	}
-	if again, err := Install("claude", Options{HomeDir: home, WorkspaceRoot: root, Skill: GitWorkflowSkill}); err != nil || again.Outcome != "already" || again.Version != "99.0.0" {
+	if again, err := Install("claude", Options{HomeDir: home, WorkspaceRoot: root, Skill: SkillName}); err != nil || again.Outcome != "already" || again.Version != "99.0.0" {
 		t.Fatalf("downgraded: %+v %v", again, err)
 	}
-	if readText(t, filepath.Join(result.Destination, "SKILL.md")) != "# Git\n" {
+	if readText(t, filepath.Join(result.Destination, "SKILL.md")) != "# Cerne\n" {
 		t.Fatal("newer content changed")
 	}
 }
 
 func TestWorkspaceInstallRejectsSymbolicLinkDestination(t *testing.T) {
 	home, root := t.TempDir(), t.TempDir()
-	path := WorkspacePathForTest(t, root, "claude", GitWorkflowSkill)
+	path := WorkspacePathForTest(t, root, "claude", SkillName)
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -177,7 +161,7 @@ func TestWorkspaceInstallRejectsSymbolicLinkDestination(t *testing.T) {
 	if err := os.Symlink(outside, path); err != nil {
 		t.Skipf("symlinks unavailable: %v", err)
 	}
-	if _, err := Install("claude", Options{HomeDir: home, WorkspaceRoot: root, Skill: GitWorkflowSkill}); err == nil {
+	if _, err := Install("claude", Options{HomeDir: home, WorkspaceRoot: root, Skill: SkillName}); err == nil {
 		t.Fatal("symlink accepted")
 	}
 	if _, err := os.Lstat(filepath.Join(outside, "SKILL.md")); !os.IsNotExist(err) {
@@ -186,10 +170,10 @@ func TestWorkspaceInstallRejectsSymbolicLinkDestination(t *testing.T) {
 }
 
 func TestWorkspaceInstallDeclaringMachineCopy(t *testing.T) {
-	for _, agent := range []string{"claude", "codex", "antigravity"} {
+	for _, agent := range []string{"claude", "codex"} {
 		t.Run(agent, func(t *testing.T) {
 			home, root := t.TempDir(), t.TempDir()
-			machine, err := TargetPath(home, agent, GitWorkflowSkill)
+			machine, err := TargetPath(home, agent, SkillName)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -198,21 +182,21 @@ func TestWorkspaceInstallDeclaringMachineCopy(t *testing.T) {
 			}
 			write := func(version string) {
 				t.Helper()
-				data := "---\nname: " + GitWorkflowSkill + "\nmetadata:\n  version: \"" + version + "\"\n---\n"
+				data := "---\nname: " + SkillName + "\nmetadata:\n  version: \"" + version + "\"\n---\n"
 				if err := os.WriteFile(filepath.Join(machine, "SKILL.md"), []byte(data), 0o644); err != nil {
 					t.Fatal(err)
 				}
 			}
 			write("99.0.0")
-			result, err := Install(agent, Options{HomeDir: home, WorkspaceRoot: root, Skill: GitWorkflowSkill})
+			result, err := Install(agent, Options{HomeDir: home, WorkspaceRoot: root, Skill: SkillName})
 			if err != nil || result.Outcome != "machine" {
 				t.Fatalf("newer: %+v %v", result, err)
 			}
 			write("0.0.1")
-			if _, err := Install(agent, Options{HomeDir: home, WorkspaceRoot: root, Skill: GitWorkflowSkill}); err == nil || !strings.Contains(err.Error(), "antiga") {
+			if _, err := Install(agent, Options{HomeDir: home, WorkspaceRoot: root, Skill: SkillName}); err == nil || !strings.Contains(err.Error(), "antiga") {
 				t.Fatalf("older: %v", err)
 			}
-			if _, err := os.Lstat(WorkspacePathForTest(t, root, agent, GitWorkflowSkill)); !os.IsNotExist(err) {
+			if _, err := os.Lstat(WorkspacePathForTest(t, root, agent, SkillName)); !os.IsNotExist(err) {
 				t.Fatalf("workspace copy created: %v", err)
 			}
 		})

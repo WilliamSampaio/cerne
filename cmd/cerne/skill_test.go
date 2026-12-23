@@ -13,13 +13,13 @@ func TestSkillInstallCommand(t *testing.T) {
 	t.Run("help", func(t *testing.T) {
 		status, stdout, stderr := executeCLI(t, binary, t.TempDir(), nil, "skill", "--help")
 		if status != 0 || stderr != "" || !strings.Contains(stdout, "cerne skill install <codex|claude|antigravity>") ||
-			!strings.Contains(stdout, "cerne skill install <codex|claude|antigravity> <cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish|ponytail> [--global]") ||
+			!strings.Contains(stdout, "cerne skill install <codex|claude|antigravity> <cerne-context|repo-polish|ponytail> [--global]") ||
 			!strings.Contains(stdout, "ponytail 5.4.0 (MIT)") || !strings.Contains(stdout, "https://github.com/DietrichGebert/ponytail") || !strings.Contains(stdout, "stop ponytail") {
 			t.Fatalf("help: status=%d stdout=%q stderr=%q", status, stdout, stderr)
 		}
 		status, stdout, stderr = executeCLI(t, binary, t.TempDir(), nil, "skill", "install", "--help")
 		if status != 0 || stderr != "" || !strings.Contains(stdout, "cerne skill install <codex|claude|antigravity>") ||
-			!strings.Contains(stdout, "cerne skill install <codex|claude|antigravity> <cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish|ponytail> [--global]") {
+			!strings.Contains(stdout, "cerne skill install <codex|claude|antigravity> <cerne-context|repo-polish|ponytail> [--global]") {
 			t.Fatalf("install help: status=%d stdout=%q stderr=%q", status, stdout, stderr)
 		}
 		status, stdout, stderr = executeCLI(t, binary, t.TempDir(), nil, "--lang", "pt-BR", "skill", "--help")
@@ -38,19 +38,22 @@ func TestSkillInstallCommand(t *testing.T) {
 				"correction: install Git and run the command again\nretry: cerne skill install " + agent + " repo-polish --global\n"
 			warning += "warning: ponytail was not installed: Git was not found in PATH\n" +
 				"correction: install Git and run the command again\nretry: cerne skill install " + agent + " ponytail --global\n"
-			if status != 0 || stderr != warning || strings.Contains(stdout, "repo-polish") || strings.Contains(stdout, "ponytail") || !strings.Contains(stdout, "Agent: "+agent+"\n") || !strings.Contains(stdout, "Version: 0.5.3\n") {
+			if status != 0 || stderr != warning || strings.Contains(stdout, "repo-polish") || strings.Contains(stdout, "ponytail") {
 				t.Fatalf("%s: status=%d stdout=%q stderr=%q", agent, status, stdout, stderr)
 			}
-			root := map[string]string{"codex": ".codex", "claude": ".claude", "antigravity": ".gemini"}[agent]
-			want := []string{"cerne-git-workflow"}
-			if agent != "antigravity" {
-				want = append([]string{"cerne-context", "cerne-product-discovery"}, want...)
-			}
-			for _, skill := range want {
-				target := filepath.Join(home, root, "skills", skill)
-				if agent == "antigravity" {
-					target = filepath.Join(home, root, "config", "skills", skill)
+			if agent == "antigravity" {
+				// Antigravity has no official skill; only the third-party ones are attempted.
+				if stdout != "" {
+					t.Fatalf("antigravity installed an official skill: %q", stdout)
 				}
+				continue
+			}
+			if !strings.Contains(stdout, "Agent: "+agent+"\n") || !strings.Contains(stdout, "Version: 0.6.0\n") {
+				t.Fatalf("%s: stdout=%q", agent, stdout)
+			}
+			root := map[string]string{"codex": ".codex", "claude": ".claude"}[agent]
+			for _, skill := range []string{"cerne-context"} {
+				target := filepath.Join(home, root, "skills", skill)
 				if !strings.Contains(stdout, "Installed skill: "+skill+"\n") || !strings.Contains(stdout, "Destination: "+target+"\n") {
 					t.Fatalf("%s/%s não apareceu no output: %q", agent, skill, stdout)
 				}
@@ -75,7 +78,7 @@ func TestSkillInstallCommand(t *testing.T) {
 		// The user's own copy survives the batch install, which still succeeds.
 		writeTestFile(t, filepath.Join(target, "SKILL.md"), "mine\n")
 		status, stdout, stderr = executeCLI(t, binary, t.TempDir(), env, "skill", "install", "claude", "--global")
-		if status != 0 || !strings.Contains(stdout, "Installed skill: cerne-git-workflow\n") ||
+		if status != 0 || !strings.Contains(stdout, "Installed skill: cerne-context\n") ||
 			!strings.HasPrefix(stderr, "warning: repo-polish was not installed: the existing destination is not managed by Cerne\n") {
 			t.Fatalf("batch: status=%d stdout=%q stderr=%q", status, stdout, stderr)
 		}
@@ -120,43 +123,6 @@ func TestSkillInstallCommand(t *testing.T) {
 		}
 	})
 
-	t.Run("named product discovery skill", func(t *testing.T) {
-		for _, agent := range []string{"codex", "claude"} {
-			home := t.TempDir()
-			status, stdout, stderr := executeCLI(t, binary, t.TempDir(), skillHomeEnvironment(home), "skill", "install", agent, "cerne-product-discovery", "--global")
-			target := filepath.Join(home, map[string]string{"codex": ".codex", "claude": ".claude"}[agent], "skills", "cerne-product-discovery")
-			if status != 0 || stderr != "" || !strings.Contains(stdout, "Installed skill: cerne-product-discovery\n") ||
-				!strings.Contains(stdout, "Agent: "+agent+"\n") || !strings.Contains(stdout, "Destination: "+target+"\n") {
-				t.Fatalf("%s: status=%d stdout=%q stderr=%q", agent, status, stdout, stderr)
-			}
-			if !strings.Contains(readTestFile(t, filepath.Join(target, "SKILL.md")), "name: cerne-product-discovery") {
-				t.Fatalf("%s product discovery skill not installed", agent)
-			}
-		}
-	})
-
-	t.Run("named git workflow skill", func(t *testing.T) {
-		for _, agent := range []string{"codex", "claude", "antigravity"} {
-			home := t.TempDir()
-			status, stdout, stderr := executeCLI(t, binary, t.TempDir(), skillHomeEnvironment(home), "skill", "install", agent, "cerne-git-workflow", "--global")
-			target := filepath.Join(home, map[string]string{
-				"codex":       ".codex",
-				"claude":      ".claude",
-				"antigravity": ".gemini",
-			}[agent], "skills", "cerne-git-workflow")
-			if agent == "antigravity" {
-				target = filepath.Join(home, ".gemini", "config", "skills", "cerne-git-workflow")
-			}
-			if status != 0 || stderr != "" || !strings.Contains(stdout, "Installed skill: cerne-git-workflow\n") ||
-				!strings.Contains(stdout, "Agent: "+agent+"\n") || !strings.Contains(stdout, "Destination: "+target+"\n") {
-				t.Fatalf("%s: status=%d stdout=%q stderr=%q", agent, status, stdout, stderr)
-			}
-			if !strings.Contains(readTestFile(t, filepath.Join(target, "SKILL.md")), "name: cerne-git-workflow") {
-				t.Fatalf("%s git workflow skill não instalada", agent)
-			}
-		}
-	})
-
 	t.Run("invalid usage", func(t *testing.T) {
 		for _, args := range [][]string{
 			{"skill", "install"},
@@ -165,14 +131,13 @@ func TestSkillInstallCommand(t *testing.T) {
 			{"skill", "install", "codex", "extra"},
 			{"skill", "install", "antigravity", "cerne-context"},
 			{"skill", "install", "gemini"},
-			{"skill", "install", "antigravity", "cerne-product-discovery"},
 			{"skill", "install", "codex", "Cerne-Git-Workflow"},
 			{"skill", "install", "codex", "--global", "--global"},
 			{"skill", "install", "codex", "--unknown"},
 		} {
 			home := t.TempDir()
 			status, stdout, stderr := executeCLI(t, binary, t.TempDir(), skillHomeEnvironment(home), args...)
-			if status != 2 || stdout != "" || stderr != "error: invalid argument\nusage: cerne skill install <codex|claude|antigravity> [cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish|ponytail] [--global]\n" {
+			if status != 2 || stdout != "" || stderr != "error: invalid argument\nusage: cerne skill install <codex|claude|antigravity> [cerne-context|repo-polish|ponytail] [--global]\n" {
 				t.Fatalf("%v: status=%d stdout=%q stderr=%q", args, status, stdout, stderr)
 			}
 			if _, err := os.Stat(filepath.Join(home, ".cerne", "audit")); !os.IsNotExist(err) {
@@ -184,7 +149,7 @@ func TestSkillInstallCommand(t *testing.T) {
 
 func TestSkillWorkspaceDefaultAndGlobalFlag(t *testing.T) {
 	binary := buildCLI(t)
-	for _, agent := range []string{"claude", "codex", "antigravity"} {
+	for _, agent := range []string{"claude", "codex"} {
 		t.Run(agent, func(t *testing.T) {
 			home, root := t.TempDir(), t.TempDir()
 			env := skillHomeEnvironment(home)
@@ -193,7 +158,7 @@ func TestSkillWorkspaceDefaultAndGlobalFlag(t *testing.T) {
 			if err := os.MkdirAll(nested, 0o755); err != nil {
 				t.Fatal(err)
 			}
-			status, out, stderr := executeCLI(t, binary, nested, env, "skill", "install", agent, "cerne-git-workflow")
+			status, out, stderr := executeCLI(t, binary, nested, env, "skill", "install", agent, "cerne-context")
 			if status != 0 || stderr != "" || !strings.Contains(out, "Installed skill") {
 				t.Fatalf("workspace: %d %q %q", status, out, stderr)
 			}
@@ -201,7 +166,7 @@ func TestSkillWorkspaceDefaultAndGlobalFlag(t *testing.T) {
 			if agent == "claude" {
 				folder = ".claude"
 			}
-			if _, err := os.Stat(filepath.Join(root, folder, "skills", "cerne-git-workflow", "SKILL.md")); err != nil {
+			if _, err := os.Stat(filepath.Join(root, folder, "skills", "cerne-context", "SKILL.md")); err != nil {
 				t.Fatal(err)
 			}
 			for _, folder := range []string{".claude", ".codex", ".gemini", ".agents"} {
@@ -214,7 +179,7 @@ func TestSkillWorkspaceDefaultAndGlobalFlag(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			status, _, stderr = executeCLI(t, binary, t.TempDir(), env, "skill", "install", agent, "cerne-git-workflow")
+			status, _, stderr = executeCLI(t, binary, t.TempDir(), env, "skill", "install", agent, "cerne-context")
 			if status != 1 || !strings.Contains(stderr, "--global") {
 				t.Fatalf("outside: %d %q", status, stderr)
 			}
@@ -222,7 +187,7 @@ func TestSkillWorkspaceDefaultAndGlobalFlag(t *testing.T) {
 			if err != nil || len(after) != len(before) {
 				t.Fatalf("outside changed audit: %d -> %d, %v", len(before), len(after), err)
 			}
-			status, _, stderr = executeCLI(t, binary, t.TempDir(), env, "skill", "install", "--global", agent, "cerne-git-workflow")
+			status, _, stderr = executeCLI(t, binary, t.TempDir(), env, "skill", "install", "--global", agent, "cerne-context")
 			if status != 0 || stderr != "" {
 				t.Fatalf("global: %d %q", status, stderr)
 			}
@@ -237,7 +202,7 @@ func TestSkillWorkspacePortfolioContinuesAfterBlockedOfficial(t *testing.T) {
 	writeTestFile(t, filepath.Join(home, ".codex", "skills", "cerne-context", "SKILL.md"), "unrecognized\n")
 	env := replaceEnvironment(skillHomeEnvironment(home), "PATH", t.TempDir())
 	status, out, stderr := executeCLI(t, binary, root, env, "skill", "install", "codex")
-	if status != 1 || !strings.Contains(stderr, "unrecognized machine skill") || !strings.Contains(out, "Installed skill: cerne-git-workflow") || !strings.Contains(stderr, "warning: repo-polish") {
+	if status != 1 || !strings.Contains(stderr, "unrecognized machine skill") || strings.Contains(out, "Installed skill: cerne-context") || !strings.Contains(stderr, "warning: repo-polish") {
 		t.Fatalf("portfolio: %d %q %q", status, out, stderr)
 	}
 }
@@ -289,4 +254,26 @@ func TestWorkspaceCommandsDoNotInstallGlobalSkills(t *testing.T) {
 		}
 		assertNoGlobalSkills(t, home)
 	})
+}
+
+func TestSkillInstallRefusesRetiredSkills(t *testing.T) {
+	binary := buildCLI(t)
+	for _, test := range []struct {
+		lang, agent, skill, want string
+	}{
+		{"en", "claude", "cerne-git-workflow", "error: the cerne-git-workflow skill was discontinued\ncorrection: ask the agent for Git operations directly\n"},
+		{"pt-BR", "claude", "cerne-git-workflow", "erro: a skill cerne-git-workflow foi descontinuada\ncorreção: peça as operações Git diretamente ao agente\n"},
+		{"en", "codex", "cerne-product-discovery", "error: the cerne-product-discovery skill was discontinued\ncorrection: evaluate ideas with the council or with speckit-clarify\n"},
+		{"pt-BR", "codex", "cerne-product-discovery", "erro: a skill cerne-product-discovery foi descontinuada\ncorreção: avalie ideias com o conselho ou com speckit-clarify\n"},
+		{"en", "antigravity", "cerne-git-workflow", "error: the cerne-git-workflow skill was discontinued\n"},
+	} {
+		home := t.TempDir()
+		status, stdout, stderr := executeCLI(t, binary, t.TempDir(), skillHomeEnvironment(home), "--lang", test.lang, "skill", "install", test.agent, test.skill, "--global")
+		if status != 2 || stdout != "" || !strings.HasPrefix(stderr, test.want) {
+			t.Fatalf("%s %s %s: status=%d stdout=%q stderr=%q", test.lang, test.agent, test.skill, status, stdout, stderr)
+		}
+		if entries, err := os.ReadDir(home); err != nil || len(entries) != 0 {
+			t.Fatalf("%s: home changed: %v %v", test.skill, entries, err)
+		}
+	}
 }

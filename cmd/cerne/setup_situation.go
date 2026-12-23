@@ -106,7 +106,7 @@ func readSetupSituation(current, home string, lookup func(string) (string, error
 
 var setupLookPath = exec.LookPath
 
-var officialSkills = []string{skillinstall.SkillName, skillinstall.ProductDiscoverySkill, skillinstall.GitWorkflowSkill}
+var officialSkills = []string{skillinstall.SkillName}
 
 // skill is the state of the copy the chat loads: the machine one, when it exists.
 func (state setupSituation) skill(chat, skill string) skillinstall.SkillState {

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "cerne-skills",
-  "version": "0.5.3",
+  "version": "0.6.0",
   "description": "Official Cerne skills for AI agents.",
   "skills": [
     {
@@ -20,47 +20,6 @@
       },
       "requires": {
         "cerneCliCommand": "cerne context --json",
-        "contextSchema": "cerne.context.v1"
-      }
-    },
-    {
-      "id": "cerne-product-discovery",
-      "source": "skills/cerne-product-discovery",
-      "entrypoint": "SKILL.md",
-      "adapters": {
-        "codex": {
-          "installTarget": "~/.codex/skills/cerne-product-discovery",
-          "invoke": "$cerne-product-discovery"
-        },
-        "claude": {
-          "installTarget": "~/.claude/skills/cerne-product-discovery",
-          "invoke": "/cerne-product-discovery"
-        }
-      },
-      "requires": {
-        "cerneCliCommand": "cerne context --json",
-        "contextSchema": "cerne.context.v1"
-      }
-    },
-    {
-      "id": "cerne-git-workflow",
-      "source": "skills/cerne-git-workflow",
-      "entrypoint": "SKILL.md",
-      "adapters": {
-        "codex": {
-          "installTarget": "~/.codex/skills/cerne-git-workflow",
-          "invoke": "$cerne-git-workflow"
-        },
-        "claude": {
-          "installTarget": "~/.claude/skills/cerne-git-workflow",
-          "invoke": "/cerne-git-workflow"
-        },
-        "antigravity": {
-          "installTarget": "~/.gemini/config/skills/cerne-git-workflow"
-        }
-      },
-      "requires": {
-        "cerneCliCommand": "cerne git inspect --runtime <agent> --task <task-id> --json",
         "contextSchema": "cerne.context.v1"
       }
     }

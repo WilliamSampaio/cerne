@@ -22,27 +22,21 @@ func TestTargetPathSupportsAgentsAndSkills(t *testing.T) {
 	if codex != filepath.Join(home, ".codex", "skills", SkillName) {
 		t.Fatalf("codex target = %q", codex)
 	}
-	gitSkill, err := TargetPath(home, "antigravity", GitWorkflowSkill)
+	repoPolish, err := TargetPath(home, "antigravity", RepoPolishSkill)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if gitSkill != filepath.Join(home, ".gemini", "config", "skills", GitWorkflowSkill) {
-		t.Fatalf("antigravity target = %q", gitSkill)
-	}
-	productSkill, err := TargetPath(home, "claude", ProductDiscoverySkill)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if productSkill != filepath.Join(home, ".claude", "skills", ProductDiscoverySkill) {
-		t.Fatalf("claude product target = %q", productSkill)
+	if repoPolish != filepath.Join(home, ".gemini", "config", "skills", RepoPolishSkill) {
+		t.Fatalf("antigravity target = %q", repoPolish)
 	}
 	for _, args := range []struct {
 		agent string
 		skill string
 	}{
 		{"antigravity", SkillName},
-		{"antigravity", ProductDiscoverySkill},
-		{"gemini", GitWorkflowSkill},
+		{"antigravity", "cerne-product-discovery"},
+		{"claude", "cerne-git-workflow"},
+		{"gemini", RepoPolishSkill},
 		{"codex", "unknown"},
 		{"codex", "Cerne-Git-Workflow"},
 		{"codex", "../cerne-git-workflow"},
@@ -55,9 +49,9 @@ func TestTargetPathSupportsAgentsAndSkills(t *testing.T) {
 
 func TestSupportedSkillsByAgent(t *testing.T) {
 	for agent, want := range map[string][]string{
-		"codex":       {SkillName, ProductDiscoverySkill, GitWorkflowSkill, RepoPolishSkill, PonytailSkill},
-		"claude":      {SkillName, ProductDiscoverySkill, GitWorkflowSkill, RepoPolishSkill, PonytailSkill},
-		"antigravity": {GitWorkflowSkill, RepoPolishSkill, PonytailSkill},
+		"codex":       {SkillName, RepoPolishSkill, PonytailSkill},
+		"claude":      {SkillName, RepoPolishSkill, PonytailSkill},
+		"antigravity": {RepoPolishSkill, PonytailSkill},
 	} {
 		got := SupportedSkills(agent)
 		if strings.Join(got, ",") != strings.Join(want, ",") {

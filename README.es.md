@@ -90,12 +90,10 @@ Consulta la [referencia de comandos](docs/es/commands.md) para los detalles de c
 ### Skills
 
 Cerne instala sus skills en el workspace, por lo que no afectan a tus otros proyectos. Con `--global`,
-valen para toda la máquina. Además del contexto del proyecto, `cerne-product-discovery` cuestiona una idea
-inmadura antes de especificarla, y `cerne-git-workflow` inspecciona los repositorios y pide una confirmación
-separada antes de que el agente ejecute cada branch, commit, push o Pull Request. Dos skills de terceros
+valen para toda la máquina. `cerne-context` da al agente el contexto del proyecto. Dos skills de terceros
 vienen incluidas, en versiones fijadas: [`repo-polish`](https://github.com/WilliamSampaio/repo-polish) y
 [`ponytail`](https://github.com/DietrichGebert/ponytail), que cambia cómo el agente escribe código. Consulta
-[`cerne skill install`](docs/es/commands.md#cerne-skill-install-codexclaudeantigravity-cerne-contextcerne-product-discoverycerne-git-workflowrepo-polishponytail---global).
+[`cerne skill install`](docs/es/commands.md#cerne-skill-install-codexclaudeantigravity-cerne-contextrepo-polishponytail---global).
 
 ### Triaje y delegación
 
