@@ -104,8 +104,6 @@ func runLocalized(args []string, stdout, stderr io.Writer, messages localizer, h
 		return runContext(args[1:], stdout, stderr, messages)
 	case "skill":
 		return runSkill(args[1:], stdout, stderr, messages)
-	case "git":
-		return runGit(args[1:], stdout, stderr, messages, home)
 	case "triage":
 		return runTriage(args[1:], stdout, stderr, messages, home)
 	case "pipeline":

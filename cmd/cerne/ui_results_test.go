@@ -22,7 +22,7 @@ func TestResultsUseTheSharedLookOnlyInTerminal(t *testing.T) {
 		}{
 			{true, []string{"skill", "install", "codex"}, true},
 			{true, []string{"skill", "--help"}, false},
-			{true, []string{"git", "inspect", "--json"}, false},
+			{true, []string{"context", "--json"}, false},
 			{true, []string{"pipeline", "show", "fix"}, false},
 			{false, []string{"skill", "install", "codex"}, false},
 		} {

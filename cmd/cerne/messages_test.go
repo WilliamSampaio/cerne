@@ -121,9 +121,8 @@ func formatVerbs(value string) []byte {
 
 func TestNoCatalogPresentsAgentAsCanonicalOption(t *testing.T) {
 	deprecationKeys := map[messageID]bool{
-		"init.agent-deprecated":        true,
-		"workflow.agent-deprecated":    true,
-		"git.inspect.agent-deprecated": true,
+		"init.agent-deprecated":     true,
+		"workflow.agent-deprecated": true,
 	}
 	for _, catalog := range messageCatalogs {
 		for id, value := range catalog {

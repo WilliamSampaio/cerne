@@ -147,11 +147,10 @@ the whole restore is rolled back. Additional repositories that were not obtained
 with the `cerne link` command that registers them again. Knowledge whose manifest still uses the
 previous format is refused; see [troubleshooting](troubleshooting.md#the-manifest-uses-the-previous-format).
 
-## `cerne skill install <codex|claude|antigravity> [cerne-context|cerne-product-discovery|cerne-git-workflow|repo-polish|ponytail] [--global]`
+## `cerne skill install <codex|claude|antigravity> [cerne-context|repo-polish|ponytail] [--global]`
 
-Without a skill argument, installs the whole compatible portfolio. Codex and Claude receive `cerne-context`,
-`cerne-product-discovery`, and `cerne-git-workflow`; Antigravity receives `cerne-git-workflow`. Every agent
-also receives the third-party skills `repo-polish` and `ponytail`. With a skill argument, installs exactly
+Without a skill argument, installs the whole compatible portfolio. Codex and Claude receive `cerne-context`.
+Every agent also receives the third-party skills `repo-polish` and `ponytail`. With a skill argument, installs exactly
 that skill.
 
 | Agent | In the workspace (default) | On the machine (`--global`) |
@@ -179,11 +178,6 @@ One official skill that cannot be installed does not stop the others, and the co
 [Delegated stages](#cerne-delegate-readwrite---pipeline-flow---stage-stage---task-text----task-file-file-options)
 receive a list of the installed Cerne skills that their agent does not already load, for any role and flow.
 Only unmodified copies of this version are offered, and the limits of the stage prevail over any skill.
-
-`cerne-product-discovery` critically evaluates product and feature ideas without creating files or
-starting a workflow by default. When an idea is ready and Spec Kit is configured, it asks for fresh
-authorization before handing the minimum discovery summary to `speckit-specify`. The skill is not
-available for Antigravity in this version because the Cerne Spec Kit bridge supports Codex and Claude.
 
 [`repo-polish`](https://github.com/WilliamSampaio/repo-polish) (version 0.1.2, MIT) reviews how a GitHub
 repository presents itself; using it requires Python 3.11+, Git, and internet access.
@@ -216,26 +210,6 @@ Invalid usage, including `generic`, case variants, missing agents, or extra argu
 status `2` without audit or filesystem mutation. Operational failures return stderr/status `1`.
 Reinstalling the same version is a no-op; different managed versions are upgraded. `init`,
 `restore`, and `workflow setup` never install skills by implication.
-
-## `cerne git inspect`
-
-Provides the safe Git inspection surface used by `cerne-git-workflow`. Cerne does not execute Git
-effects; the agent uses the inspected data and asks for confirmation before branch, commit, push,
-or Pull Request work.
-
-```sh
-cerne git inspect --runtime codex --task task-1 --json
-```
-
-`inspect` is read-only and returns schema version 1 with a deterministic `state_id`, sanitized
-remotes, local branches, changed literal paths, and a private audit id. Branch, commit, push, and
-Pull Request commands are intentionally not available through Cerne; unsupported or destructive Git
-operations remain out of scope for the skill.
-
-JSON success returns stdout/status `0`; an invalid workspace snapshot returns stdout/status `1`;
-invalid usage returns stderr/status `2`. Private audit records under `~/.cerne/audit` cover only
-`inspect` and exclude conversations, Git output, remote URLs, tokens, file contents, PR body, and
-raw errors. Execution evidence belongs to the agent or harness, not to the Cerne audit.
 
 ## `cerne workflow setup [--provider speckit|openspec] [--runtime codex|claude]`
 
@@ -656,17 +630,17 @@ you. A failure exits with status 1 and keeps the program. A delegated stage cann
 ## `cerne completion <bash|zsh>`
 
 Prints a shell completion script to stdout that completes `cerne` 's subcommand names, plus the second
-word of `config` (`set`/`get`/`unset`), `skill` (`install`), `workflow` (`setup`), `git` (`inspect`),
+word of `config` (`set`/`get`/`unset`), `skill` (`install`), `workflow` (`setup`),
 `origin` (`set`/`unset`), `triage` (`install`/`uninstall`/`on`/`off`/`accept`/`status`), `pipeline`
 (`list`/`show`/`role`/`validate`), `runtime` (`list`/`models`/`set`/`unset`/`add`/`remove`/`block`/`unblock`),
 and `delegate` (`read`/`write`). After `origin set` or `origin unset`, it suggests only `source` (the
 main repository). It also completes a third and, where applicable, fourth level at the remaining
 closed-vocabulary points: `language` after `config set|get|unset`; the runtime
 (`codex`/`claude`/`antigravity`) after `skill install`, and the skill name after that (depending on the
-chosen runtime — `cerne-context`, `cerne-product-discovery`, `cerne-git-workflow`, `repo-polish`, and
-`ponytail` for `codex`/`claude`; `cerne-git-workflow`, `repo-polish`, and `ponytail` for `antigravity`);
+chosen runtime — `cerne-context`, `repo-polish`, and
+`ponytail` for `codex`/`claude`; `repo-polish` and `ponytail` for `antigravity`);
 and the runtime after
-the `--runtime` flag in `workflow setup --runtime` and `git inspect --runtime`. For triage, it suggests
+the `--runtime` flag in `workflow setup --runtime`. For triage, it suggests
 `codex` and `claude` after `triage install|uninstall`; the built-in flows after `pipeline show`; the
 built-in roles after `pipeline role` and `runtime set|unset`; and `codex`, `claude`, and `antigravity`
 after `runtime models`, `runtime block|unblock`, and `runtime set <role>`. Your own flows and roles and declared runtimes

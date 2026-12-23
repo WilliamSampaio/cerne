@@ -22,7 +22,7 @@ func Offers(home, root, agent string) []Offer {
 		if other == agent {
 			continue
 		}
-		path, err := TargetPath(home, other, GitWorkflowSkill)
+		path, err := TargetPath(home, other, RepoPolishSkill)
 		if err == nil {
 			paths = append(paths, filepath.Dir(path))
 		}
@@ -33,7 +33,7 @@ func Offers(home, root, agent string) []Offer {
 	seen := map[string]bool{}
 	var offers []Offer
 	for _, folder := range paths {
-		for _, skill := range []string{SkillName, ProductDiscoverySkill, GitWorkflowSkill, RepoPolishSkill, PonytailSkill} {
+		for _, skill := range []string{SkillName, RepoPolishSkill, PonytailSkill} {
 			if seen[skill] || ownMachineCopy(home, agent, skill) {
 				continue
 			}
@@ -77,7 +77,7 @@ func Offers(home, root, agent string) []Offer {
 }
 
 func supportedAgent(skill string) string {
-	if skill == SkillName || skill == ProductDiscoverySkill {
+	if skill == SkillName {
 		return "codex"
 	}
 	return "antigravity"

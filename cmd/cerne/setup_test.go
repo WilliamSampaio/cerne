@@ -455,7 +455,7 @@ func TestSetupSuggestsNextFreeWorkspaceDestination(t *testing.T) {
 func TestSetupUpdatesEveryConnectedChat(t *testing.T) {
 	root, home := canonicalCLIPath(t, t.TempDir()), t.TempDir()
 	skills := func(state skillinstall.SkillState) map[string]skillinstall.SkillState {
-		return map[string]skillinstall.SkillState{skillinstall.SkillName: state, skillinstall.ProductDiscoverySkill: state, skillinstall.GitWorkflowSkill: state}
+		return map[string]skillinstall.SkillState{skillinstall.SkillName: state}
 	}
 	state := setupSituation{
 		Root: root, Home: home,
@@ -466,7 +466,7 @@ func TestSetupUpdatesEveryConnectedChat(t *testing.T) {
 		Local:   map[string]map[string]skillinstall.SkillState{},
 	}
 	plan, err := setupQuestions(strings.NewReader(""), io.Discard, true, state, root, false)
-	if err != nil || plan.chat != "claude" || len(plan.steps) != 3 {
+	if err != nil || plan.chat != "claude" || len(plan.steps) != 1 {
 		t.Fatalf("plan = %+v, %v", plan, err)
 	}
 	for _, step := range plan.steps {

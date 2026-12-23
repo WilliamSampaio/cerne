@@ -3,6 +3,27 @@
 All notable changes to Cerne are documented in this file. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## 0.22.0 - Unreleased
+
+### Removed
+
+- **The `cerne-git-workflow` and `cerne-product-discovery` skills.** The agents already do Git work and
+  question an idea well without them. `cerne skill install <agent> cerne-git-workflow` and
+  `cerne skill install <agent> cerne-product-discovery` now return status 2 and say where each went: ask
+  the agent for Git operations directly, and evaluate ideas with the council or with `speckit-clarify`.
+  The official skills package is now 0.6.0 and holds only `cerne-context`. Installing the portfolio for
+  Antigravity now installs only the third-party skills.
+- **`cerne git inspect`**, which only served `cerne-git-workflow`. `cerne git` is now an unknown command
+  and returns status 2.
+- This change ships without the usual notice in an earlier MINOR release. The maintainer waived it
+  because Cerne has no known users besides the maintainer.
+- **Migration:** Cerne does not remove copies already installed. Delete these folders by hand, where they
+  exist:
+  - in each workspace: `.claude/skills/cerne-git-workflow`, `.claude/skills/cerne-product-discovery`,
+    `.agents/skills/cerne-git-workflow`, and `.agents/skills/cerne-product-discovery`;
+  - on the machine: the same two folders under `~/.claude/skills`, `~/.codex/skills`, and
+    `~/.gemini/config/skills`.
+
 ## 0.21.1 - 2026-12-20
 
 ### Changed

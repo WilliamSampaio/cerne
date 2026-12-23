@@ -594,7 +594,6 @@ func assertKnowledge(t *testing.T, knowledge string) {
 		"## 5. Version each repository independently",
 		"https://github.com/WilliamSampaio/cerne/blob/master/docs/en/getting-started.md",
 		"https://github.com/WilliamSampaio/cerne/blob/master/docs/en/commands.md",
-		"https://github.com/WilliamSampaio/cerne/blob/master/docs/en/commands.md#cerne-git-inspect",
 		"https://github.com/WilliamSampaio/cerne/blob/master/docs/en/troubleshooting.md",
 		"Do not store secrets or credentials",
 	} {

@@ -26,7 +26,6 @@ var topLevelCompletionItems = []completionItem{
 	{"workflow", "completion.desc.workflow"},
 	{"context", "completion.desc.context"},
 	{"skill", "completion.desc.skill"},
-	{"git", "completion.desc.git"},
 	{"config", "completion.desc.config"},
 	{"triage", "completion.desc.triage"},
 	{"pipeline", "completion.desc.pipeline"},
@@ -55,7 +54,6 @@ var secondLevelCompletionItems = []struct {
 	}},
 	{"skill", []completionItem{{"install", "completion.desc.skill.install"}}},
 	{"workflow", []completionItem{{"setup", "completion.desc.workflow.setup"}}},
-	{"git", []completionItem{{"inspect", "completion.desc.git.inspect"}}},
 	{"triage", []completionItem{
 		{"install", "completion.desc.triage.install"},
 		{"uninstall", "completion.desc.triage.uninstall"},
@@ -94,7 +92,7 @@ var configLanguageCompletionItems = []completionItem{{"language", "completion.de
 var originSourceCompletionItems = []completionItem{{"source", "completion.desc.origin.source"}}
 
 // Third level after "skill install" and "runtime block|unblock", fourth after "runtime set <role>", and
-// the value accepted by "--runtime" wherever it appears (workflow setup, git inspect).
+// the value accepted by "--runtime" wherever it appears (workflow setup).
 var agentCompletionItems = []completionItem{
 	{"codex", "completion.desc.agent.codex"},
 	{"claude", "completion.desc.agent.claude"},
@@ -104,14 +102,11 @@ var agentCompletionItems = []completionItem{
 // Fourth level: the skill name accepted by "skill install <agent>", which depends on the agent.
 var skillNameCompletionItems = []completionItem{
 	{"cerne-context", "completion.desc.skillname.cerne-context"},
-	{"cerne-product-discovery", "completion.desc.skillname.cerne-product-discovery"},
-	{"cerne-git-workflow", "completion.desc.skillname.cerne-git-workflow"},
 	{"repo-polish", "completion.desc.skillname.repo-polish"},
 	{"ponytail", "completion.desc.skillname.ponytail"},
 }
 
 var antigravitySkillNameCompletionItems = []completionItem{
-	{"cerne-git-workflow", "completion.desc.skillname.cerne-git-workflow"},
 	{"repo-polish", "completion.desc.skillname.repo-polish"},
 	{"ponytail", "completion.desc.skillname.ponytail"},
 }
@@ -176,8 +171,6 @@ const bashCompletionTemplate = `_cerne_completions() {
       COMPREPLY=( $(compgen -W "speckit openspec" -- "${COMP_WORDS[4]}") )
     elif [ "${COMP_WORDS[1]}" = "workflow" ] && [ "${COMP_WORDS[3]}" = "--runtime" ]; then
       COMPREPLY=( $(compgen -W "codex claude" -- "${COMP_WORDS[4]}") )
-    elif [ "${COMP_WORDS[1]}" = "git" ] && [ "${COMP_WORDS[3]}" = "--runtime" ]; then
-      COMPREPLY=( $(compgen -W "%s" -- "${COMP_WORDS[4]}") )
     elif [ "${COMP_WORDS[1]}" = "skill" ] && [ "${COMP_WORDS[2]}" = "install" ]; then
       case "${COMP_WORDS[3]}" in
         antigravity) COMPREPLY=( $(compgen -W "%s --global" -- "${COMP_WORDS[4]}") ) ;;
@@ -222,7 +215,6 @@ func bashCompletionScriptText() string {
 		completionNames(flowCompletionItems),
 		completionNames(roleCompletionItems),
 		runtimeNames,
-		agentNames,
 		completionNames(antigravitySkillNameCompletionItems),
 		completionNames(skillNameCompletionItems),
 		runtimeNames,
@@ -282,10 +274,6 @@ _cerne() {
       values=( 'speckit:Spec Kit' 'openspec:OpenSpec' )
     elif [[ ${words[2]} == workflow && ${words[4]} == --runtime ]]; then
       values=( 'codex:Codex' 'claude:Claude Code' )
-    elif [[ ${words[2]} == git && ${words[4]} == --runtime ]]; then
-      values=(
-%s
-      )
     elif [[ ${words[2]} == skill && ${words[3]} == install ]]; then
       case ${words[4]} in
         antigravity) values=(
@@ -372,7 +360,6 @@ func zshCompletionScriptText(messages localizer) string {
 		zshDescribeBlock(flowCompletionItems, messages),
 		zshDescribeBlock(roleCompletionItems, messages),
 		runtimeBlock,
-		agentBlock,
 		zshDescribeBlock(antigravitySkillNameCompletionItems, messages),
 		zshDescribeBlock(skillNameCompletionItems, messages),
 		runtimeBlock,

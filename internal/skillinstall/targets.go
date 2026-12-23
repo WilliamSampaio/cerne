@@ -7,10 +7,8 @@ import (
 )
 
 const (
-	SkillName             = "cerne-context"
-	ProductDiscoverySkill = "cerne-product-discovery"
-	GitWorkflowSkill      = "cerne-git-workflow"
-	PackageName           = "cerne-skills"
+	SkillName   = "cerne-context"
+	PackageName = "cerne-skills"
 )
 
 var ErrInvalidAgent = errors.New("invalid agent")
@@ -20,16 +18,16 @@ func SupportedRuntime(agent string) bool {
 }
 
 func SupportedSkill(skill string) bool {
-	return skill == SkillName || skill == ProductDiscoverySkill || skill == GitWorkflowSkill || skill == RepoPolishSkill || skill == PonytailSkill
+	return skill == SkillName || skill == RepoPolishSkill || skill == PonytailSkill
 }
 
 // SupportedSkills lists the portfolio for agent, official skills first.
 func SupportedSkills(agent string) []string {
 	switch agent {
 	case "codex", "claude":
-		return []string{SkillName, ProductDiscoverySkill, GitWorkflowSkill, RepoPolishSkill, PonytailSkill}
+		return []string{SkillName, RepoPolishSkill, PonytailSkill}
 	case "antigravity":
-		return []string{GitWorkflowSkill, RepoPolishSkill, PonytailSkill}
+		return []string{RepoPolishSkill, PonytailSkill}
 	default:
 		return nil
 	}

@@ -118,7 +118,6 @@ func TestBashCompletionSuggestsSecondLevelActions(t *testing.T) {
 		"cerne config":   {"get", "set", "unset"},
 		"cerne skill":    {"install"},
 		"cerne workflow": {"setup"},
-		"cerne git":      {"inspect"},
 		"cerne origin":   {"set", "unset"},
 		"cerne triage":   {"install", "uninstall", "on", "off", "accept", "status"},
 		"cerne pipeline": {"list", "show", "role", "validate"},
@@ -158,11 +157,10 @@ func TestBashCompletionSuggestsThirdAndFourthLevelValues(t *testing.T) {
 		{"cerne origin set", 3, []string{"source"}},
 		{"cerne origin unset", 3, []string{"source"}},
 		{"cerne skill install", 3, []string{"claude", "codex", "antigravity", "--global"}},
-		{"cerne skill install codex", 4, []string{"cerne-context", "cerne-git-workflow", "cerne-product-discovery", "repo-polish", "ponytail", "--global"}},
-		{"cerne skill install claude", 4, []string{"cerne-context", "cerne-git-workflow", "cerne-product-discovery", "repo-polish", "ponytail", "--global"}},
-		{"cerne skill install antigravity", 4, []string{"cerne-git-workflow", "repo-polish", "ponytail", "--global"}},
+		{"cerne skill install codex", 4, []string{"cerne-context", "repo-polish", "ponytail", "--global"}},
+		{"cerne skill install claude", 4, []string{"cerne-context", "repo-polish", "ponytail", "--global"}},
+		{"cerne skill install antigravity", 4, []string{"repo-polish", "ponytail", "--global"}},
 		{"cerne workflow setup --runtime", 4, []string{"claude", "codex"}},
-		{"cerne git inspect --runtime", 4, []string{"claude", "codex", "antigravity"}},
 		{"cerne triage install", 3, []string{"claude", "codex"}},
 		{"cerne triage uninstall", 3, []string{"claude", "codex"}},
 		{"cerne pipeline show", 3, []string{"question", "fix", "improvement", "idea"}},
@@ -314,13 +312,13 @@ func TestZshCompletionContainsSubcommandsAndIsValidSyntax(t *testing.T) {
 	if !strings.Contains(script, "CURRENT == 2") {
 		t.Error(`zshCompletionScriptText não restringe a sugestão à primeira palavra (esperado "CURRENT == 2"); sem isso, "cerne <subcomando> <TAB>" volta a sugerir os subcomandos principais`)
 	}
-	for _, action := range []string{"set", "get", "unset", "install", "setup", "inspect"} {
+	for _, action := range []string{"set", "get", "unset", "install", "setup"} {
 		if !strings.Contains(script, action) {
 			t.Errorf("zshCompletionScriptText não contém a ação de segundo nível %q", action)
 		}
 	}
 	for _, value := range []string{"language", "codex", "claude", "antigravity",
-		"cerne-context", "cerne-product-discovery", "cerne-git-workflow", "repo-polish", "ponytail"} {
+		"cerne-context", "repo-polish", "ponytail"} {
 		if !strings.Contains(script, value) {
 			t.Errorf("zshCompletionScriptText não contém o valor de terceiro/quarto nível %q", value)
 		}
@@ -332,7 +330,7 @@ func TestZshCompletionContainsSubcommandsAndIsValidSyntax(t *testing.T) {
 		t.Error(`zshCompletionScriptText não detecta a flag "--runtime" para completar o agente`)
 	}
 	for _, desc := range []string{"Creates a Cerne workspace", "Saves the language preference",
-		"Codex agent runtime", "Safe Git inspection skill"} {
+		"Codex agent runtime", "Structural workspace context skill"} {
 		if !strings.Contains(script, desc) {
 			t.Errorf("zshCompletionScriptText não contém a descrição %q (usada pelo _describe para o item selecionado)", desc)
 		}

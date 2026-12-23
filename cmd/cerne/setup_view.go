@@ -156,9 +156,9 @@ func renderSetupSummary(out io.Writer, plan setupPlan, state setupSituation, pt 
 		case "skill":
 			chat := step.args[2]
 			global := slices.Contains(step.args, "--global")
-			folder, _ := skillinstall.WorkspacePath(plan.root, chat, skillinstall.GitWorkflowSkill)
+			folder, _ := skillinstall.WorkspacePath(plan.root, chat, skillinstall.RepoPolishSkill)
 			if global {
-				folder, _ = skillinstall.TargetPath(state.Home, chat, skillinstall.GitWorkflowSkill)
+				folder, _ = skillinstall.TargetPath(state.Home, chat, skillinstall.RepoPolishSkill)
 			}
 			folder = filepath.Dir(folder)
 			note(&personal, filepath.Join(state.Home, ".cerne", "audit"))
