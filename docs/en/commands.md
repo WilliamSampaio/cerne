@@ -619,6 +619,9 @@ unknown, never zero. Cerne does not calculate price or measure the chat itself.
 
 A refusal uses stderr, with a code and no JSON, and no agent starts: for example, `role-unbound` (the role
 has no runtime), `runtime-unavailable`, `runtime-blocked`, `workspace-busy`, or `retry-limit` (third write).
+After a refusal or a stage that did not complete, stderr also tells the chat how to continue, for example
+after a usage limit. A review stage receives the diff of the repository's uncommitted changes when it has up to
+32,000 bytes, including the content of new files that `.gitignore` does not exclude.
 
 After each stage, Cerne compares knowledge and every registered repository with their earlier state.
 `changes` lists each file that was `changed`, `deleted`, or `discarded` (uncommitted content that no longer
@@ -630,7 +633,9 @@ files outside the registered repositories.**
 
 **Audit:** each stage has a private record in `~/.cerne/audit`, with the workspace, flow, stage, role, access,
 runtime, model, effort, repository, references, authorization, status, usage (when reported), changed files,
-violations, and times. The task and the answer are never recorded. If the record cannot be created, the
+violations, the delegate's tool calls (the tool, the file, folder, or glob it touched, and the response size;
+search patterns and shell commands are not recorded, and Codex stages record only the kind of each call),
+and times. The task and the answer are never recorded. If the record cannot be created, the
 agent does not start.
 
 Status 0: completed or help. Status 1: refused, not completed, or with an unfinished audit record. Status 2:

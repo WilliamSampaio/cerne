@@ -42,7 +42,7 @@ func TestRulesCoverTriageWithinLimit(t *testing.T) {
 		"omit --demand for its first stage", "pass --demand <id> only within that group",
 		"Mark tasks done only after review", "no executor, perform its role yourself",
 	} {
-		if !strings.Contains(Conduct, expected) {
+		if !strings.Contains(conductOf(t, "improvement", "")+ConductOnFailure, expected) {
 			t.Errorf("condução sem %q", expected)
 		}
 	}
@@ -179,7 +179,7 @@ func TestRulesBuiltinTextIsUnchanged(t *testing.T) {
 }
 
 func TestConductEscalatesCodexWrites(t *testing.T) {
-	lines := strings.Split(Conduct, "\n")
+	lines := strings.Split(conductOf(t, "fix", ""), "\n")
 	for index, line := range lines {
 		if !strings.Contains(line, "Run the command exactly as shown") {
 			continue
@@ -206,7 +206,7 @@ func TestConductEscalatesCodexWrites(t *testing.T) {
 }
 
 func TestConductRequiresFreshAuthorizationForIdeaSpecification(t *testing.T) {
-	for _, line := range strings.Split(Conduct, "\n") {
+	for _, line := range strings.Split(conductOf(t, "idea", ""), "\n") {
 		if !strings.Contains(line, "For an idea") {
 			continue
 		}
@@ -228,9 +228,55 @@ func TestConductReusesEvidenceAndHandlesUsageLimits(t *testing.T) {
 		"read stage before implementation in fix or improvement", "cause or definition", "file:line evidence", "files have not changed", "When unsure, run the stage",
 		"tell the user", "knowledge references", "stop and explain contrary evidence", "without --demand", "Keep review, user request or acceptance to write, and the two writes per demand limit",
 		"which agent stopped and why", "usage limit", "return time if reported", "every stage assigned to the limited tool", "Codex, Claude, Antigravity or a declared tool", "as shown by `cerne pipeline show`", "rest of this conversation", "configuration stays unchanged", "wait for acceptance", "If refused, stop", "do not retry that tool in any role", "roles assigned to other tools are unaffected", "user asks to return", "first check its changes", "user's changes", "discarding nothing", "review your own writing", "another available agent", "cerne runtime list", "other failures", "Never switch executors silently",
+		"earlier findings with file:line", "the files to start from", "not whole folders", "at most two files", "If the user asked for it", "did not choose the implementer", "make it yourself instead of the implement stage, without asking first", "say that you did", "If you only proposed it", "counts as one of the two writes", "list the changed files",
 	} {
-		if !strings.Contains(Conduct, expected) {
+		if !strings.Contains(conductOf(t, "fix", "")+ConductOnFailure, expected) {
 			t.Errorf("condução sem %q", expected)
 		}
+	}
+}
+
+func conductOf(t *testing.T, id, chat string) string {
+	t.Helper()
+	definitions, err := Builtin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pipeline, err := definitions.Pipeline(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return Conduct(pipeline, chat)
+}
+
+// Cada linha da condução é reenviada em todos os passos seguintes da conversa: só entra o que vale
+// para o fluxo e para o agente da conversa.
+func TestConductFitsTheFlowAndTheChat(t *testing.T) {
+	question, fix, idea := conductOf(t, "question", ""), conductOf(t, "fix", ""), conductOf(t, "idea", "")
+	for _, absent := range []string{"A change of a few lines", "Codex chats only", "For an idea", "small groups of tasks", "If the review finds problems"} {
+		if strings.Contains(question, absent) {
+			t.Errorf("question flow carries %q", absent)
+		}
+	}
+	if !strings.Contains(idea, "For an idea") || strings.Contains(fix, "For an idea") {
+		t.Error("the idea rule belongs to the idea flow only")
+	}
+	if !strings.Contains(conductOf(t, "improvement", ""), "small groups of tasks") || strings.Contains(fix, "small groups of tasks") {
+		t.Error("specification groups belong to the improvement flow only")
+	}
+	for name, conduct := range map[string]string{"question": question, "fix": fix, "idea": idea} {
+		if strings.Contains(conduct, "usage limit") || !strings.Contains(conduct, "follow the guidance printed with its result") {
+			t.Errorf("%s: failure handling must come with the failure", name)
+		}
+		if !strings.Contains(conduct, "never poll it with sleep") || strings.Contains(conduct, "run it in the background and wait") {
+			t.Errorf("%s: stages must run in the foreground", name)
+		}
+	}
+	claude := conductOf(t, "fix", "claude")
+	if strings.Contains(claude, "Codex chats only") || !strings.Contains(claude, "Bash timeout 600000") || strings.Contains(fix, "Bash timeout") {
+		t.Errorf("claude chat conduct:\n%s", claude)
+	}
+	if len(question) >= len(fix) {
+		t.Errorf("question conduct (%d) not shorter than fix (%d)", len(question), len(fix))
 	}
 }

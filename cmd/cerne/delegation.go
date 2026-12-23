@@ -101,6 +101,9 @@ func delegationRuntime(settings delegation.Settings) delegation.Runtime {
 			if result.Usage != nil {
 				response.Usage = &delegation.Usage{InputTokens: result.Usage.InputTokens, CachedInputTokens: result.Usage.CachedInputTokens, OutputTokens: result.Usage.OutputTokens}
 			}
+			for _, step := range result.Steps {
+				response.Steps = append(response.Steps, delegation.Step(step))
+			}
 			return response, err
 		},
 	}

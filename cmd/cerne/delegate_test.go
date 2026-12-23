@@ -156,10 +156,13 @@ func TestCLIDelegateUsageLimitCauseBeforeAndAfterWrite(t *testing.T) {
 				{"quota", []string{"delegate", "read", "--pipeline", "question", "--stage", "analyze", "--task", "x"}, false},
 				{"quota-write", []string{"delegate", "write", "--pipeline", "fix", "--stage", "implement", "--authorized", "requested", "--task", "x"}, true},
 			} {
-				code, stdout, _ := fixture.run(t, fixture.root, []string{"FAKE_AGENT=" + test.mode}, test.args...)
+				code, stdout, stderr := fixture.run(t, fixture.root, []string{"FAKE_AGENT=" + test.mode}, test.args...)
 				var result delegation.StepResult
 				if err := json.Unmarshal([]byte(stdout), &result); err != nil || code != 1 || result.Status != "failed" || !strings.Contains(result.Error, "usage limit reached; returns at 18:00") {
 					t.Fatalf("%s: %d %q (%v)", test.mode, code, stdout, err)
+				}
+				if !strings.Contains(stderr, delegation.ConductOnFailure) {
+					t.Fatalf("%s: failure guidance missing from stderr:\n%s", test.mode, stderr)
 				}
 				if test.changed != (len(result.Changes) == 1 && result.Changes[0].Path == "partial.txt") {
 					t.Fatalf("changes = %+v", result.Changes)

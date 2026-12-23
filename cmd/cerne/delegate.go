@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/WilliamSampaio/cerne-cli/internal/delegation"
+	"github.com/WilliamSampaio/cerne-cli/internal/gitexec"
 	"github.com/WilliamSampaio/cerne-cli/internal/skillinstall"
 )
 
@@ -42,6 +43,9 @@ func runDelegate(args []string, stdout, stderr io.Writer, messages localizer, ho
 	result, err := delegateStage(request, stderr, messages)
 	if err != nil {
 		renderDelegationFailure(stderr, messages, err)
+	}
+	if err != nil || result.Status != delegation.StatusCompleted {
+		fmt.Fprint(stderr, "\n"+delegation.ConductOnFailure)
 	}
 	if result.ID == "" {
 		return 1
@@ -78,6 +82,9 @@ func delegateStage(request delegation.Request, stderr io.Writer, messages locali
 	inspect, err := delegationInspector()
 	if err != nil {
 		return delegation.StepResult{}, err
+	}
+	if diff, err := gitexec.FindDiffReader(); err == nil {
+		request.Diff = diff
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()

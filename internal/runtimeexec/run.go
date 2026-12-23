@@ -51,6 +51,8 @@ type Request struct {
 type Result struct {
 	Output string
 	Usage  *Usage
+	// Steps são as chamadas de ferramenta do agente, quando ele as informa.
+	Steps []Step
 	// Diagnostic é o fim da saída de erro, para explicar uma falha.
 	Diagnostic string
 }
@@ -137,7 +139,12 @@ func Run(ctx context.Context, name string, declared []string, request Request) (
 	var output io.Writer = stdout
 	var results *resultLineBuffer
 	var codexEvents *codexEventReader
-	if name == "codex" {
+	var claudeEvents *claudeEventReader
+	if name == "claude" {
+		claudeEvents = &claudeEventReader{repository: request.Repository}
+		results = &resultLineBuffer{onLine: claudeEvents.accept}
+		output = results
+	} else if name == "codex" {
 		codexEvents = &codexEventReader{}
 		results = &resultLineBuffer{onLine: codexEvents.accept}
 		output = results
@@ -157,6 +164,9 @@ func Run(ctx context.Context, name string, declared []string, request Request) (
 			result.Output = strings.TrimSpace(strings.ToValidUTF8(codexEvents.answer, "�"))
 			result.Usage = codexEvents.usage
 			result.Diagnostic = appendDiagnostic(result.Diagnostic, codexEvents.diagnostic)
+			result.Steps = codexEvents.steps
+		} else if claudeEvents != nil {
+			stdout.data = claudeEvents.final()
 		} else {
 			stdout.data = results.data
 		}
@@ -166,7 +176,9 @@ func Run(ctx context.Context, name string, declared []string, request Request) (
 		var parsed string
 		parsed, parseErr = adapter.parse(stdout.data)
 		result.Output = strings.TrimSpace(strings.ToValidUTF8(parsed, "�"))
-		if adapter.usage != nil {
+		if claudeEvents != nil {
+			result.Usage, result.Steps = claudeEvents.usage(), claudeEvents.steps
+		} else if adapter.usage != nil {
 			result.Usage = adapter.usage(stdout.data)
 		}
 		if parseErr != nil && !errors.Is(parseErr, ErrNoResult) {

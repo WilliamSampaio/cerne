@@ -631,7 +631,9 @@ está ausente, lo que significa desconocido, nunca cero. Cerne no calcula precio
 
 Un rechazo usa stderr, con un código y sin JSON, y no se inicia ningún agente: por ejemplo, `role-unbound` (el
 rol no tiene runtime), `runtime-unavailable`, `runtime-blocked`, `workspace-busy` o `retry-limit` (tercera
-escritura).
+escritura). Después de un rechazo o de un paso que no terminó, stderr también le dice al chat cómo seguir, por
+ejemplo después de un límite de uso. Un paso de revisión recibe el diff de los cambios sin commit del
+repositorio cuando tiene hasta 32.000 bytes, con el contenido de los archivos nuevos que `.gitignore` no excluye.
 
 Después de cada paso, Cerne compara knowledge y todos los repositorios registrados con su estado anterior.
 `changes` lista cada archivo modificado (`changed`), borrado (`deleted`) o descartado (`discarded`, contenido
@@ -644,7 +646,9 @@ repositorios registrados.**
 
 **Auditoría:** cada paso tiene un registro privado en `~/.cerne/audit`, con workspace, flujo, paso, rol,
 acceso, runtime, modelo, nivel de esfuerzo, repositorio, referencias, autorización, estado, uso (cuando se
-informa), archivos modificados, violaciones y horas. La tarea y la respuesta nunca se registran. Si no se
+informa), archivos modificados, violaciones, las llamadas a herramientas del delegado (la herramienta, el
+archivo, la carpeta o el glob que tocó y el tamaño de la respuesta; los patrones de búsqueda y los comandos de
+shell no se registran, y los pasos de Codex registran solo el tipo de cada llamada) y horas. La tarea y la respuesta nunca se registran. Si no se
 puede crear el registro, el agente no se inicia.
 
 Estado 0: completado o ayuda. Estado 1: rechazado, no completado o con un registro de auditoría incompleto.

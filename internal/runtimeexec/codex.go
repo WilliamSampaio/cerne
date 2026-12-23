@@ -36,6 +36,7 @@ type codexEventReader struct {
 	diagnostic   string
 	lastError    string
 	failed       error
+	steps        []Step
 }
 
 func (reader *codexEventReader) accept(line []byte) {
@@ -58,6 +59,8 @@ func (reader *codexEventReader) accept(line []byte) {
 	case "item.completed":
 		if event.Item.Type == "agent_message" {
 			reader.answer = event.Item.Text
+		} else if event.Item.Type != "reasoning" && event.Item.Type != "" && len(reader.steps) < maxSteps {
+			reader.steps = append(reader.steps, Step{Tool: printableStep(event.Item.Type)})
 		}
 	case "turn.completed":
 		next := usageFields(event.Usage, "input_tokens", "cached_input_tokens", "output_tokens")

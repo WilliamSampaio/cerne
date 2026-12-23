@@ -5,11 +5,14 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 const (
@@ -21,6 +24,10 @@ const (
 
 	maxTask   = 100_000
 	maxResult = 48_000
+	// maxChangedFiles limita a lista de arquivos da demanda na tarefa; arquivos gerados a inflariam.
+	maxChangedFiles = 50
+	// maxDiff limita o diff na tarefa da revisão; acima dele o revisor lê os arquivos.
+	maxDiff = 32_000
 	// maxWrites permite a implementação e uma correção depois da revisão.
 	maxWrites = 2
 )
@@ -64,6 +71,15 @@ type RuntimeResponse struct {
 	Output     string
 	Diagnostic string
 	Usage      *Usage
+	Steps      []Step
+}
+
+// Step é uma chamada de ferramenta do delegado, sem conteúdo. Fica só na auditoria: no resultado,
+// pesaria na conversa que delegou.
+type Step struct {
+	Tool        string `json:"tool"`
+	Target      string `json:"target,omitempty"`
+	ResultBytes int    `json:"result_bytes,omitempty"`
 }
 
 type Usage struct {
@@ -83,8 +99,11 @@ type Request struct {
 	Repository string
 	References []string
 	Skills     map[string][]SkillOffer // keyed by executing runtime; supplied by the caller
-	Task       string
-	Timeout    time.Duration
+	// Diff lê as mudanças sem commit de um repositório para o revisor, até limit bytes; complete
+	// false diz que passou do limite. nil omite o diff.
+	Diff    func(ctx context.Context, repository string, limit int) (diff string, complete bool, err error)
+	Task    string
+	Timeout time.Duration
 	// Authorization só se aplica a um passo que escreve.
 	Authorization string
 }
@@ -177,8 +196,9 @@ func Run(ctx context.Context, request Request, definitions Definitions, settings
 		return StepResult{}, Failure{Code: "audit-unavailable", Err: err}
 	}
 	defer release()
+	// Um passo de leitura segue sem a lista se o registro estiver ilegível; só a escrita depende da contagem.
+	writes, changed, err := demandHistory(request.Home, request.Demand)
 	if write {
-		writes, err := countWrites(request.Home, request.Demand)
 		if err != nil {
 			return StepResult{}, Failure{Code: "audit-unavailable", Err: err}
 		}
@@ -211,7 +231,15 @@ func Run(ctx context.Context, request Request, definitions Definitions, settings
 		runtimeRequest.References = append(runtimeRequest.References, offer.Directory)
 		runtimeRequest.References = append(runtimeRequest.References, offer.Files...)
 	}
-	runtimeRequest.Task = composeTask(request, agent, stage, repository, references, offers)
+	// Sem o diff, o revisor só perde o atalho e lê os arquivos.
+	var diff string
+	diffTooLarge := false
+	if agent.ID == "reviewer" && request.Diff != nil {
+		if read, complete, err := request.Diff(ctx, repository, maxDiff); err == nil {
+			diff, diffTooLarge = read, !complete
+		}
+	}
+	runtimeRequest.Task = composeTask(request, agent, stage, repository, references, offers, changed, diff, diffTooLarge)
 	if err := writeAudit(request.Home, record); err != nil {
 		return StepResult{}, Failure{Code: "audit-unavailable", Err: err}
 	}
@@ -263,6 +291,7 @@ func Run(ctx context.Context, request Request, definitions Definitions, settings
 	}
 
 	record.Status, record.Changes, record.Violations, record.Usage = result.Status, result.Changes, result.Violations, result.Usage
+	record.Steps = response.Steps
 	record.FinishedAt = timestamp(time.Now())
 	if err := writeAudit(request.Home, record); err != nil {
 		return result, Failure{Code: "audit-finalization-failed", Err: err}
@@ -362,7 +391,7 @@ func safeRelative(root, relative string) bool {
 	return true
 }
 
-func composeTask(request Request, agent Agent, stage Stage, repository string, references []reference, offers []SkillOffer) string {
+func composeTask(request Request, agent Agent, stage Stage, repository string, references []reference, offers []SkillOffer, changed []Change, diff string, diffTooLarge bool) string {
 	var task strings.Builder
 	section := func(title, content string) {
 		task.WriteString("# " + title + "\n\n" + strings.TrimSpace(content) + "\n\n")
@@ -384,6 +413,32 @@ func composeTask(request Request, agent Agent, stage Stage, repository string, r
 		"- Answer in the language of the task.",
 	}, "\n"))
 	section("Repository", repository)
+	if len(changed) > 0 {
+		var lines []string
+		for index, change := range changed {
+			if index == maxChangedFiles {
+				lines = append(lines, fmt.Sprintf("- and %d more", len(changed)-maxChangedFiles))
+				break
+			}
+			path := change.Path
+			// Um nome com quebra de linha escreveria texto solto na tarefa.
+			if strings.ContainsFunc(path, unicode.IsControl) {
+				path = strconv.Quote(path)
+			}
+			lines = append(lines, "- "+change.Repository+": "+path+" ("+change.Kind+")")
+		}
+		section("Files changed earlier in this demand", strings.Join(lines, "\n"))
+		task.WriteString("Start from these files. Read other files only when the task needs them.\n\n")
+	}
+	switch {
+	case diffTooLarge || len(diff) > maxDiff:
+		section("Uncommitted changes", fmt.Sprintf("The diff exceeds %d bytes, too much to include here. Read the changed files.", maxDiff))
+	case strings.TrimSpace(diff) == "":
+	default:
+		fence := strings.Repeat("`", max(3, longestRun(diff, '`')+1))
+		section("Uncommitted changes", "The repository's diff against HEAD, new files included. It may hold earlier changes of the user that the task does not cover.\n\n"+fence+"diff\n"+strings.TrimRight(diff, "\n")+"\n"+fence)
+		task.WriteString("Review from this diff. Read files only for context the diff lacks.\n\n")
+	}
 	if len(references) > 0 {
 		var lines []string
 		knowledge := false
@@ -406,6 +461,20 @@ func composeTask(request Request, agent Agent, stage Stage, repository string, r
 	}
 	section("Task", request.Task)
 	return task.String()
+}
+
+// longestRun é a maior sequência de r em s, para que a cerca do bloco não feche dentro do diff.
+func longestRun(s string, r rune) int {
+	longest, current := 0, 0
+	for _, c := range s {
+		if c == r {
+			current++
+			longest = max(longest, current)
+		} else {
+			current = 0
+		}
+	}
+	return longest
 }
 
 func truncate(value string, limit int) (string, bool) {
