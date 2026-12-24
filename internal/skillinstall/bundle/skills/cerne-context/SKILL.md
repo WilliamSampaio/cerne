@@ -22,15 +22,15 @@ Run:
 cerne context --json
 ```
 
-Consume the public schema v1 payload: `schema_version`, `status`, `workspace`, `knowledge`, `source`, `workflow`, and `problems`.
+Consume the public schema v1 payload: `schema_version`, `status`, `workspace`, `knowledge`, `repositories`, `workflow`, and `problems`. `repositories` lists every code repository with `name`, `path`, and `inside_workspace`. `source` is deprecated: it is filled only when there is exactly one repository and is `null` otherwise, so read `repositories` instead.
 
-Do not duplicate Cerne CLI resolution for manifests, source paths, or workflows. The CLI owns those rules.
+Do not duplicate Cerne CLI resolution for manifests, repository paths, or workflows. The CLI owns those rules.
 
 If the command is unavailable, returns invalid invocation, emits malformed JSON, or reports an unsupported `schema_version`, report the problem and stop before source work. Do not implement a manifest parser fallback.
 
 If `status` is `invalid`, report `problems` and stop before loading content. If `status` is `warning`, report `problems` and continue only with facts present in the payload. If `status` is `healthy`, continue normally.
 
-Stop before source work when the source path is missing, inaccessible, or outside the agent's allowed filesystem. When context says whether source is inside or outside the workspace, report that fact.
+Stop before source work when the path of the repository the task touches is missing, inaccessible, or outside the agent's allowed filesystem. When several repositories are listed and the task does not make clear which one it touches, ask the user. When context says whether a repository is inside or outside the workspace, report that fact.
 
 Report empty optional knowledge directories, such as product, policies, decisions, or specs, without failing bootstrap by itself. If required product, policy, specification, or decision context is missing or insufficient for the user's task, allow read-only inventory or diagnosis but block source modifications until the required context is available.
 

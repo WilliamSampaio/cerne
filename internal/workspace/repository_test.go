@@ -1,311 +1,318 @@
 package workspace
 
 import (
-	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
 
-func TestValidateRepositoryName(t *testing.T) {
-	registered := []RepositoryEntry{{Name: "frontend", Path: "../frontend"}}
-	cases := []struct {
-		name  string
-		input string
-		valid bool
+func TestParseManifestFormat3(t *testing.T) {
+	for _, test := range []struct {
+		name, repositories string
+		want               []RepositoryEntry
 	}{
-		{name: "simples", input: "infra", valid: true},
-		{name: "com hifen ponto e sublinhado", input: "app-web_2.0", valid: true},
-		{name: "inicia por numero", input: "2fa", valid: true},
-		{name: "vazio", input: ""},
-		{name: "com espaco", input: "app web"},
-		{name: "inicia por hifen", input: "-app"},
-		{name: "termina em ponto", input: "app."},
-		{name: "separador de caminho", input: "a/b"},
-		{name: "ponto", input: "."},
-		{name: "ponto ponto", input: ".."},
-		{name: "acentuado", input: "aplicação"},
-		{name: "reservado windows CON", input: "CON"},
-		{name: "reservado windows COM1", input: "com1"},
-		{name: "reservado source", input: "source"},
-		{name: "reservado knowledge", input: "knowledge"},
-		{name: "duplicado", input: "frontend"},
-		{name: "longo demais", input: strings.Repeat("a", 256)},
-	}
-	for _, testCase := range cases {
-		t.Run(testCase.name, func(t *testing.T) {
-			err := validateRepositoryName(testCase.input, registered)
-			if testCase.valid && err != nil {
-				t.Fatalf("nome válido recusado: %v", err)
+		{"zero", `[]`, []RepositoryEntry{}},
+		{"um", `[{"name":"app"}]`, []RepositoryEntry{{Name: "app"}}},
+		{"dois", `[{"name":"app","origin":"https://host/org/app.git"},{"name":"api","path":"../api"}]`,
+			[]RepositoryEntry{{Name: "app", Origin: "https://host/org/app.git"}, {Name: "api", Path: "../api"}}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			data, err := parseManifest([]byte(`{"name":"example","version":3,"repositories":` + test.repositories + `}`))
+			if err != nil || data.Name != "example" || len(data.Repositories) != len(test.want) {
+				t.Fatalf("manifesto = %#v, erro = %v", data, err)
 			}
-			if !testCase.valid && err == nil {
-				t.Fatalf("nome inválido aceito: %q", testCase.input)
+			for index, entry := range test.want {
+				if data.Repositories[index] != entry {
+					t.Fatalf("entrada %d = %#v, quer %#v", index, data.Repositories[index], entry)
+				}
 			}
 		})
 	}
 }
 
-func newRepoWorkspace(t *testing.T) (root string, parent string) {
-	t.Helper()
-	root = newDoctorWorkspace(t, "example")
-	return root, filepath.Dir(root)
-}
-
-func mkRepo(t *testing.T, parent, name string) string {
-	t.Helper()
-	path := filepath.Join(parent, name)
-	if err := os.MkdirAll(path, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	return path
-}
-
-func manifestEntries(t *testing.T, root string) []RepositoryEntry {
-	t.Helper()
-	data, err := readManifest(filepath.Join(root, "knowledge", "cerne.json"))
-	if err != nil {
-		t.Fatalf("manifesto ilegível: %v", err)
-	}
-	return data.Repositories
-}
-
-func TestAddRepositoryRegistersEntries(t *testing.T) {
-	root, parent := newRepoWorkspace(t)
-	frontend := mkRepo(t, parent, "frontend")
-	infra := mkRepo(t, parent, "infra")
-
-	first, err := AddRepository(root, AddRepositoryRequest{Name: "frontend", PathInput: frontend}, fakeLinkInspect(nil, nil))
-	if err != nil {
-		t.Fatalf("primeiro registro falhou: %v", err)
-	}
-	if !first.Changed || first.Name != "frontend" || first.ProjectName != "example" {
-		t.Fatalf("resultado = %#v", first)
-	}
-	if _, err := AddRepository(root, AddRepositoryRequest{Name: "infra", PathInput: infra}, fakeLinkInspect(nil, nil)); err != nil {
-		t.Fatalf("segundo registro falhou: %v", err)
-	}
-
-	entries := manifestEntries(t, root)
-	if len(entries) != 2 || entries[0].Name != "frontend" || entries[1].Name != "infra" {
-		t.Fatalf("ordem de inserção não preservada: %#v", entries)
-	}
-	if entries[0].Path != "../../frontend" {
-		t.Fatalf("caminho não é relativo a knowledge/: %q", entries[0].Path)
+func TestParseManifestRefusesPreviousFormats(t *testing.T) {
+	for _, version := range []string{``, `"version":1,`, `"version":2,`} {
+		_, err := parseManifest([]byte(`{"name":"example",` + version + `"repositories":[]}`))
+		if !errors.Is(err, errManifestOutdated) {
+			t.Fatalf("%q: erro = %v, quer manifest-outdated", version, err)
+		}
 	}
 }
 
-func TestAddRepositoryReplaceSemantics(t *testing.T) {
-	root, parent := newRepoWorkspace(t)
-	frontend := mkRepo(t, parent, "frontend")
-	infra := mkRepo(t, parent, "infra")
-	outro := mkRepo(t, parent, "outro")
-	for _, repository := range []RepositoryEntry{{Name: "frontend", Path: frontend}, {Name: "infra", Path: infra}} {
-		if _, err := AddRepository(root, AddRepositoryRequest{Name: repository.Name, PathInput: repository.Path}, fakeLinkInspect(nil, nil)); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	t.Run("mesmo caminho conclui sem alteracao", func(t *testing.T) {
-		got, err := AddRepository(root, AddRepositoryRequest{Name: "frontend", PathInput: frontend}, fakeLinkInspect(nil, nil))
-		if err != nil || got.Changed {
-			t.Fatalf("resultado = %#v, err = %v", got, err)
-		}
-	})
-
-	t.Run("caminho diferente recusa sem replace", func(t *testing.T) {
-		_, err := AddRepository(root, AddRepositoryRequest{Name: "frontend", PathInput: outro}, fakeLinkInspect(nil, nil))
-		var failure LinkFailure
-		if !errors.As(err, &failure) || failure.Code != "repository-already-registered" {
-			t.Fatalf("erro = %#v", err)
-		}
-		if manifestEntries(t, root)[0].Path != "../../frontend" {
-			t.Fatal("manifesto alterado apesar da recusa")
-		}
-	})
-
-	t.Run("replace preserva a posicao", func(t *testing.T) {
-		if _, err := AddRepository(root, AddRepositoryRequest{Name: "frontend", PathInput: outro, Replace: true}, fakeLinkInspect(nil, nil)); err != nil {
-			t.Fatal(err)
-		}
-		entries := manifestEntries(t, root)
-		if len(entries) != 2 || entries[0].Name != "frontend" || entries[1].Name != "infra" {
-			t.Fatalf("posição não preservada: %#v", entries)
-		}
-		if entries[0].Path != "../../outro" {
-			t.Fatalf("caminho não substituído: %q", entries[0].Path)
-		}
-	})
-}
-
-// TestAddRepositoryDoesNotTouchLinkedRepository cobre FR-017, FR-018, FR-019, SC-001 e SC-003:
-// nem o registro bem-sucedido nem as falhas bloqueantes alteram o repositório vinculado, e nenhum
-// remoto é acessado em momento algum.
-func TestAddRepositoryDoesNotTouchLinkedRepository(t *testing.T) {
-	root, parent := newRepoWorkspace(t)
-	frontend := mkRepo(t, parent, "frontend")
-	marker := filepath.Join(frontend, "arquivo.txt")
-	if err := os.WriteFile(marker, []byte("conteúdo"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	snapshot := func() []string {
-		var seen []string
-		if err := filepath.WalkDir(frontend, func(path string, entry os.DirEntry, err error) error {
-			if err != nil {
-				return err
-			}
-			info, err := entry.Info()
-			if err != nil {
-				return err
-			}
-			seen = append(seen, fmt.Sprintf("%s|%d|%v", path, info.Size(), entry.IsDir()))
-			return nil
-		}); err != nil {
-			t.Fatal(err)
-		}
-		return seen
-	}
-	before := snapshot()
-
-	var inspected []string
-	tracking := func(path string) (LinkRepositoryFacts, error) {
-		inspected = append(inspected, path)
-		return fakeLinkInspect(nil, nil)(path)
-	}
-	if _, err := AddRepository(root, AddRepositoryRequest{Name: "frontend", PathInput: frontend}, tracking); err != nil {
-		t.Fatal(err)
-	}
-	for _, request := range []AddRepositoryRequest{
-		{Name: "frontend", PathInput: frontend},
-		{Name: "source", PathInput: frontend},
-		{Name: "nome inválido", PathInput: frontend},
-		{Name: "ausente", PathInput: filepath.Join(parent, "nao-existe")},
+func TestParseManifestNamesTheRefusedField(t *testing.T) {
+	for _, test := range []struct{ name, repositories, top, code, field string }{
+		{"primary", `[{"name":"app","primary":true}]`, ``, "repository-primary-removed", "repositories[0].primary"},
+		{"campo de entrada", `[{"name":"app","owner":"ops"}]`, ``, "manifest-field-unknown", "repositories[0].owner"},
+		{"campo do topo", `[]`, `,"extra":1`, "manifest-field-unknown", "extra"},
+		{"knowledge", `[{"name":"Knowledge"}]`, ``, "repository-name-reserved", "repositories[0].name"},
+		{"repetido com outra caixa", `[{"name":"app"},{"name":"APP"}]`, ``, "repository-name-duplicate", "repositories[1].name"},
+		{"nome inválido", `[{"name":"a b"}]`, ``, "repository-name-invalid", "repositories[0].name"},
 	} {
-		_, _ = AddRepository(root, request, tracking)
+		t.Run(test.name, func(t *testing.T) {
+			_, err := parseManifest([]byte(`{"name":"example","version":3,"repositories":` + test.repositories + test.top + `}`))
+			var field manifestFieldError
+			if !errors.As(err, &field) || field.Code != test.code || field.Field != test.field {
+				t.Fatalf("erro = %#v, quer %s em %s", err, test.code, test.field)
+			}
+		})
 	}
+}
 
-	after := snapshot()
-	if len(before) != len(after) {
-		t.Fatalf("repositório vinculado alterado: %v -> %v", before, after)
+func TestRepositoryPathResolution(t *testing.T) {
+	root, parent := newRepoWorkspace(t)
+	if got, err := repositoryPath(root, RepositoryEntry{Name: "app"}); err != nil || got != filepath.Join(root, "app") {
+		t.Fatalf("sem path = %q, %v", got, err)
 	}
-	for i := range before {
-		if before[i] != after[i] {
-			t.Fatalf("entrada alterada: %q -> %q", before[i], after[i])
-		}
+	if got, err := repositoryPath(root, RepositoryEntry{Name: "api", Path: "../api"}); err != nil || got != filepath.Join(parent, "api") {
+		t.Fatalf("path relativo = %q, %v", got, err)
 	}
-	// SC-001: nenhuma inspeção fora do workspace e do candidato; nenhum acesso a remoto é possível
-	// porque LinkGitInspect é a única porta para o Git e recebe apenas caminhos locais.
-	for _, path := range inspected {
-		if !filepath.IsAbs(path) {
-			t.Fatalf("inspeção com caminho não local: %q", path)
+	absolute := filepath.Join(canonical(parent), "elsewhere")
+	if got, err := repositoryPath(root, RepositoryEntry{Name: "x", Path: absolute}); err != nil || got != absolute {
+		t.Fatalf("path absoluto = %q, %v", got, err)
+	}
+	for _, inside := range []string{"app", "./nested/app", filepath.Join(root, "app")} {
+		if _, err := repositoryPath(root, RepositoryEntry{Name: "app", Path: inside}); !errors.Is(err, errRepositoryPathInside) {
+			t.Fatalf("path %q dentro do workspace aceito: %v", inside, err)
 		}
 	}
 }
 
-func TestAddRepositoryPathResolution(t *testing.T) {
+func TestLinkRecordsPlacement(t *testing.T) {
 	root, parent := newRepoWorkspace(t)
+	atRoot := mkRepo(t, root, "app")
+	outside := mkRepo(t, parent, "api")
 
-	t.Run("relativo a partir de subdiretorio do workspace", func(t *testing.T) {
-		app := mkRepo(t, parent, "app-rel")
-		start := filepath.Join(root, "knowledge", "product")
-		input, err := filepath.Rel(start, app)
+	for _, input := range []string{atRoot, outside} {
+		got, err := Link(root, LinkRequest{PathInput: input}, fakeLinkInspect(nil, nil))
+		if err != nil || !got.Changed || got.Name != filepath.Base(input) {
+			t.Fatalf("link %s = %#v, %v", input, got, err)
+		}
+	}
+	entries := manifestEntries(t, root)
+	if len(entries) != 2 || entries[0] != (RepositoryEntry{Name: "app"}) || entries[1] != (RepositoryEntry{Name: "api", Path: "../api"}) {
+		t.Fatalf("entradas = %#v", entries)
+	}
+	if strings.Contains(readFileForWorkspaceTest(t, filepath.Join(root, "knowledge", "cerne.json")), `"path": "app"`) {
+		t.Fatal("pasta da raiz gravou path")
+	}
+}
+
+func TestLinkPlacementRefusals(t *testing.T) {
+	root, _ := newRepoWorkspace(t)
+	nested := mkRepo(t, root, "apps/web")
+	renamed := mkRepo(t, root, "web")
+	manifest := filepath.Join(root, "knowledge", "cerne.json")
+	before := readFileForWorkspaceTest(t, manifest)
+
+	_, err := Link(root, LinkRequest{PathInput: nested}, fakeLinkInspect(nil, nil))
+	assertLinkCode(t, err, "repository-not-at-root")
+	_, err = Link(root, LinkRequest{PathInput: renamed, Name: "site"}, fakeLinkInspect(nil, nil))
+	assertLinkCode(t, err, "repository-folder-name")
+	if after := readFileForWorkspaceTest(t, manifest); after != before {
+		t.Fatalf("manifesto mudou:\n%s", after)
+	}
+}
+
+func TestLinkNameRules(t *testing.T) {
+	root, parent := newRepoWorkspace(t)
+	app := mkRepo(t, parent, "app")
+	if _, err := Link(root, LinkRequest{PathInput: app}, fakeLinkInspect(nil, nil)); err != nil {
+		t.Fatal(err)
+	}
+	other := mkRepo(t, parent, "other")
+	for _, test := range []struct{ name, code string }{
+		{"knowledge", "repository-name-reserved"},
+		{"KNOWLEDGE", "repository-name-reserved"},
+		{"APP", "repository-name-duplicate"},
+		{"a b", "repository-name-invalid"},
+		{"source", ""},
+	} {
+		_, err := Link(root, LinkRequest{PathInput: other, Name: test.name}, fakeLinkInspect(nil, nil))
+		if test.code == "" {
+			if err != nil {
+				t.Fatalf("%s recusado: %v", test.name, err)
+			}
+			continue
+		}
+		assertLinkCode(t, err, test.code)
+	}
+}
+
+func TestLinkReplaceRules(t *testing.T) {
+	root, parent := newRepoWorkspace(t)
+	first := mkRepo(t, parent, "app")
+	second := mkRepo(t, parent, "app-v2")
+	read, validate := fakeOrigins(map[string]string{first: "https://host/org/app.git"})
+	if _, err := Link(root, LinkRequest{PathInput: first, ReadOrigin: read, ValidateOrigin: validate}, fakeLinkInspect(nil, nil)); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := Link(root, LinkRequest{PathInput: second, Name: "app"}, fakeLinkInspect(nil, nil))
+	assertLinkCode(t, err, "repository-already-registered")
+
+	got, err := Link(root, LinkRequest{PathInput: second, Name: "app", Replace: true, ReadOrigin: read, ValidateOrigin: validate}, fakeLinkInspect(nil, nil))
+	if err != nil || !got.Changed || got.PreviousFolder != canonical(first) || !got.OriginRemoved || got.Origin != OriginNone {
+		t.Fatalf("troca = %#v, %v", got, err)
+	}
+	if entries := manifestEntries(t, root); len(entries) != 1 || entries[0] != (RepositoryEntry{Name: "app", Path: "../app-v2"}) {
+		t.Fatalf("entradas = %#v", entries)
+	}
+}
+
+func TestRelinkingTheSameRepositoryUpdatesOnlyTheOrigin(t *testing.T) {
+	root, _ := newRepoWorkspace(t)
+	app := mkRepo(t, root, "app")
+	remotes := map[string]string{}
+	link := func() LinkResult {
+		t.Helper()
+		read, validate := fakeOrigins(remotes)
+		got, err := Link(root, LinkRequest{PathInput: app, ReadOrigin: read, ValidateOrigin: validate}, fakeLinkInspect(nil, nil))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := AddRepository(start, AddRepositoryRequest{Name: "rel", PathInput: input}, fakeLinkInspect(nil, nil)); err != nil {
-			t.Fatalf("caminho relativo de subdiretório recusado: %v", err)
-		}
-		if manifestEntries(t, root)[0].Path != "../../app-rel" {
-			t.Fatalf("caminho = %q", manifestEntries(t, root)[0].Path)
-		}
-	})
+		return got
+	}
+	if got := link(); !got.Changed || got.Origin != OriginNone {
+		t.Fatalf("primeiro link = %#v", got)
+	}
+	if got := link(); got.Changed {
+		t.Fatalf("link repetido sem origem mudou o manifesto: %#v", got)
+	}
+	remotes[app] = "https://host/org/app.git"
+	if got := link(); !got.Changed || got.Origin != OriginRecorded {
+		t.Fatalf("origem nova = %#v", got)
+	}
+	remotes[app] = "ssh://git@host/org/app.git"
+	if got := link(); !got.Changed {
+		t.Fatalf("origem diferente não atualizou: %#v", got)
+	}
+	if entries := manifestEntries(t, root); entries[0] != (RepositoryEntry{Name: "app", Origin: "ssh://git@host/org/app.git"}) {
+		t.Fatalf("entrada = %#v", entries[0])
+	}
+	delete(remotes, app)
+	if got := link(); got.Changed || manifestEntries(t, root)[0].Origin == "" {
+		t.Fatalf("sem remoto, a origem gravada deve ficar: %#v", got)
+	}
+}
 
-	t.Run("absoluto", func(t *testing.T) {
-		app := mkRepo(t, parent, "app-abs")
-		if _, err := AddRepository(root, AddRepositoryRequest{Name: "abs", PathInput: app}, fakeLinkInspect(nil, nil)); err != nil {
-			t.Fatalf("caminho absoluto recusado: %v", err)
-		}
-	})
+func TestLinkOriginOutcomesNeverRecordRefusedValues(t *testing.T) {
+	for _, test := range []struct {
+		name, remote string
+		want         OriginOutcome
+	}{
+		{"https", "https://host/org/app.git", OriginRecorded},
+		{"local", "/srv/git/app.git", OriginNone},
+		{"file", "file:///srv/git/app.git", OriginNone},
+		{"credencial", "https://token@host/org/app.git", OriginRefused},
+		{"ambíguo", "ambiguous", OriginRefused},
+		{"sem remoto", "", OriginNone},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			root, parent := newRepoWorkspace(t)
+			app := mkRepo(t, parent, "app")
+			remotes := map[string]string{}
+			if test.remote != "" {
+				remotes[app] = test.remote
+			}
+			read, validate := fakeOrigins(remotes)
+			got, err := Link(root, LinkRequest{PathInput: app, ReadOrigin: read, ValidateOrigin: validate}, fakeLinkInspect(nil, nil))
+			if err != nil || got.Origin != test.want {
+				t.Fatalf("resultado = %#v, %v", got, err)
+			}
+			content := readFileForWorkspaceTest(t, filepath.Join(root, "knowledge", "cerne.json"))
+			if recorded := strings.Contains(content, `"origin"`); recorded != (test.want == OriginRecorded) {
+				t.Fatalf("origem gravada = %v:\n%s", recorded, content)
+			}
+			if strings.Contains(content, "token") {
+				t.Fatal("credencial gravada no manifesto")
+			}
+		})
+	}
+}
 
-	// FR-013, caso positivo: um worktree com histórico próprio é aceito. O caso negativo — worktree
-	// de um repositório já registrado — está em TestValidateRepositorySeparationOverSet.
-	t.Run("worktree independente aceito", func(t *testing.T) {
-		worktree := mkRepo(t, parent, "app-worktree")
-		origem := mkRepo(t, parent, "app-origem")
-		facts := map[string]LinkRepositoryFacts{worktree: {
-			WorktreeRoot: canonical(worktree),
-			CommonDir:    filepath.Join(canonical(origem), ".git", "worktrees", "wt"),
-			HasWorktree:  true,
-		}}
-		if _, err := AddRepository(root, AddRepositoryRequest{Name: "wt", PathInput: worktree}, fakeLinkInspect(facts, nil)); err != nil {
-			t.Fatalf("worktree independente recusado: %v", err)
-		}
+func TestCompareOriginAndWarnings(t *testing.T) {
+	root, parent := newRepoWorkspace(t)
+	paths := map[string]string{}
+	for _, name := range []string{"recorded", "missing", "differs", "none", "refused"} {
+		paths[name] = mkRepo(t, parent, name)
+	}
+	registerRepos(t, root,
+		RepositoryEntry{Name: "recorded", Path: "../recorded", Origin: "https://host/recorded.git"},
+		RepositoryEntry{Name: "missing", Path: "../missing"},
+		RepositoryEntry{Name: "differs", Path: "../differs", Origin: "https://host/old.git"},
+		RepositoryEntry{Name: "none", Path: "../none"},
+		RepositoryEntry{Name: "refused", Path: "../refused"},
+		RepositoryEntry{Name: "gone", Path: "../gone"},
+	)
+	read, validate := fakeOrigins(map[string]string{
+		paths["recorded"]: "https://host/recorded.git",
+		paths["missing"]:  "https://host/missing.git",
+		paths["differs"]:  "https://host/new.git",
+		paths["refused"]:  "https://token@host/refused.git",
 	})
+	for name, want := range map[string]OriginState{
+		"recorded": OriginStateRecorded, "missing": OriginStateMissing, "differs": OriginStateDiffers,
+		"none": OriginStateNone, "refused": OriginStateRefused,
+	} {
+		entry := RepositoryEntry{Name: name}
+		for _, candidate := range manifestEntries(t, root) {
+			if candidate.Name == name {
+				entry = candidate
+			}
+		}
+		if got := CompareOrigin(paths[name], entry, read, validate); got != want {
+			t.Errorf("%s = %s, quer %s", name, got, want)
+		}
+	}
+	warnings := OriginWarnings(root, read, validate)
+	if len(warnings) != 2 || warnings[0].Name != "missing" || warnings[1].Name != "differs" || warnings[1].State != OriginStateDiffers {
+		t.Fatalf("avisos = %#v", warnings)
+	}
 }
 
 func TestRemoveRepository(t *testing.T) {
 	setup := func(t *testing.T) (string, string) {
 		root, parent := newRepoWorkspace(t)
 		for _, name := range []string{"frontend", "infra", "docs"} {
-			path := mkRepo(t, parent, name)
-			if _, err := AddRepository(root, AddRepositoryRequest{Name: name, PathInput: path}, fakeLinkInspect(nil, nil)); err != nil {
+			if _, err := Link(root, LinkRequest{PathInput: mkRepo(t, parent, name)}, fakeLinkInspect(nil, nil)); err != nil {
 				t.Fatal(err)
 			}
 		}
 		return root, parent
 	}
 
-	t.Run("remove preservando a ordem das demais", func(t *testing.T) {
+	t.Run("remove preservando a ordem e a pasta", func(t *testing.T) {
 		root, parent := setup(t)
 		before := snapshotDir(t, filepath.Join(parent, "infra"))
 		got, err := RemoveRepository(root, "infra")
-		if err != nil {
-			t.Fatalf("remoção falhou: %v", err)
-		}
-		if got.Name != "infra" || got.ProjectName != "example" || got.RemovedPath == "" {
-			t.Fatalf("resultado = %#v", got)
+		if err != nil || got.Name != "infra" || got.ProjectName != "example" || got.RemovedPath == "" {
+			t.Fatalf("resultado = %#v, %v", got, err)
 		}
 		entries := manifestEntries(t, root)
 		if len(entries) != 2 || entries[0].Name != "frontend" || entries[1].Name != "docs" {
 			t.Fatalf("ordem alterada: %#v", entries)
 		}
-		// FR-023: o repositório vinculado permanece intacto no disco.
 		if after := snapshotDir(t, filepath.Join(parent, "infra")); after != before {
-			t.Fatalf("repositório vinculado alterado: %q -> %q", before, after)
+			t.Fatal("pasta desvinculada alterada")
 		}
 	})
 
-	t.Run("nome inexistente falha sem alterar o manifesto", func(t *testing.T) {
+	t.Run("nomes não registrados são recusados", func(t *testing.T) {
 		root, _ := setup(t)
-		before := manifestEntries(t, root)
-		_, err := RemoveRepository(root, "fantasma")
-		var failure LinkFailure
-		if !errors.As(err, &failure) || failure.Code != "repository-not-registered" {
-			t.Fatalf("erro = %#v", err)
-		}
-		if len(manifestEntries(t, root)) != len(before) {
-			t.Fatal("manifesto alterado")
-		}
-	})
-
-	// FR-025: source e knowledge não são removíveis por este comando.
-	t.Run("nomes reservados sao recusados", func(t *testing.T) {
-		root, _ := setup(t)
-		for _, name := range []string{"source", "knowledge"} {
+		manifest := filepath.Join(root, "knowledge", "cerne.json")
+		before := readFileForWorkspaceTest(t, manifest)
+		for _, name := range []string{"fantasma", "knowledge", "INFRA"} {
 			_, err := RemoveRepository(root, name)
-			var failure LinkFailure
-			if !errors.As(err, &failure) || failure.Code != "repository-not-removable" {
-				t.Fatalf("%s: erro = %#v", name, err)
-			}
+			assertLinkCode(t, err, "repository-not-registered")
 		}
-		if len(manifestEntries(t, root)) != 3 {
+		if readFileForWorkspaceTest(t, manifest) != before {
 			t.Fatal("manifesto alterado")
 		}
 	})
 
-	t.Run("entrada quebrada e removivel", func(t *testing.T) {
+	t.Run("entrada quebrada é removível", func(t *testing.T) {
 		root, parent := setup(t)
 		if err := os.Rename(filepath.Join(parent, "docs"), filepath.Join(parent, "docs-movido")); err != nil {
 			t.Fatal(err)
@@ -313,166 +320,64 @@ func TestRemoveRepository(t *testing.T) {
 		if _, err := RemoveRepository(root, "docs"); err != nil {
 			t.Fatalf("entrada quebrada não pôde ser removida: %v", err)
 		}
-		if len(manifestEntries(t, root)) != 2 {
-			t.Fatalf("entradas = %#v", manifestEntries(t, root))
-		}
-	})
-
-	t.Run("remover a ultima entrada limpa o campo", func(t *testing.T) {
-		root, parent := newRepoWorkspace(t)
-		path := mkRepo(t, parent, "unico")
-		if _, err := AddRepository(root, AddRepositoryRequest{Name: "unico", PathInput: path}, fakeLinkInspect(nil, nil)); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := RemoveRepository(root, "unico"); err != nil {
-			t.Fatal(err)
-		}
-		content := readFileForWorkspaceTest(t, filepath.Join(root, "knowledge", "cerne.json"))
-		if strings.Count(content, `"name"`) != 2 {
-			t.Fatalf("campo vazio mantido no manifesto:\n%s", content)
-		}
 	})
 }
 
-func snapshotDir(t *testing.T, path string) string {
-	t.Helper()
-	var builder strings.Builder
-	err := filepath.WalkDir(path, func(entry string, info os.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		builder.WriteString(entry + "|")
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return builder.String()
-}
-
-// TestRepositoryFailuresPreserveManifestByteForByte cobre SC-002 e FR-037: para cada falha
-// bloqueante, o manifesto anterior permanece idêntico byte a byte.
-func TestRepositoryFailuresPreserveManifestByteForByte(t *testing.T) {
+func TestLinkFailuresPreserveManifest(t *testing.T) {
 	root, parent := newRepoWorkspace(t)
 	frontend := mkRepo(t, parent, "frontend")
-	if _, err := AddRepository(root, AddRepositoryRequest{Name: "frontend", PathInput: frontend}, fakeLinkInspect(nil, nil)); err != nil {
+	if _, err := Link(root, LinkRequest{PathInput: frontend}, fakeLinkInspect(nil, nil)); err != nil {
 		t.Fatal(err)
 	}
-	manifestPath := filepath.Join(root, "knowledge", "cerne.json")
-	before := readFileForWorkspaceTest(t, manifestPath)
-
+	manifest := filepath.Join(root, "knowledge", "cerne.json")
+	before := readFileForWorkspaceTest(t, manifest)
 	file := filepath.Join(parent, "arquivo.txt")
 	if err := os.WriteFile(file, []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	bare := mkRepo(t, parent, "bare")
-	nested := mkRepo(t, parent, "frontend/interno")
-
-	adds := map[string]AddRepositoryRequest{
-		"nome invalido":    {Name: "nome inválido", PathInput: frontend},
-		"nome reservado":   {Name: "source", PathInput: frontend},
-		"nome duplicado":   {Name: "frontend", PathInput: mkRepo(t, parent, "outro")},
-		"caminho ausente":  {Name: "x", PathInput: filepath.Join(parent, "nao-existe")},
-		"nao diretorio":    {Name: "x", PathInput: file},
-		"mesmo registrado": {Name: "x", PathInput: frontend},
-		"aninhado":         {Name: "x", PathInput: nested},
-		"knowledge":        {Name: "x", PathInput: filepath.Join(root, "knowledge")},
-		"caminho vazio":    {Name: "x", PathInput: ""},
-	}
-	for name, request := range adds {
-		t.Run("add/"+name, func(t *testing.T) {
-			if _, err := AddRepository(root, request, fakeLinkInspect(nil, nil)); err == nil {
-				t.Fatal("falha bloqueante não ocorreu")
-			}
-			if got := readFileForWorkspaceTest(t, manifestPath); got != before {
-				t.Fatalf("manifesto alterado:\n%s\n---\n%s", before, got)
-			}
-		})
-	}
-	t.Run("add/bare", func(t *testing.T) {
+	for name, request := range map[string]LinkRequest{
+		"caminho ausente": {PathInput: filepath.Join(parent, "nao-existe")},
+		"não diretório":   {PathInput: file},
+		"mesmo repo":      {PathInput: frontend, Name: "outro"},
+		"aninhado":        {PathInput: mkRepo(t, parent, "frontend/interno")},
+		"knowledge":       {PathInput: filepath.Join(root, "knowledge"), Name: "x"},
+		"caminho vazio":   {},
+		"bare":            {PathInput: bare},
+	} {
 		facts := map[string]LinkRepositoryFacts{bare: {IsBare: true}}
-		if _, err := AddRepository(root, AddRepositoryRequest{Name: "x", PathInput: bare}, fakeLinkInspect(facts, nil)); err == nil {
-			t.Fatal("repositório bare aceito")
+		if _, err := Link(root, request, fakeLinkInspect(facts, nil)); err == nil {
+			t.Fatalf("%s: falha não ocorreu", name)
 		}
-		if got := readFileForWorkspaceTest(t, manifestPath); got != before {
-			t.Fatal("manifesto alterado")
+		if readFileForWorkspaceTest(t, manifest) != before {
+			t.Fatalf("%s: manifesto alterado", name)
 		}
-	})
-	for name, target := range map[string]string{"nao registrado": "fantasma", "source": "source", "knowledge": "knowledge"} {
-		t.Run("remove/"+name, func(t *testing.T) {
-			if _, err := RemoveRepository(root, target); err == nil {
-				t.Fatal("falha bloqueante não ocorreu")
-			}
-			if got := readFileForWorkspaceTest(t, manifestPath); got != before {
-				t.Fatal("manifesto alterado")
-			}
-		})
 	}
-}
-
-// TestRepositoryWriteFailurePreservesManifest cobre FR-021: a gravação é atômica e o manifesto
-// anterior permanece válido e utilizável quando a substituição final falha.
-func TestRepositoryWriteFailurePreservesManifest(t *testing.T) {
-	root, parent := newRepoWorkspace(t)
-	frontend := mkRepo(t, parent, "frontend")
-	manifestPath := filepath.Join(root, "knowledge", "cerne.json")
-	before := readFileForWorkspaceTest(t, manifestPath)
 
 	original := replaceManifestFile
 	replaceManifestFile = func(string, string) error { return errors.New("falha simulada") }
 	t.Cleanup(func() { replaceManifestFile = original })
-
-	_, err := AddRepository(root, AddRepositoryRequest{Name: "frontend", PathInput: frontend}, fakeLinkInspect(nil, nil))
-	var failure LinkFailure
-	if !errors.As(err, &failure) || failure.Code != "manifest-update-failed" {
-		t.Fatalf("erro = %#v", err)
-	}
-	if got := readFileForWorkspaceTest(t, manifestPath); got != before {
-		t.Fatalf("manifesto alterado:\n%s", got)
-	}
-	if _, err := readManifest(manifestPath); err != nil {
-		t.Fatalf("manifesto ficou inutilizável: %v", err)
+	_, err := Link(root, LinkRequest{PathInput: mkRepo(t, parent, "infra")}, fakeLinkInspect(nil, nil))
+	assertLinkCode(t, err, "manifest-update-failed")
+	if readFileForWorkspaceTest(t, manifest) != before {
+		t.Fatal("manifesto alterado após falha de gravação")
 	}
 }
 
-// TestRepositoryChangesPreserveUnknownEntryFields é a regressão do contrato da spec 020: campos
-// desconhecidos dentro das entradas sobrevivem a registro, troca e remoção.
-func TestRepositoryChangesPreserveUnknownEntryFields(t *testing.T) {
+func TestEditingCommandsRefuseOldOrRejectedManifests(t *testing.T) {
 	root, parent := newRepoWorkspace(t)
-	manifestPath := filepath.Join(root, "knowledge", "cerne.json")
-	content := readFileForWorkspaceTest(t, manifestPath)
-	var raw map[string]any
-	if err := json.Unmarshal([]byte(content), &raw); err != nil {
-		t.Fatal(err)
-	}
-	entries, _ := raw["repositories"].([]any)
-	raw["repositories"] = append(entries, map[string]any{"name": "infra", "path": "../../infra", "owner": map[string]any{"team": "ops"}})
-	raw["topo"] = "mantido"
-	encoded, err := json.Marshal(raw)
-	if err != nil {
-		t.Fatal(err)
-	}
-	writeManifest(t, root, string(encoded))
-	check := func(step string) {
-		t.Helper()
-		got := readFileForWorkspaceTest(t, manifestPath)
-		if !strings.Contains(got, `"team": "ops"`) || !strings.Contains(got, `"topo": "mantido"`) {
-			t.Fatalf("%s perdeu campo desconhecido:\n%s", step, got)
+	app := mkRepo(t, parent, "app")
+	for content, code := range map[string]string{
+		`{"name":"example","version":2,"repositories":[]}`:                              "manifest-outdated",
+		`{"name":"example","version":3,"repositories":[{"name":"app","primary":true}]}`: "repository-primary-removed",
+	} {
+		writeManifest(t, root, content)
+		_, err := Link(root, LinkRequest{PathInput: app}, fakeLinkInspect(nil, nil))
+		assertLinkCode(t, err, code)
+		_, err = RemoveRepository(root, "app")
+		assertLinkCode(t, err, code)
+		if got := readFileForWorkspaceTest(t, filepath.Join(root, "knowledge", "cerne.json")); got != content+"\n" {
+			t.Fatalf("manifesto alterado: %s", got)
 		}
 	}
-	for _, name := range []string{"frontend", "frontend-novo"} {
-		path := mkRepo(t, parent, name)
-		if _, err := AddRepository(root, AddRepositoryRequest{Name: "frontend", PathInput: path, Replace: true}, fakeLinkInspect(nil, nil)); err != nil {
-			t.Fatal(err)
-		}
-		check("registro")
-	}
-	if _, err := AddRepository(root, AddRepositoryRequest{Name: "infra", PathInput: mkRepo(t, parent, "infra-nova"), Replace: true}, fakeLinkInspect(nil, nil)); err != nil {
-		t.Fatal(err)
-	}
-	check("troca")
-	if _, err := RemoveRepository(root, "frontend"); err != nil {
-		t.Fatal(err)
-	}
-	check("remoção")
 }

@@ -165,20 +165,15 @@ func TestFailureCodesAreTranslatedInBothLanguages(t *testing.T) {
 			"knowledge-invalid", "git-unavailable", "source-path-missing", "source-path-invalid",
 			"source-path-not-found", "source-path-inaccessible", "source-not-directory",
 			"source-not-git", "source-bare", "source-no-worktree", "source-not-git-root",
-			"source-already-configured", "manifest-outdated",
+			"manifest-outdated", "manifest-field-unknown", "manifest-field-missing", "manifest-field-invalid",
+			"repository-primary-removed", "repository-not-at-root", "repository-folder-name",
 		},
-		"status":   {"manifest-invalid", "manifest-version-unsupported", "manifest-outdated"},
+		"status": {
+			"manifest-invalid", "manifest-version-unsupported", "manifest-outdated", "manifest-field-unknown",
+			"manifest-field-missing", "manifest-field-invalid", "repository-primary-removed",
+			"repository-name-invalid", "repository-name-reserved", "repository-name-duplicate",
+		},
 		"workflow": {"manifest-outdated"},
-		"migrate": {
-			"workspace-not-found", "manifest-missing", "manifest-invalid", "manifest-version-unsupported",
-			"manifest-mixed", "migration-origin-present", "manifest-update-failed", "manifest-update-unsafe",
-		},
-		"origin": {
-			"workspace-not-found", "manifest-missing", "manifest-invalid", "manifest-version-unsupported",
-			"manifest-outdated", "manifest-update-failed", "manifest-update-unsafe", "git-unavailable",
-			"repository-not-registered", "repository-invalid", "origin-not-found", "origin-ambiguous",
-			"origin-unreadable", "origin-not-allowed",
-		},
 		"delegation": {
 			"workspace-not-found", "workspace-invalid", "git-unavailable",
 			"pipeline-not-found", "stage-not-found", "agent-not-found",
@@ -187,7 +182,7 @@ func TestFailureCodesAreTranslatedInBothLanguages(t *testing.T) {
 			"runtime-invalid", "runtime-exists", "runtime-in-use",
 			"runtime-model-required", "runtime-model-unsupported", "runtime-effort-unsupported", "runtime-effort-conflict",
 			"runtime-unavailable", "runtime-blocked", "role-unbound",
-			"access-mismatch", "nested-delegation", "repository-not-registered",
+			"access-mismatch", "nested-delegation", "repository-not-registered", "repository-required", "repository-none",
 			"repository-unreadable", "reference-invalid", "task-invalid",
 			"demand-invalid", "workspace-busy", "audit-unavailable",
 			"audit-finalization-failed", "cerne-not-on-path", "cerne-path-unsupported",
@@ -195,13 +190,14 @@ func TestFailureCodesAreTranslatedInBothLanguages(t *testing.T) {
 			"chat-config-write-failed", "chat-installed-elsewhere", "authorization-missing", "retry-limit",
 		},
 		"restore": {
-			"manifest-outdated", "origin-not-declared", "declared-origin-invalid",
+			"manifest-outdated", "declared-origin-invalid",
 			"restore-destinations-conflict", "restore-declined", "repository-clone-failed", "repository-invalid",
 		},
 		"unlink": {
 			"repository-not-registered", "repository-not-removable", "manifest-invalid",
 			"manifest-version-unsupported", "manifest-update-failed", "manifest-update-unsafe",
-			"workspace-not-found", "manifest-missing", "manifest-outdated",
+			"workspace-not-found", "manifest-missing", "manifest-outdated", "manifest-field-unknown",
+			"repository-primary-removed",
 		},
 	}
 	for language, catalog := range failureCatalogs {
@@ -222,7 +218,9 @@ func TestFailureCodesAreTranslatedInBothLanguages(t *testing.T) {
 
 func TestRepositoryMessageKeysExistInBothLanguages(t *testing.T) {
 	keys := []messageID{
-		"repository.current", "repository.previous", "repository.new",
+		"repository.current", "repository.previous", "origin.recorded", "origin.refused",
+		"origin.warning.missing", "origin.warning.differs", "command.removed.origin", "command.removed.migrate",
+		"restore.flag-removed", "init.repository.linked", "init.repository.cloned", "init.invalid-repository-name",
 		"unlink.usage", "unlink.removed", "unlink.failure.default",
 		"status.state.invalid", "completion.desc.unlink",
 		messageUnlinkHelp,

@@ -5,7 +5,7 @@
 - `doctor` e `status` são somente de leitura.
 - `link` atualiza apenas `knowledge/cerne.json`, depois que todas as validações passam.
 - O setup usa argumentos fixos, não usa shell, recebe ambiente reduzido, HOME/perfil temporário do
-  provider e desabilita a telemetria do OpenSpec. Não recebe o caminho de source e não registra a
+  provider e desabilita a telemetria do OpenSpec. Não recebe caminhos de repositórios de código e não registra a
   saída bruta do provider. O provider ainda é um executável local: use somente instalações confiáveis.
 - O clone usa argumentos Git fixos sem shell, allowlist de protocolos, staging privado e promoção
   sem substituição. Origem e saída Git bruta não entram na saída do Cerne nem na auditoria, e
@@ -13,8 +13,8 @@
 - `restore` mantém o audit privado em `~/.cerne/audit`, valida os dois limites Git e usa rollback
   por identidade com promoção sem substituição. Origens declaradas no manifesto são exibidas e só são
   usadas após confirmação ou com `--use-declared-origins`.
-- `origin set` é o único comando que grava uma origem no manifesto. Aceita somente `https` e `ssh` sem
-  credenciais, query ou fragmento, e nunca exibe a URL.
+- `link`, `init --source` e `init --clone` gravam o remoto `origin` no manifesto só quando ele é uma
+  única URL `https` ou `ssh` sem credenciais, query ou fragmento, e nunca exibem a URL.
 - `skill install` escreve somente no workspace mais próximo ou, com `--global`, no perfil do agente. Valida o pacote oficial
   incorporado antes da cópia e recusa conteúdo desconhecido no destino. As skills de terceiros
   (`repo-polish` e `ponytail`) são baixadas sem credenciais e só são instaladas se corresponderem ao

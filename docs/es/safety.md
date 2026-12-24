@@ -5,7 +5,7 @@
 - `doctor` y `status` son de solo lectura.
 - `link` actualiza únicamente `knowledge/cerne.json` después de completar todas las validaciones.
 - El setup del workflow usa argumentos fijos, sin shell, recibe un entorno reducido y un HOME/perfil
-  temporal del provider, y desactiva la telemetría de OpenSpec. No recibe la ruta source y no registra la
+  temporal del provider, y desactiva la telemetría de OpenSpec. No recibe rutas de repositorios de código y no registra la
   salida bruta del provider. El provider sigue siendo un ejecutable local: usa solo instalaciones de
   confianza.
 - El clon usa argumentos Git fijos sin shell, una lista de protocolos permitidos, staging privado y
@@ -15,8 +15,8 @@
 - `restore` mantiene su auditoría privada en `~/.cerne/audit`, valida ambos límites Git y usa
   rollback por identidad con promoción sin reemplazo. Los orígenes declarados en el manifiesto se
   muestran y solo se usan tras confirmación o con `--use-declared-origins`.
-- `origin set` es el único comando que guarda un origen en el manifiesto. Solo acepta `https` y `ssh`
-  sin credenciales, query ni fragmento, y nunca muestra la URL.
+- `link`, `init --source` e `init --clone` guardan el remoto `origin` en el manifiesto solo cuando es
+  una única URL `https` o `ssh` sin credenciales, query ni fragmento, y nunca muestran la URL.
 - `skill install` escribe solo en el workspace más cercano o, con `--global`, en el perfil del agente. Valida el paquete oficial
   incorporado antes de copiar y rechaza contenido desconocido en el destino. Las skills de terceros
   (`repo-polish` y `ponytail`) se descargan sin credenciales y solo se instalan si coinciden con el

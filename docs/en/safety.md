@@ -5,7 +5,7 @@
 - `doctor` and `status` are read-only.
 - `link` updates only `knowledge/cerne.json` after all validations pass.
 - Workflow setup uses fixed arguments, no shell, a reduced environment, a temporary provider
-  HOME/profile, and disables OpenSpec telemetry. It receives no source path and does not log raw
+  HOME/profile, and disables OpenSpec telemetry. It receives no code repository path and does not log raw
   provider output. The provider is still a local executable: use only trusted installations.
 - Clone uses fixed shell-free Git arguments, a protocol allowlist, private staging, and
   non-replacing promotion. The origin and raw Git output are excluded from Cerne output and audit,
@@ -13,8 +13,8 @@
 - `restore` keeps its audit under the user's private `~/.cerne/audit`, validates both repository
   boundaries, and uses identity-checked rollback with non-replacing promotion. Origins declared in
   the manifest are shown and used only after confirmation or with `--use-declared-origins`.
-- `origin set` is the only command that writes an origin to the manifest. It accepts only `https` and
-  `ssh` without credentials, query, or fragment, and never prints the URL.
+- `link`, `init --source`, and `init --clone` record the `origin` remote in the manifest only when it is
+  a single `https` or `ssh` URL without credentials, query, or fragment, and never print the URL.
 - `skill install` writes only to the nearest workspace or, with `--global`, to the agent profile. It validates the embedded official
   package before copying, and refuses unknown destination content. The third-party skills
   (`repo-polish` and `ponytail`) are downloaded without credentials and installed only if they match the

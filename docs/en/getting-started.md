@@ -3,10 +3,10 @@
 **English** · [Português (Brasil)](../pt-BR/getting-started.md) ·
 [Español](../es/getting-started.md)
 
-For Cerne v0.21.0 (manifest v2). [Suggest a correction](https://github.com/WilliamSampaio/cerne/issues/new).
+For Cerne v0.23.0 (manifest v3). [Suggest a correction](https://github.com/WilliamSampaio/cerne/issues/new).
 
 Cerne keeps a project's specs, decisions, and AI instructions in a `knowledge` Git repository,
-separate from its `source` code repositories, so people and AI agents work from the same context
+separate from its code repositories, so people and AI agents work from the same context
 without mixing the two. The workspace root connects them and is not itself a Git repository. Cerne
 never commits, pushes, publishes, or deploys your work.
 
@@ -100,15 +100,15 @@ my-app-workspace/
 │   ├── decisions/
 │   ├── policies/
 │   └── runs/
-└── source/
+└── my-app/
     └── .git/
 ```
 
-With `--source`, which the assistant uses for your current repository, the code stays where it is and
-there is no `source/` folder here.
+`my-app/` appears with `--clone`, named after the origin. With `--source`, which the assistant uses for
+your current repository, the code stays where it is; without either option, only `knowledge` exists.
 
 Start with `knowledge/README.md`; it uses your effective language (`en` or `pt-BR`) and explains
-the collections and boundaries. Work with `knowledge` and `source` as separate Git repositories:
+the collections and boundaries. Work with `knowledge` and each code repository as separate Git repositories:
 each has its own history, branches, and remotes. Never store credentials or secrets in either.
 
 ## Finish or update an existing workspace
@@ -116,7 +116,7 @@ each has its own history, branches, and remotes. Never store credentials or secr
 Run `cerne setup` inside an existing workspace to see what is ready and only act on what is
 missing or outdated:
 
-- converting an old manifest (`cerne migrate`);
+- recording origins that are missing from the manifest or changed (`cerne link`);
 - updating outdated Cerne skills in connected chats;
 - reinstalling changed triage hooks;
 - preparing a declared workflow, or adopting Spec Kit or OpenSpec when none is declared.
@@ -136,25 +136,22 @@ cerne triage install claude
 cerne runtime set implementer codex --workspace
 ```
 
-Use `cerne init my-project` for an empty project or `--clone <origin>` to clone a remote repository.
+Use `cerne init my-project` for an empty project, `--source <folder>` to link existing code, or
+`--clone <origin>` to clone a remote repository.
 Check the workspace anytime with `cerne`, `cerne status`, or `cerne doctor`.
 
 ## Restore an existing workspace
 
-If the manifest [declares the origins](commands.md#cerne-origin-setunset-name) of the code
-repositories, the `knowledge` origin is enough. Cerne shows what it will clone and asks for
+`cerne link`, `cerne init --source`, and `cerne init --clone` record each repository's origin in the
+manifest, so the `knowledge` origin is enough. Cerne shows what it will clone and asks for
 confirmation:
 
 ```sh
 cerne restore git@host:org/knowledge.git
 ```
 
-Without a declared origin, provide `--clone` or `--source`:
-
-```sh
-cerne restore git@host:org/knowledge.git --clone git@host:org/source.git
-cerne restore ../knowledge.git --source ../existing-source
-```
+Repositories without an origin, or outside the workspace root, are listed at the end with the
+`cerne link` command that registers them again.
 
 Cerne creates a new destination and refuses to replace an existing one.
 

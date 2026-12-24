@@ -9,9 +9,8 @@ import (
 const (
 	RepositoryClean   = "clean"
 	RepositoryPending = "pending"
-	// RepositoryInvalid marca um repositório adicional registrado que não pôde ser inspecionado.
-	// knowledge e source nunca produzem este estado: eles continuam falhando duro, preservando o
-	// contrato de saída anterior a esta feature.
+	// RepositoryInvalid marca um repositório registrado que não pôde ser inspecionado. knowledge
+	// nunca produz este estado: ele continua falhando duro.
 	RepositoryInvalid = "invalid"
 )
 
@@ -33,6 +32,8 @@ type RepositoryReport struct {
 	ModifiedCount  int
 	StagedCount    int
 	UntrackedCount int
+	// Origin compara a origem gravada com o remoto atual; vazio quando não foi verificada.
+	Origin OriginState
 }
 
 type WorkspaceReport struct {
@@ -46,10 +47,13 @@ type GitStatus func(string) (GitRepositoryStatus, error)
 type RepositoryParticipant struct {
 	Name string
 	Path string
-	// Additional distingue um repositório registrado no manifesto de knowledge e source.
+	// Additional distingue um repositório registrado no manifesto do knowledge.
 	Additional bool
 	// Broken marca uma entrada registrada cujo caminho não pôde ser resolvido no disco.
 	Broken bool
+	// PathInside marca um path que resolve para dentro do workspace; a entrada também é Broken.
+	PathInside bool
+	entry      RepositoryEntry
 }
 
 type StatusFailure struct {
@@ -67,13 +71,23 @@ func (failure StatusFailure) Error() string {
 }
 
 func CurrentStatus(start string, collect GitStatus) (WorkspaceReport, error) {
+	return CurrentStatusWithOrigins(start, collect, nil, nil)
+}
+
+// CurrentStatusWithOrigins também compara a origem gravada de cada repositório presente com o remoto
+// atual, sem gravar.
+func CurrentStatusWithOrigins(start string, collect GitStatus, read ReadOrigin, validate ValidateOrigin) (WorkspaceReport, error) {
 	root, manifestPath, err := locateWorkspace(start)
 	if err != nil {
 		return WorkspaceReport{}, err
 	}
 	data, err := readManifest(manifestPath)
+	var field manifestFieldError
 	if errors.Is(err, errManifestOutdated) {
 		return WorkspaceReport{}, statusFailure("manifest-outdated", manifestOutdatedCause, manifestPath, manifestOutdatedCorrection)
+	}
+	if errors.As(err, &field) {
+		return WorkspaceReport{}, StatusFailure{Code: field.Code, Cause: "campo recusado no manifesto", Path: field.Field, Correction: "corrija knowledge/cerne.json"}
 	}
 	if err != nil {
 		return WorkspaceReport{}, statusFailure("manifest-invalid", "manifesto ausente ou inválido", manifestPath, "corrija ou restaure knowledge/cerne.json")
@@ -84,17 +98,15 @@ func CurrentStatus(start string, collect GitStatus) (WorkspaceReport, error) {
 	if data.WorkflowErr != nil {
 		return WorkspaceReport{}, statusFailure("workflow-invalid", "workflow inválido no manifesto", manifestPath, "corrija o objeto workflow.provider")
 	}
-
-	participants, err := workspaceRepositories(root, data)
-	if err != nil {
-		return WorkspaceReport{}, err
+	knowledge := filepath.Join(root, "knowledge")
+	if err := regularDir(knowledge); err != nil {
+		return WorkspaceReport{}, statusFailure("knowledge-missing", "repositório de conhecimento não encontrado", knowledge, "restaure o diretório knowledge")
 	}
 	if collect == nil {
 		return WorkspaceReport{}, statusFailure("git-unavailable", "Git indisponível", "", "instale o Git e disponibilize-o no PATH")
 	}
 
-	participants = append(participants, registeredRepositories(root, data, nil)...)
-
+	participants := append([]RepositoryParticipant{{Name: "knowledge", Path: knowledge}}, registeredRepositories(root, data, nil)...)
 	reports := make([]RepositoryReport, 0, len(participants))
 	for _, repository := range participants {
 		if repository.Broken {
@@ -103,37 +115,26 @@ func CurrentStatus(start string, collect GitStatus) (WorkspaceReport, error) {
 		}
 		status, err := collect(repository.Path)
 		if err != nil {
-			// knowledge e source continuam abortando; uma entrada adicional é reportada inválida.
+			// knowledge continua abortando; uma entrada registrada é reportada inválida.
 			if !repository.Additional {
 				return WorkspaceReport{}, statusFailure("git-status-failed", "não foi possível consultar o repositório Git", repository.Path, "verifique se o diretório é um repositório Git local válido")
 			}
 			reports = append(reports, RepositoryReport{Name: repository.Name, Path: canonical(repository.Path), State: RepositoryInvalid})
 			continue
 		}
-		reports = append(reports, repositoryReport(repository.Name, repository.Path, status))
+		report := repositoryReport(repository.Name, repository.Path, status)
+		if repository.Additional && read != nil && validate != nil {
+			report.Origin = CompareOrigin(repository.Path, repository.entry, read, validate)
+		}
+		reports = append(reports, report)
 	}
 	return WorkspaceReport{ProjectName: data.Name, Root: root, Repositories: reports}, nil
-}
-
-func workspaceRepositories(root string, data manifest) ([]RepositoryParticipant, error) {
-	knowledge := filepath.Join(root, "knowledge")
-	source, err := validateSourcePath(knowledge, data.Source)
-	if err != nil {
-		return nil, statusFailure("source-invalid", "caminho source inválido no manifesto", manifestSourcePath(knowledge, data.Source), "configure um caminho source existente e seguro")
-	}
-	if err := regularDir(knowledge); err != nil {
-		return nil, statusFailure("knowledge-missing", "repositório de conhecimento não encontrado", knowledge, "restaure o diretório knowledge")
-	}
-	if err := regularDir(source); err != nil {
-		return nil, statusFailure("source-missing", "repositório de código-fonte não encontrado", source, "restaure o diretório source")
-	}
-	return []RepositoryParticipant{{Name: "knowledge", Path: knowledge}, {Name: "source", Path: source}}, nil
 }
 
 func locateWorkspace(start string) (string, string, error) {
 	current, err := filepath.Abs(start)
 	if err != nil {
-		return "", "", statusFailure("workspace-not-found", "workspace Cerne não localizado", start, "crie um workspace com cerne init <nome-do-projeto> ou restaure um com cerne restore <origem-knowledge> --clone <origem-source>")
+		return "", "", statusFailure("workspace-not-found", "workspace Cerne não localizado", start, "crie um workspace com cerne init <nome-do-projeto> ou restaure um com cerne restore <origem-knowledge>")
 	}
 	if info, err := os.Stat(current); err == nil && !info.IsDir() {
 		current = filepath.Dir(current)
@@ -158,7 +159,7 @@ func locateWorkspace(start string) (string, string, error) {
 		path := filepath.Join(candidate, "knowledge", "cerne.json")
 		return "", "", statusFailure("manifest-missing", "manifesto Cerne ausente", path, "restaure knowledge/cerne.json ou execute em outro workspace")
 	}
-	return "", "", statusFailure("workspace-not-found", "workspace Cerne não localizado", start, "crie um workspace com cerne init <nome-do-projeto> ou restaure um com cerne restore <origem-knowledge> --clone <origem-source>")
+	return "", "", statusFailure("workspace-not-found", "workspace Cerne não localizado", start, "crie um workspace com cerne init <nome-do-projeto> ou restaure um com cerne restore <origem-knowledge>")
 }
 
 func looksLikeWorkspace(root string) bool {
@@ -182,13 +183,6 @@ func repositoryReport(name, path string, status GitRepositoryStatus) RepositoryR
 	}
 }
 
-func manifestSourcePath(knowledge, source string) string {
-	if filepath.IsAbs(source) {
-		return source
-	}
-	return filepath.Join(knowledge, source)
-}
-
 func statusFailure(code, cause, path, correction string) StatusFailure {
 	if path != "" {
 		path = filepath.Clean(path)
@@ -196,16 +190,15 @@ func statusFailure(code, cause, path, correction string) StatusFailure {
 	return StatusFailure{Code: code, Cause: cause, Path: path, Correction: correction}
 }
 
-// registeredRepositories resolve as entradas adicionais do manifesto contra o disco.
+// registeredRepositories resolve as entradas do manifesto contra o disco.
 //
-// names == nil devolve todas as entradas — a semântica de `cerne status` e `cerne doctor`, que
+// names == nil devolve todas as entradas, a semântica de `cerne status` e `cerne doctor`, que
 // relatam o workspace inteiro. names não-nil devolve apenas as nomeadas, preservando o Princípio V
 // para consumidores que entregam contexto a agentes.
 //
 // Uma entrada que não resolve é devolvida com Broken, nunca omitida: o chamador precisa saber que
-// ela existe para reportá-la (FR-027, FR-028).
+// ela existe para reportá-la.
 func registeredRepositories(root string, data manifest, names []string) []RepositoryParticipant {
-	knowledge := filepath.Join(root, "knowledge")
 	selected := map[string]bool{}
 	for _, name := range names {
 		selected[name] = true
@@ -215,14 +208,17 @@ func registeredRepositories(root string, data manifest, names []string) []Reposi
 		if names != nil && !selected[entry.Name] {
 			continue
 		}
-		participant := RepositoryParticipant{Name: entry.Name, Additional: true}
-		path, err := validateSourcePath(knowledge, entry.Path)
-		if err != nil || regularDir(path) != nil {
-			participant.Path, participant.Broken = manifestSourcePath(knowledge, entry.Path), true
-			participants = append(participants, participant)
-			continue
-		}
+		participant := RepositoryParticipant{Name: entry.Name, Additional: true, entry: entry}
+		path, err := repositoryPath(root, entry)
 		participant.Path = path
+		switch {
+		case err != nil:
+			participant.Broken, participant.PathInside = true, true
+		case entry.Path == "" && regularDir(path) != nil, entry.Path != "" && regularDir(canonical(path)) != nil:
+			participant.Broken = true
+		default:
+			participant.Path = canonical(path)
+		}
 		participants = append(participants, participant)
 	}
 	return participants

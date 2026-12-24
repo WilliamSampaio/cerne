@@ -21,8 +21,6 @@ var topLevelCompletionItems = []completionItem{
 	{"status", "completion.desc.status"},
 	{"link", "completion.desc.link"},
 	{"unlink", "completion.desc.unlink"},
-	{"origin", "completion.desc.origin"},
-	{"migrate", "completion.desc.migrate"},
 	{"workflow", "completion.desc.workflow"},
 	{"context", "completion.desc.context"},
 	{"skill", "completion.desc.skill"},
@@ -47,10 +45,6 @@ var secondLevelCompletionItems = []struct {
 		{"set", "completion.desc.config.set"},
 		{"get", "completion.desc.config.get"},
 		{"unset", "completion.desc.config.unset"},
-	}},
-	{"origin", []completionItem{
-		{"set", "completion.desc.origin.set"},
-		{"unset", "completion.desc.origin.unset"},
 	}},
 	{"skill", []completionItem{{"install", "completion.desc.skill.install"}}},
 	{"workflow", []completionItem{{"setup", "completion.desc.workflow.setup"}}},
@@ -87,9 +81,6 @@ var secondLevelCompletionItems = []struct {
 // Third level: the only closed-vocabulary word after "config set|get|unset" is the literal
 // argument "language" (config manages no other key).
 var configLanguageCompletionItems = []completionItem{{"language", "completion.desc.config.language"}}
-
-// Only the main repository name is known without reading the manifest.
-var originSourceCompletionItems = []completionItem{{"source", "completion.desc.origin.source"}}
 
 // Third level after "skill install" and "runtime block|unblock", fourth after "runtime set <role>", and
 // the value accepted by "--runtime" wherever it appears (workflow setup).
@@ -157,7 +148,6 @@ const bashCompletionTemplate = `_cerne_completions() {
     case "${COMP_WORDS[1]} ${COMP_WORDS[2]}" in
       "workflow setup") COMPREPLY=( $(compgen -W "--provider --runtime" -- "${COMP_WORDS[3]}") ) ;;
       "config set"|"config get"|"config unset") COMPREPLY=( $(compgen -W "%s" -- "${COMP_WORDS[3]}") ) ;;
-      "origin set"|"origin unset") COMPREPLY=( $(compgen -W "%s" -- "${COMP_WORDS[3]}") ) ;;
       "skill install") COMPREPLY=( $(compgen -W "%s --global" -- "${COMP_WORDS[3]}") ) ;;
       "triage install"|"triage uninstall") COMPREPLY=( $(compgen -W "%s" -- "${COMP_WORDS[3]}") ) ;;
       "pipeline show") COMPREPLY=( $(compgen -W "%s" -- "${COMP_WORDS[3]}") ) ;;
@@ -209,7 +199,6 @@ func bashCompletionScriptText() string {
 		completionSubcommands,
 		strings.TrimSuffix(cases.String(), "\n"),
 		completionNames(configLanguageCompletionItems),
-		completionNames(originSourceCompletionItems),
 		agentNames,
 		completionNames(triageChatCompletionItems),
 		completionNames(flowCompletionItems),
@@ -245,9 +234,6 @@ _cerne() {
     case "${words[2]} ${words[3]}" in
       "workflow setup") values=( '--provider:workflow provider' '--runtime:chat runtime' ) ;;
       "config set"|"config get"|"config unset") values=(
-%s
-      ) ;;
-      "origin set"|"origin unset") values=(
 %s
       ) ;;
       "skill install") values=(
@@ -354,7 +340,6 @@ func zshCompletionScriptText(messages localizer) string {
 		subcommands.String(),
 		strings.TrimSuffix(cases.String(), "\n"),
 		zshDescribeBlock(configLanguageCompletionItems, messages),
-		zshDescribeBlock(originSourceCompletionItems, messages),
 		agentBlock,
 		zshDescribeBlock(triageChatCompletionItems, messages),
 		zshDescribeBlock(flowCompletionItems, messages),

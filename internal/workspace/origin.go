@@ -2,6 +2,8 @@ package workspace
 
 import (
 	"errors"
+	"path/filepath"
+	"strings"
 )
 
 // Erros que o leitor de origem informa ao domínio. Nenhum deles carrega o valor do remoto.
@@ -16,86 +18,97 @@ type ReadOrigin func(path string) (string, error)
 // ValidateOrigin aceita somente origens remotas permitidas e sem credenciais.
 type ValidateOrigin func(origin string) error
 
-// OriginResult descreve o desfecho sem expor a origem.
-type OriginResult struct {
-	ProjectName string
-	Name        string
-	Changed     bool
-}
+// OriginOutcome é o que a leitura do remoto permite gravar. Nenhum valor carrega o endereço.
+type OriginOutcome string
 
-// SetOrigin declara no manifesto a origem do repositório indicado, lida do remoto origin local.
-func SetOrigin(start, name string, inspect LinkGitInspect, read ReadOrigin, validate ValidateOrigin) (OriginResult, error) {
-	root, path, data, err := openEditableWorkspace(start)
-	if err != nil {
-		return OriginResult{}, err
+const (
+	// OriginUnchecked: o chamador não forneceu leitor nem validador.
+	OriginUnchecked OriginOutcome = ""
+	// OriginRecorded: remoto aceito, gravável no manifesto.
+	OriginRecorded OriginOutcome = "recorded"
+	// OriginNone: sem remoto, remoto local ou repositório ilegível. Nada a avisar.
+	OriginNone OriginOutcome = "none"
+	// OriginRefused: credencial, formato recusado ou mais de uma URL. O valor nunca é exibido.
+	OriginRefused OriginOutcome = "refused"
+)
+
+// recordedOrigin lê e valida o remoto origin de path. Só devolve a origem quando ela pode ser gravada.
+func recordedOrigin(path string, read ReadOrigin, validate ValidateOrigin) (string, OriginOutcome) {
+	if read == nil || validate == nil {
+		return "", OriginUnchecked
 	}
-	entry, err := registeredEntry(data, name)
-	if err != nil {
-		return OriginResult{}, err
-	}
-	if inspect == nil || read == nil || validate == nil {
-		return OriginResult{}, linkFailure("git-unavailable", "Git indisponível", "", "instale o Git e disponibilize-o no PATH")
-	}
-	knowledge := knowledgePath(root)
-	repository, err := validateSourcePath(knowledge, entry.Path)
-	if err == nil {
-		_, err = validLinkRepository(inspect, repository)
-	}
-	if err != nil {
-		return OriginResult{}, linkFailure("repository-invalid", "repositório registrado está ausente ou inválido", manifestSourcePath(knowledge, entry.Path), "restaure o repositório ou corrija o vínculo com cerne link")
-	}
-	origin, err := read(repository)
+	origin, err := read(path)
 	switch {
-	case errors.Is(err, ErrOriginNotFound):
-		return OriginResult{}, linkFailure("origin-not-found", "repositório sem remoto origin", repository, "configure o remoto origin no repositório e tente novamente")
 	case errors.Is(err, ErrOriginAmbiguous):
-		return OriginResult{}, linkFailure("origin-ambiguous", "remoto origin possui mais de uma URL", repository, "mantenha uma única URL em remote.origin.url")
+		return "", OriginRefused
 	case err != nil:
-		return OriginResult{}, linkFailure("origin-unreadable", "não foi possível ler o remoto origin", repository, "verifique a configuração Git do repositório")
+		return "", OriginNone
 	}
-	if validate(origin) != nil {
-		return OriginResult{}, linkFailure("origin-not-allowed", "remoto origin não pode ser declarado", repository, "use uma origem https ou ssh sem credenciais, query ou fragmento")
+	if validate(origin) == nil {
+		return origin, OriginRecorded
 	}
-	result := OriginResult{ProjectName: data.Name, Name: name}
-	if entry.Origin == origin {
-		return result, nil
+	if localOrigin(origin) {
+		return "", OriginNone
 	}
-	data.entry(name)["origin"] = rawString(origin)
-	if err := data.save(path); err != nil {
-		return OriginResult{}, err
-	}
-	result.Changed = true
-	return result, nil
+	return "", OriginRefused
 }
 
-// UnsetOrigin remove a origem declarada. Não inspeciona Git: funciona mesmo com o repositório ausente.
-func UnsetOrigin(start, name string) (OriginResult, error) {
-	_, path, data, err := openEditableWorkspace(start)
-	if err != nil {
-		return OriginResult{}, err
-	}
-	if _, err := registeredEntry(data, name); err != nil {
-		return OriginResult{}, err
-	}
-	result := OriginResult{ProjectName: data.Name, Name: name}
-	entry := data.entry(name)
-	if _, declared := entry["origin"]; !declared {
-		return result, nil
-	}
-	delete(entry, "origin")
-	if err := data.save(path); err != nil {
-		return OriginResult{}, err
-	}
-	result.Changed = true
-	return result, nil
+// localOrigin reconhece um remoto que aponta para o disco: ele não serve para restaurar em outra
+// máquina e não é motivo de aviso.
+func localOrigin(origin string) bool {
+	return filepath.IsAbs(origin) || strings.HasPrefix(origin, ".") || strings.HasPrefix(origin, "/") ||
+		strings.HasPrefix(strings.ToLower(origin), "file:")
 }
 
-func registeredEntry(data editableManifest, name string) (RepositoryEntry, error) {
-	if name == primaryRepositoryName {
-		return RepositoryEntry{Name: name, Path: data.Source, Origin: data.SourceOrigin}, nil
+// OriginState compara a origem gravada com o remoto atual, sem gravar.
+type OriginState string
+
+const (
+	OriginStateRecorded OriginState = "recorded"
+	OriginStateMissing  OriginState = "missing"
+	OriginStateDiffers  OriginState = "differs"
+	OriginStateNone     OriginState = "none"
+	OriginStateRefused  OriginState = "refused"
+)
+
+// CompareOrigin devolve o estado da origem de uma entrada cuja pasta é path.
+func CompareOrigin(path string, entry RepositoryEntry, read ReadOrigin, validate ValidateOrigin) OriginState {
+	origin, outcome := recordedOrigin(path, read, validate)
+	switch {
+	case outcome == OriginRefused:
+		return OriginStateRefused
+	case outcome != OriginRecorded:
+		return OriginStateNone
+	case entry.Origin == "":
+		return OriginStateMissing
+	case entry.Origin != origin:
+		return OriginStateDiffers
 	}
-	if index := indexOfRepository(data.Repositories, name); index >= 0 {
-		return data.Repositories[index], nil
+	return OriginStateRecorded
+}
+
+// OriginWarning é um repositório presente cuja origem falta no manifesto ou difere do remoto atual.
+type OriginWarning struct {
+	Name, Path string
+	State      OriginState
+}
+
+// OriginWarnings lê o manifesto do workspace em root e devolve, sem gravar, os repositórios com
+// origem ausente ou divergente. Um manifesto ilegível não gera aviso: outros diagnósticos o relatam.
+func OriginWarnings(root string, read ReadOrigin, validate ValidateOrigin) []OriginWarning {
+	data, err := readManifest(filepath.Join(root, "knowledge", "cerne.json"))
+	if err != nil || data.VersionErr != nil {
+		return nil
 	}
-	return RepositoryEntry{}, linkFailure("repository-not-registered", "repositório não registrado no workspace", name, "use source ou um nome listado por cerne status")
+	var warnings []OriginWarning
+	for _, entry := range data.Repositories {
+		path, err := repositoryPath(root, entry)
+		if err != nil || regularDir(path) != nil {
+			continue
+		}
+		if state := CompareOrigin(path, entry, read, validate); state == OriginStateMissing || state == OriginStateDiffers {
+			warnings = append(warnings, OriginWarning{Name: entry.Name, Path: path, State: state})
+		}
+	}
+	return warnings
 }

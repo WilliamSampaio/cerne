@@ -22,25 +22,21 @@ const restoreHelp = `Restaura um workspace Cerne a partir de um repositório kno
 
 Uso:
   cerne restore <origem-knowledge> [--use-declared-origins]
-  cerne restore <origem-knowledge> --clone <origem-source> [--use-declared-origins]
-  cerne restore <origem-knowledge> --source <caminho-local> [--use-declared-origins]
   cerne restore --help
 
 Comportamento:
-  Knowledge é sempre clonado. --clone também clona source; --source vincula a
-  raiz de um working tree Git local sem copiá-lo nem alterá-lo. O nome e o
-  caminho portátil do source são lidos de knowledge/cerne.json.
+  Clona o knowledge e lê o nome do workspace em knowledge/cerne.json. Depois
+  clona em <raiz>/<nome> cada repositório que tem origem e não tem path.
 
-Origens declaradas:
-  Sem --clone nem --source, usa as origens declaradas no manifesto com
-  cerne origin set. Mostra nome, origem e destino de cada repositório e pede
-  confirmação antes de cloná-los. Responda s ou sim (y ou yes) para autorizar;
-  qualquer outra resposta cancela e desfaz a restauração.
-  --use-declared-origins autoriza previamente essas origens, sem pergunta.
-  Sem --clone nem --source, a flag é obrigatória quando a entrada não é um
-  terminal. Com --clone ou --source, a escolha informada vale para o source,
-  e a flag autoriza somente os demais repositórios. Os que não forem obtidos
-  são listados ao final.
+Confirmação:
+  Mostra nome, origem e destino de cada repositório e pede confirmação antes de
+  cloná-los. Responda s ou sim (y ou yes) para autorizar; qualquer outra
+  resposta cancela e desfaz a restauração. --use-declared-origins autoriza
+  previamente, sem pergunta, e é obrigatória quando a entrada não é um terminal.
+
+Repositórios não obtidos:
+  Os que não têm origem ou têm path para fora do workspace são listados ao
+  final. Obtenha cada um e vincule-o com cerne link.
 
 Segurança:
   O destino deve estar ausente e nunca é substituído. A restauração usa staging
@@ -58,41 +54,34 @@ Efeitos:
 
 Exemplos:
   cerne restore git@host:org/knowledge.git
-  cerne restore git@host:org/knowledge.git --clone git@host:org/source.git
-  cerne restore ../knowledge.git --source ../source-existente
+  cerne restore git@host:org/knowledge.git --use-declared-origins
 `
 
 type restoreArguments struct {
 	KnowledgeOrigin    string
-	SourceMode         workspace.SourceMode
-	SourceValue        string
 	UseDeclaredOrigins bool
+	// RemovedFlag guarda --clone ou --source, que saíram na 0.23.0.
+	RemovedFlag string
 }
 
 func parseRestoreArgs(args []string) (restoreArguments, bool) {
 	if len(args) == 0 || args[0] == "" || strings.HasPrefix(args[0], "--") {
 		return restoreArguments{}, false
 	}
-	parsed := restoreArguments{KnowledgeOrigin: args[0], SourceMode: workspace.SourceDeclared}
-	for index := 1; index < len(args); index++ {
-		switch args[index] {
+	parsed := restoreArguments{KnowledgeOrigin: args[0]}
+	for _, arg := range args[1:] {
+		switch arg {
 		case "--clone", "--source":
-			if parsed.SourceMode != workspace.SourceDeclared || index+1 >= len(args) || args[index+1] == "" || strings.HasPrefix(args[index+1], "--") {
-				return restoreArguments{}, false
-			}
-			parsed.SourceMode = workspace.SourceClone
-			if args[index] == "--source" {
-				parsed.SourceMode = workspace.SourceLocal
-			}
-			index++
-			parsed.SourceValue = args[index]
+			parsed.RemovedFlag = arg
 		case "--use-declared-origins":
 			if parsed.UseDeclaredOrigins {
 				return restoreArguments{}, false
 			}
 			parsed.UseDeclaredOrigins = true
 		default:
-			return restoreArguments{}, false
+			if parsed.RemovedFlag == "" {
+				return restoreArguments{}, false
+			}
 		}
 	}
 	return parsed, true
@@ -105,12 +94,7 @@ var (
 	findRestoreClone               = gitexec.FindClone
 )
 
-// declaredOrigins habilita as origens do manifesto conforme a invocação. Com --clone ou --source e
-// sem a flag, elas não são usadas.
 func declaredOrigins(parsed restoreArguments, stderr io.Writer, messages localizer) *workspace.DeclaredOrigins {
-	if parsed.SourceMode != workspace.SourceDeclared && !parsed.UseDeclaredOrigins {
-		return nil
-	}
 	return &workspace.DeclaredOrigins{
 		Preauthorized: parsed.UseDeclaredOrigins,
 		Validate:      validateRemoteOrigin,
@@ -168,7 +152,11 @@ func runRestore(args []string, stdout, stderr io.Writer, messages localizer) int
 		fmt.Fprint(stderr, messages.text("restore.invalid-argument"), messages.text("restore.usage"))
 		return 2
 	}
-	if parsed.SourceMode == workspace.SourceDeclared && !parsed.UseDeclaredOrigins && !restoreInputTerminal() {
+	if parsed.RemovedFlag != "" {
+		fmt.Fprint(stderr, messages.text("restore.flag-removed", parsed.RemovedFlag))
+		return 2
+	}
+	if !parsed.UseDeclaredOrigins && !restoreInputTerminal() {
 		fmt.Fprint(stderr, messages.text("restore.authorization-required"), messages.text("restore.usage"))
 		return 2
 	}
@@ -180,14 +168,6 @@ func runRestore(args []string, stdout, stderr io.Writer, messages localizer) int
 	knowledgeOrigin, err := gitexec.ClassifyCloneOrigin(current, parsed.KnowledgeOrigin)
 	if err != nil {
 		return restoreUsageError(stderr, messages, "restore.invalid-knowledge-origin")
-	}
-	sourceInput := parsed.SourceValue
-	if parsed.SourceMode == workspace.SourceClone {
-		sourceOrigin, err := gitexec.ClassifyCloneOrigin(current, parsed.SourceValue)
-		if err != nil {
-			return restoreUsageError(stderr, messages, "restore.invalid-source-origin")
-		}
-		sourceInput = sourceOrigin.Location
 	}
 	clone, err := findRestoreClone()
 	if err != nil {
@@ -205,8 +185,7 @@ func runRestore(args []string, stdout, stderr io.Writer, messages localizer) int
 		return 1
 	}
 	result, err := workspace.Restore(current, home, workspace.RestoreRequest{
-		KnowledgeOrigin: knowledgeOrigin.Location, SourceMode: parsed.SourceMode, SourceInput: sourceInput,
-		Declared: declaredOrigins(parsed, stderr, messages),
+		KnowledgeOrigin: knowledgeOrigin.Location, Declared: declaredOrigins(parsed, stderr, messages),
 	}, adaptLink(inspect), clone, workflowexec.Resolve)
 	if err != nil {
 		var failure workspace.RestoreFailure
@@ -218,19 +197,11 @@ func runRestore(args []string, stdout, stderr io.Writer, messages localizer) int
 		return 1
 	}
 	fmt.Fprint(stdout, messages.text("restore.result", result.Name, result.KnowledgePath))
-	if result.SourceMode != workspace.SourceLocal {
-		fmt.Fprint(stdout, messages.text("restore.source.cloned", result.SourcePath))
-	} else {
-		fmt.Fprint(stdout, messages.text("restore.source.linked", result.SourcePath))
-		if result.ManifestChanged {
-			fmt.Fprint(stdout, messages.text("restore.manifest.changed"))
-		}
-	}
 	for _, repository := range result.Repositories {
 		fmt.Fprint(stdout, messages.text("restore.repository.cloned", repository.Name, repository.Path))
 	}
 	for _, repository := range result.Missing {
-		fmt.Fprint(stdout, messages.text("restore.repository.missing", repository.Name, repository.Path, repository.Name))
+		fmt.Fprint(stdout, messages.text("restore.repository.missing", repository.Name))
 	}
 	suggestSetup(stdout, filepath.Dir(result.KnowledgePath), messages)
 	return 0

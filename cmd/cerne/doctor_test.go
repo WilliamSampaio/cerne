@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -35,7 +36,7 @@ func TestCLIDoctorHealthyWarningAndInvalidReports(t *testing.T) {
 	t.Run("warning name differs", func(t *testing.T) {
 		root := initWorkspaceWithCLI(t, binary, t.TempDir(), "example")
 		if err := os.WriteFile(filepath.Join(root, "knowledge", "cerne.json"),
-			[]byte(`{"name":"other","version":2,"repositories":[{"name":"source","path":"../source","primary":true}]}`+"\n"), 0o644); err != nil {
+			[]byte(`{"name":"other","version":3,"repositories":[]}`+"\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		status, stdout, stderr := executeCLI(t, binary, root, nil, "doctor")
@@ -45,18 +46,18 @@ func TestCLIDoctorHealthyWarningAndInvalidReports(t *testing.T) {
 		}
 	})
 
-	t.Run("invalid report includes ten lines and no private content", func(t *testing.T) {
+	t.Run("invalid report names the field and hides its value", func(t *testing.T) {
 		root := initWorkspaceWithCLI(t, binary, t.TempDir(), "example")
 		if err := os.RemoveAll(filepath.Join(root, "knowledge", "product")); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.WriteFile(filepath.Join(root, "knowledge", "cerne.json"),
-			[]byte(`{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true}],"secret":"nao-vazar"}`+"\n"), 0o644); err != nil {
+			[]byte(`{"name":"example","version":3,"repositories":[],"secret":"nao-vazar"}`+"\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		status, stdout, stderr := executeCLI(t, binary, root, nil, "doctor")
-		if status != 1 || stderr != "" || countReportLines(stdout) != 10 ||
-			!strings.Contains(stdout, "Workspace inválido") || !strings.Contains(stdout, "correção:") ||
+		if status != 1 || stderr != "" || countReportLines(stdout) != 9 ||
+			!strings.Contains(stdout, "Workspace inválido") || !strings.Contains(stdout, "✗ Manifesto (secret): campo recusado; correção:") ||
 			strings.Contains(stdout, "nao-vazar") {
 			t.Fatalf("status = %d\nstdout = %q\nstderr = %q", status, stdout, stderr)
 		}
@@ -66,7 +67,7 @@ func TestCLIDoctorHealthyWarningAndInvalidReports(t *testing.T) {
 		root := initWorkspaceWithCLI(t, binary, t.TempDir(), "example")
 		env := replaceEnvironment(portugueseTestEnvironment(), "PATH", t.TempDir())
 		status, stdout, stderr := executeCLI(t, binary, root, env, "doctor")
-		if status != 1 || stderr != "" || countReportLines(stdout) != 10 ||
+		if status != 1 || stderr != "" || countReportLines(stdout) != 9 ||
 			!strings.Contains(stdout, "✗ Git: indisponível; correção: instale o Git") {
 			t.Fatalf("status = %d\nstdout = %q\nstderr = %q", status, stdout, stderr)
 		}
@@ -121,7 +122,7 @@ func TestDoctorDirectoryChecksAreTranslatedToEnglish(t *testing.T) {
 		}
 	}
 	if err := os.WriteFile(filepath.Join(populated, "knowledge", "cerne.json"),
-		[]byte(`{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true}]}`+"\n"), 0o644); err != nil {
+		[]byte(`{"name":"example","version":3,"repositories":[{"name":"source"}]}`+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -136,15 +137,35 @@ func TestDoctorDirectoryChecksAreTranslatedToEnglish(t *testing.T) {
 			diagnosis := workspace.Doctor(test.root, nil, adaptAccess)
 			renderDiagnosis(&stdout, diagnosis, localizer{language: localization.English})
 			output := stdout.String()
-			for _, label := range []string{"Knowledge repository", "Source repository"} {
-				if !strings.Contains(output, label+": "+test.want+"\n") {
-					t.Errorf("saída não contém %q: %q", label+": "+test.want, output)
-				}
+			if !strings.Contains(output, "Knowledge repository: "+test.want+"\n") {
+				t.Errorf("saída não contém %q: %q", test.want, output)
+			}
+			if test.name == "found" && !strings.Contains(output, "Repository (source): found\n") {
+				t.Errorf("repositório sem tradução: %q", output)
 			}
 			if strings.Contains(output, "operational failure") {
 				t.Errorf("check sem tradução em inglês: %q", output)
 			}
 		})
+	}
+}
+
+func TestCLIDoctorReportsRepositoryProblems(t *testing.T) {
+	binary := buildCLI(t)
+	root := initWorkspaceWithCLI(t, binary, t.TempDir(), "example")
+	far := filepath.Join(t.TempDir(), "far")
+	if err := os.Mkdir(far, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	gitOutput(t, far, "init", "--quiet")
+	manifest := `{"name":"example","version":3,"repositories":[{"name":"far","path":` + strconv.Quote(filepath.ToSlash(far)) + `},{"name":"inside","path":"knowledge/x"}]}`
+	if err := os.WriteFile(filepath.Join(root, "knowledge", "cerne.json"), []byte(manifest+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	status, stdout, stderr := executeCLI(t, binary, root, nil, "--lang", "en", "doctor")
+	if status != 1 || stderr != "" || !strings.Contains(stdout, "! Repository (far): absolute path does not work on other machines") ||
+		!strings.Contains(stdout, "✗ Repository (inside): path points inside the workspace") {
+		t.Fatalf("status = %d\nstdout = %q\nstderr = %q", status, stdout, stderr)
 	}
 }
 
@@ -196,13 +217,12 @@ func TestRenderDiagnosisColorOnTTY(t *testing.T) {
 
 const expectedDoctorHealthy = `✓ Manifesto: legível
 ✓ Repositório de conhecimento: encontrado
-✓ Repositório de código-fonte: encontrado
 ✓ Independência Git: raízes e históricos distintos
 ✓ Isolamento de versionamento: nenhum repositório contém o outro
 ✓ Caminhos do manifesto: válidos
 ✓ Diretórios obrigatórios: product, specs, decisions, policies e runs encontrados
 ✓ Git: disponível
 ✓ Permissões: leitura e escrita confirmadas
-✓ Versão do manifesto: versão 2 suportada
+✓ Versão do manifesto: versão 3 suportada
 Workspace saudável
 `

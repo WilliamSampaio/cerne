@@ -32,7 +32,7 @@ Saídas:
 
 Efeitos:
   Registra tentativas em knowledge/runs. Não instala agentes externos, não troca
-  o provider, não altera source e não autoriza rede, Git remoto ou credenciais.
+  o provider, não altera repositórios e não autoriza rede, Git remoto ou credenciais.
   Para instalar a skill global, use cerne skill install <agent> --global.
 
 Exemplo:

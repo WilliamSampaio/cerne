@@ -11,77 +11,6 @@ import (
 	"testing"
 )
 
-const expectedInitHelp = `Inicializa um workspace Cerne com repositórios Git independentes.
-
-Uso:
-  cerne init <project-name>
-  cerne init <project-name> --source <caminho>
-  cerne init <project-name> --clone <origem>
-  cerne init <project-name> --workflow <speckit|openspec>
-  cerne init <project-name> --workflow speckit --runtime <codex|claude>
-  cerne init <project-name> --source <caminho> --workflow <speckit|openspec>
-  cerne init <project-name> --clone <origem> --workflow <speckit|openspec>
-
-Nome:
-  1 a 255 caracteres ASCII; começa por letra ou número e continua com
-  letras, números, ponto, hífen ou sublinhado. Nomes reservados e ponto final
-  não são aceitos.
-
-Knowledge:
-  Cria README.md com a finalidade das coleções, os limites entre os repositórios
-  e os primeiros comandos seguros para inspecionar o workspace, usando o idioma
-  efetivo da invocação.
-
-Source:
-  Sem flag, cria source como repositório Git vazio. --source vincula a raiz de
-  um working tree Git local non-bare, resolvido a partir do diretório atual,
-  sem criar source interno nem alterar o repositório informado. --clone aceita
-  path local, file, HTTPS ou SSH, inclusive SCP-like, e cria remoto origin.
-  --source e --clone são exclusivos; --workflow pode acompanhar qualquer modo.
-  As opções ficam após o nome e combinações aceitam qualquer ordem.
-
-Clone:
-  HTTP, git://, ext::, helpers desconhecidos, opções, credenciais embutidas,
-  query e fragmento são recusados. O clone é completo, sem submódulos, usa o
-  checkout padrão e pode seguir redirects, autenticação externa e filtros já
-  configurados no Git. Prompts controláveis pelo Git ficam desabilitados;
-  helpers externos ainda podem falhar ou ter comportamento próprio.
-
-Workflow:
-  Sem a opção, mantém o layout padrão em knowledge/specs. Spec Kit também usa
-  specs e cria .specify. OpenSpec usa openspec/specs e cria openspec.
-  --runtime codex|claude pode acompanhar somente --workflow speckit. A escolha
-  é local, cria descoberta na raiz do workspace e não entra no manifesto.
-  O Cerne usa somente instalações locais existentes, sem instalar agentes,
-  atualizar providers ou fornecer credenciais. Se ausente, o setup fica pendente.
-  Para instalar a skill global, use cerne skill install <agent> --global.
-
-Efeitos:
-  Sempre cria knowledge como Git independente. O destino deve estar ausente ou
-  vazio e nunca é substituído. Antes do clone, falhas revertem os artefatos da
-  tentativa. Cada clone iniciado cria runs/source-clone.json antes do Git; uma
-  falha posterior preserva knowledge e a auditoria, remove somente o staging
-  privado e pode deixar o workspace incompleto. A origem e a saída Git não são
-  gravadas na auditoria. Nenhum modo autoriza push, merge ou publicação.
-
-Saídas:
-  Sucesso e ajuda usam stdout. Erros usam stderr.
-  Status 0: sucesso ou ajuda; 1: falha operacional; 2: uso ou nome inválido.
-
-Erros:
-  Status 1 após o clone pode preservar um source já promovido se a auditoria
-  final falhar; um source concorrente nunca é substituído. Consulte a correção
-  exibida e knowledge/runs/source-clone.json antes de remover ou vincular source.
-
-Exemplos:
-  cerne init exemplo
-  cerne init exemplo --source ../aplicacao
-  cerne init exemplo --clone https://host/organizacao/aplicacao.git
-  cerne init exemplo --workflow speckit
-  cerne init exemplo --workflow speckit --runtime codex
-  cerne init exemplo --clone https://host/organizacao/aplicacao.git --workflow speckit
-`
-
 func TestCLIInitSuccess(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("Git não está disponível")
@@ -100,12 +29,16 @@ func TestCLIInitSuccess(t *testing.T) {
 	}
 
 	knowledge := filepath.Join(parent, "example", "knowledge")
-	source := filepath.Join(parent, "example", "source")
 	lines := strings.Split(stdout.String(), "\n")
-	if len(lines) != 4 || lines[0] != `Workspace "example" criado.` ||
-		!samePath(strings.TrimPrefix(lines[1], "Knowledge: "), knowledge) ||
-		!samePath(strings.TrimPrefix(lines[2], "Source: "), source) || lines[3] != "" {
+	if len(lines) != 3 || lines[0] != `Workspace "example" criado.` ||
+		!samePath(strings.TrimPrefix(lines[1], "Knowledge: "), knowledge) || lines[2] != "" {
 		t.Fatalf("stdout = %q", stdout.String())
+	}
+	if entries, _ := os.ReadDir(filepath.Join(parent, "example")); len(entries) != 1 {
+		t.Fatalf("init criou pastas além do knowledge: %v", entries)
+	}
+	if !strings.Contains(readFile(t, filepath.Join(knowledge, "cerne.json")), `"repositories": []`) {
+		t.Fatal("manifesto sem lista vazia de repositórios")
 	}
 	if stderr.String() != "" {
 		t.Fatalf("stderr = %q", stderr.String())
@@ -116,10 +49,7 @@ func TestCLIInitSuccess(t *testing.T) {
 	if !samePath(gitOutput(t, knowledge, "rev-parse", "--show-toplevel"), knowledge) {
 		t.Fatal("raiz Git de knowledge incorreta")
 	}
-	if !samePath(gitOutput(t, source, "rev-parse", "--show-toplevel"), source) {
-		t.Fatal("raiz Git de source incorreta")
-	}
-	for _, repository := range []string{knowledge, source} {
+	for _, repository := range []string{knowledge} {
 		if gitOutput(t, repository, "remote") != "" {
 			t.Fatalf("%s possui remoto", repository)
 		}
@@ -168,7 +98,7 @@ func TestCLIStableContractAndPortablePath(t *testing.T) {
 
 	t.Run("help", func(t *testing.T) {
 		status, stdout, stderr := executeCLI(t, binary, t.TempDir(), nil, "init", "--help")
-		if status != 0 || stdout != expectedInitHelp || stderr != "" {
+		if status != 0 || stdout != initHelp || !strings.Contains(stdout, "<raiz>/<nome>") || stderr != "" {
 			t.Fatalf("status = %d\nstdout = %q\nstderr = %q", status, stdout, stderr)
 		}
 	})
@@ -188,15 +118,12 @@ func TestCLIStableContractAndPortablePath(t *testing.T) {
 		}
 		status, stdout, stderr := executeCLI(t, binary, parent, nil, "init", "portable")
 		knowledge := filepath.Join(parent, "portable", "knowledge")
-		source := filepath.Join(parent, "portable", "source")
 		lines := strings.Split(stdout, "\n")
-		if status != 0 || len(lines) != 4 || lines[0] != `Workspace "portable" criado.` ||
-			!samePath(strings.TrimPrefix(lines[1], "Knowledge: "), knowledge) ||
-			!samePath(strings.TrimPrefix(lines[2], "Source: "), source) || lines[3] != "" || stderr != "" {
+		if status != 0 || len(lines) != 3 || lines[0] != `Workspace "portable" criado.` ||
+			!samePath(strings.TrimPrefix(lines[1], "Knowledge: "), knowledge) || lines[2] != "" || stderr != "" {
 			t.Fatalf("status = %d\nstdout = %q\nstderr = %q", status, stdout, stderr)
 		}
-		if !samePath(gitOutput(t, knowledge, "rev-parse", "--show-toplevel"), knowledge) ||
-			!samePath(gitOutput(t, source, "rev-parse", "--show-toplevel"), source) {
+		if !samePath(gitOutput(t, knowledge, "rev-parse", "--show-toplevel"), knowledge) {
 			t.Fatal("raízes Git incorretas em caminho portátil")
 		}
 	})
@@ -259,7 +186,7 @@ func TestCLIInitWithExistingLocalSource(t *testing.T) {
 	}
 	binary := buildCLI(t)
 	parent := t.TempDir()
-	source := filepath.Join(parent, "código existente Ω")
+	source := filepath.Join(parent, "existing-code")
 	if err := os.Mkdir(source, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -284,7 +211,7 @@ func TestCLIInitWithExistingLocalSource(t *testing.T) {
 	lines := strings.Split(stdout, "\n")
 	if status != 0 || stderr != "" || len(lines) != 4 || lines[0] != `Workspace "linked" criado.` ||
 		!samePath(strings.TrimPrefix(lines[1], "Knowledge: "), filepath.Join(root, "knowledge")) ||
-		!samePath(strings.TrimPrefix(lines[2], "Source vinculado: "), source) || lines[3] != "" {
+		!samePath(strings.TrimPrefix(lines[2], "Repositório existing-code vinculado: "), source) || lines[3] != "" {
 		t.Fatalf("status=%d stdout=%q stderr=%q", status, stdout, stderr)
 	}
 	if _, err := os.Stat(filepath.Join(root, "source")); !errors.Is(err, os.ErrNotExist) {
@@ -301,7 +228,7 @@ func TestCLIInitWithExistingLocalSource(t *testing.T) {
 	status, stdout, stderr = executeCLI(t, binary, parent, nil, "init", "from-worktree", "--source", worktree)
 	lines = strings.Split(stdout, "\n")
 	if status != 0 || stderr != "" || len(lines) != 4 ||
-		!samePath(strings.TrimPrefix(lines[2], "Source vinculado: "), worktree) {
+		!samePath(strings.TrimPrefix(lines[2], "Repositório linked-worktree vinculado: "), worktree) {
 		t.Fatalf("worktree status=%d stdout=%q stderr=%q", status, stdout, stderr)
 	}
 	if !reflect.DeepEqual(worktreeBefore, snapshotTreeWithoutGit(t, worktree)) || !reflect.DeepEqual(before, snapshotTreeWithoutGit(t, source)) {
@@ -374,8 +301,8 @@ func TestCLIInitClonePopulatedAndEmptyLocalOrigins(t *testing.T) {
 			before := snapshotTree(t, origin)
 			status, stdout, stderr := executeCLI(t, binary, parent, nil, "init", "cloned", "--clone", origin)
 			root := filepath.Join(parent, "cloned")
-			source := filepath.Join(root, "source")
-			if status != 0 || stderr != "" || !strings.Contains(stdout, "Source clonado:") || strings.Contains(stdout, origin) {
+			source := filepath.Join(root, "sensitive-origin")
+			if status != 0 || stderr != "" || !strings.Contains(stdout, "Repositório sensitive-origin clonado: ") || strings.Contains(stdout, origin) {
 				t.Fatalf("status=%d stdout=%q stderr=%q", status, stdout, stderr)
 			}
 			if !samePath(gitOutput(t, source, "rev-parse", "--show-toplevel"), source) || gitOutput(t, source, "remote") != "origin" {
@@ -439,8 +366,8 @@ func TestCLIInitCombinesWorkflowWithEitherSourceMode(t *testing.T) {
 		name, provider, sourceLabel, marker string
 		clone                               bool
 	}{
-		{"local", "speckit", "Source vinculado:", ".specify/init-options.json", false},
-		{"clone", "openspec", "Source clonado:", "openspec/config.yaml", true},
+		{"local", "speckit", "Repositório origin vinculado:", ".specify/init-options.json", false},
+		{"clone", "openspec", "Repositório origin clonado:", "openspec/config.yaml", true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			parent := t.TempDir()
@@ -461,7 +388,7 @@ func TestCLIInitCombinesWorkflowWithEitherSourceMode(t *testing.T) {
 			knowledge := filepath.Join(parent, "example", "knowledge")
 			sourcePath := source
 			if test.clone {
-				sourcePath = filepath.Join(parent, "example", "source")
+				sourcePath = filepath.Join(parent, "example", "origin")
 			}
 			lines := strings.Split(stdout, "\n")
 			if status != 0 || stderr != "" || len(lines) != 6 || lines[0] != `Workspace "example" criado.` ||
@@ -525,16 +452,55 @@ func TestCLIInitSourceSelectionOperationalFailures(t *testing.T) {
 		if !strings.Contains(audit, `"failure": "clone-failed"`) || strings.Contains(audit, origin) {
 			t.Fatalf("auditoria=%s", audit)
 		}
-		if _, err := os.Stat(filepath.Join(root, "source")); !errors.Is(err, os.ErrNotExist) {
-			t.Fatalf("source parcial existe: %v", err)
+		if _, err := os.Stat(filepath.Join(root, "token-super-secreto-origin")); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("clone parcial existe: %v", err)
 		}
-		for _, command := range []string{"doctor", "status"} {
-			status, output, diagnostic := executeCLI(t, binary, root, nil, command)
-			if status != 1 || !strings.Contains(strings.ToLower(output+diagnostic), "source") {
-				t.Fatalf("%s não diagnosticou source ausente: status=%d stdout=%q stderr=%q", command, status, output, diagnostic)
-			}
+		status, output, diagnostic := executeCLI(t, binary, root, nil, "doctor")
+		if status != 1 || !strings.Contains(output, "Repositório (token-super-secreto-origin): não encontrado") {
+			t.Fatalf("doctor não diagnosticou o clone ausente: status=%d stdout=%q stderr=%q", status, output, diagnostic)
 		}
 	})
+}
+
+func TestCLIInitCloneValidatesDerivedNameBeforeEffects(t *testing.T) {
+	binary := buildCLI(t)
+	for _, origin := range []string{"https://example.invalid/org/knowledge.git", "https://example.invalid/org/a%20b.git"} {
+		parent := t.TempDir()
+		status, stdout, stderr := executeCLI(t, binary, parent, portugueseTestEnvironment(), "init", "example", "--clone", origin)
+		if status != 2 || stdout != "" || !strings.Contains(stderr, "nome do repositório tirado da origem") {
+			t.Fatalf("%s: status=%d stdout=%q stderr=%q", origin, status, stdout, stderr)
+		}
+		if _, err := os.Stat(filepath.Join(parent, "example")); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("%s: workspace criado: %v", origin, err)
+		}
+	}
+}
+
+func TestCLIInitRecordsOriginOfLocalSource(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("Git não está disponível")
+	}
+	binary := buildCLI(t)
+	parent := t.TempDir()
+	for name, remote := range map[string]string{"app": "https://example.invalid/org/app.git", "secret": "https://token@example.invalid/org/secret.git"} {
+		path := filepath.Join(parent, name)
+		if err := os.Mkdir(path, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		gitOutput(t, path, "init", "--quiet")
+		gitOutput(t, path, "remote", "add", "origin", remote)
+	}
+	status, stdout, stderr := executeCLI(t, binary, parent, portugueseTestEnvironment(), "init", "one", "--source", "app")
+	manifest := readFile(t, filepath.Join(parent, "one", "knowledge", "cerne.json"))
+	if status != 0 || stderr != "" || !strings.Contains(stdout, "Origem registrada para app") || strings.Contains(stdout, "example.invalid") ||
+		!strings.Contains(manifest, `"origin": "https://example.invalid/org/app.git"`) {
+		t.Fatalf("status=%d stdout=%q stderr=%q manifest=%s", status, stdout, stderr, manifest)
+	}
+	status, stdout, stderr = executeCLI(t, binary, parent, portugueseTestEnvironment(), "init", "two", "--source", "secret")
+	manifest = readFile(t, filepath.Join(parent, "two", "knowledge", "cerne.json"))
+	if status != 0 || strings.Contains(stdout+stderr, "token") || strings.Contains(manifest, "origin") || stderr == "" {
+		t.Fatalf("status=%d stdout=%q stderr=%q manifest=%s", status, stdout, stderr, manifest)
+	}
 }
 
 func TestCLIInitRuntimeAndAgentStdoutIsIdentical(t *testing.T) {

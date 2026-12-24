@@ -49,7 +49,7 @@ func TestInitWithWorkflowConfiguresGenericLayoutAndAudit(t *testing.T) {
 			if attempt.Status != "succeeded" || attempt.Operation != "init" || attempt.Context != "knowledge" {
 				t.Fatalf("auditoria = %#v", attempt)
 			}
-			assertEntries(t, base.SourcePath, []string{".git"})
+			assertEntries(t, filepath.Dir(base.KnowledgePath), []string{"knowledge"})
 		})
 	}
 }
@@ -154,7 +154,9 @@ func TestWorkflowAgentBridgeCreationAuditAndManifestNeutrality(t *testing.T) {
 	if len(auditFiles(t, base.KnowledgePath)) != 2 {
 		t.Fatalf("auditorias = %v", auditFiles(t, base.KnowledgePath))
 	}
-	assertEntries(t, base.SourcePath, []string{".git"})
+	if _, err := os.Stat(filepath.Join(filepath.Dir(base.KnowledgePath), "source")); !os.IsNotExist(err) {
+		t.Fatalf("init criou source: %v", err)
+	}
 }
 
 func TestWorkflowAgentBridgeUsesCompatibleCodexIntegrationRoot(t *testing.T) {
@@ -236,10 +238,14 @@ func TestWorkflowAgentCanChangeAfterRestoreWithoutTouchingSource(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(base.SourcePath, "sentinel"), []byte("keep"), 0o644); err != nil {
+	app := filepath.Join(filepath.Dir(base.KnowledgePath), "app")
+	if err := os.MkdirAll(app, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	before := readText(t, filepath.Join(base.SourcePath, "sentinel"))
+	if err := os.WriteFile(filepath.Join(app, "sentinel"), []byte("keep"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	before := readText(t, filepath.Join(app, "sentinel"))
 	result, err := SetupWorkflowWithRuntime(filepath.Dir(base.KnowledgePath), func(string) (WorkflowDefinition, error) {
 		return readySpecKitDefinitionWithAgents(), nil
 	}, "claude")
@@ -247,7 +253,7 @@ func TestWorkflowAgentCanChangeAfterRestoreWithoutTouchingSource(t *testing.T) {
 		t.Fatalf("result=%#v erro=%v", result, err)
 	}
 	assertAgentCommandSet(t, filepath.Join(filepath.Dir(base.KnowledgePath), ".claude", "skills"))
-	if readText(t, filepath.Join(base.SourcePath, "sentinel")) != before {
+	if readText(t, filepath.Join(app, "sentinel")) != before {
 		t.Fatal("source alterado")
 	}
 	manifest := string(readManifestJSON(t, filepath.Dir(base.KnowledgePath))["workflow"])
@@ -381,22 +387,6 @@ func TestAdoptWorkflowPreservesManifestAndDocuments(t *testing.T) {
 		t.Fatal(err)
 	}
 	manifestPath := filepath.Join(base.KnowledgePath, "cerne.json")
-	initial, err := os.ReadFile(manifestPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var raw map[string]json.RawMessage
-	if err := json.Unmarshal(initial, &raw); err != nil {
-		t.Fatal(err)
-	}
-	raw["extra"] = json.RawMessage(`{"owner":"user"}`)
-	initial, err = json.MarshalIndent(raw, "", "  ")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(manifestPath, initial, 0o644); err != nil {
-		t.Fatal(err)
-	}
 	document := filepath.Join(base.KnowledgePath, "specs", "existing.md")
 	if err := os.WriteFile(document, []byte("keep this"), 0o644); err != nil {
 		t.Fatal(err)
@@ -408,9 +398,8 @@ func TestAdoptWorkflowPreservesManifestAndDocuments(t *testing.T) {
 		t.Fatalf("result=%#v error=%v", result, err)
 	}
 	manifest := readManifestJSON(t, filepath.Dir(base.KnowledgePath))
-	var extra map[string]string
 	var workflow map[string]string
-	if json.Unmarshal(manifest["extra"], &extra) != nil || extra["owner"] != "user" || json.Unmarshal(manifest["workflow"], &workflow) != nil || workflow["provider"] != "speckit" {
+	if json.Unmarshal(manifest["workflow"], &workflow) != nil || workflow["provider"] != "speckit" || string(manifest["version"]) != "3" {
 		t.Fatalf("manifest=%v", manifest)
 	}
 	if readText(t, document) != "keep this" {

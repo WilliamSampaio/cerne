@@ -36,10 +36,9 @@ func TestCLIWorkflowInitPendingResumeIdempotentAndFailure(t *testing.T) {
 		status, stdout, stderr := executeCLI(t, binary, parent, environment, "init", "example", "--workflow", "openspec")
 		knowledge := filepath.Join(parent, "example", "knowledge")
 		lines := strings.Split(stdout, "\n")
-		if status != 0 || stderr != "" || len(lines) != 6 || lines[0] != `Workspace "example" criado.` ||
+		if status != 0 || stderr != "" || len(lines) != 5 || lines[0] != `Workspace "example" criado.` ||
 			!samePath(strings.TrimPrefix(lines[1], "Knowledge: "), knowledge) ||
-			!samePath(strings.TrimPrefix(lines[2], "Source: "), filepath.Join(parent, "example", "source")) ||
-			lines[3] != "Workflow: openspec" || lines[4] != "Setup: concluído" || lines[5] != "" {
+			lines[2] != "Workflow: openspec" || lines[3] != "Setup: concluído" || lines[4] != "" {
 			t.Fatalf("status=%d stdout=%q stderr=%q", status, stdout, stderr)
 		}
 		if _, err := os.Stat(filepath.Join(knowledge, "openspec", "config.yaml")); err != nil {
@@ -90,7 +89,7 @@ func TestCLIWorkflowInitPendingResumeIdempotentAndFailure(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(root, "knowledge", "cerne.json")); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := os.Stat(filepath.Join(root, "source", ".git")); err != nil {
+		if _, err := os.Stat(filepath.Join(root, "knowledge", ".git")); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := os.Stat(filepath.Join(root, "knowledge", ".specify")); !errors.Is(err, os.ErrNotExist) {
@@ -146,11 +145,10 @@ func TestCLISpecKitAgentDiscovery(t *testing.T) {
 		root := filepath.Join(parent, "codex-project")
 		knowledge := filepath.Join(root, "knowledge")
 		lines := strings.Split(stdout, "\n")
-		if status != 0 || stderr != "" || len(lines) != 8 || lines[0] != `Workspace "codex-project" criado.` ||
+		if status != 0 || stderr != "" || len(lines) != 7 || lines[0] != `Workspace "codex-project" criado.` ||
 			!samePath(strings.TrimPrefix(lines[1], "Knowledge: "), knowledge) ||
-			!samePath(strings.TrimPrefix(lines[2], "Source: "), filepath.Join(root, "source")) ||
-			lines[3] != "Workflow: speckit" || lines[4] != "Setup: concluído" ||
-			lines[5] != "Agent: codex" || lines[6] != "Descoberta: pronta" || lines[7] != "" {
+			lines[2] != "Workflow: speckit" || lines[3] != "Setup: concluído" ||
+			lines[4] != "Agent: codex" || lines[5] != "Descoberta: pronta" || lines[6] != "" {
 			t.Fatalf("status=%d stdout=%q stderr=%q", status, stdout, stderr)
 		}
 		for _, path := range []string{
@@ -181,6 +179,12 @@ func TestCLISpecKitAgentDiscovery(t *testing.T) {
 			t.Fatalf("init status=%d stderr=%q", status, stderr)
 		}
 		root := filepath.Join(parent, "restored")
+		if err := os.MkdirAll(filepath.Join(root, "source"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, "source", "keep.txt"), []byte("keep\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
 		sourceBefore := snapshotTree(t, filepath.Join(root, "source"))
 		status, stdout, stderr := executeCLI(t, binary, filepath.Join(root, "knowledge", "product"), environment, "workflow", "setup", "--runtime", "claude")
 		expected := "Workflow: speckit\nKnowledge: " + displayPath(filepath.Join(root, "knowledge")) + "\nNenhuma alteração necessária.\nAgent: claude\nDescoberta: pronta\n"
@@ -232,7 +236,7 @@ func TestCLISpecKitAgentDiscovery(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(root, ".agents")); !errors.Is(err, os.ErrNotExist) {
 			t.Fatalf("ponte falsa criada: %v", err)
 		}
-		if _, err := os.Stat(filepath.Join(root, "source", ".git")); err != nil {
+		if _, err := os.Stat(filepath.Join(root, "knowledge", ".git")); err != nil {
 			t.Fatal(err)
 		}
 	})

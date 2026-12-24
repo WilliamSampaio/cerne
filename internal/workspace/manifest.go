@@ -10,27 +10,38 @@ import (
 	"strings"
 )
 
-// errManifestOutdated identifica o formato 1, em que source era um campo próprio. Somente Migrate o
-// lê; os demais comandos orientam a conversão.
+// errManifestOutdated identifica os formatos 1 e 2. Não há conversão: os comandos mostram o formato 3.
 var errManifestOutdated = errors.New("manifesto em formato anterior")
 
 const (
+	manifestVersion            = 3
 	manifestOutdatedCause      = "manifesto em formato anterior"
-	manifestOutdatedCorrection = "execute cerne migrate para converter knowledge/cerne.json"
+	manifestOutdatedCorrection = `reescreva knowledge/cerne.json no formato 3: {"name": "<projeto>", "version": 3, "repositories": [{"name": "<pasta>", "origin": "<url>"}]}`
 	manifestVersionCorrection  = "use uma versão do Cerne compatível com o manifesto"
 )
 
+// manifestFieldError recusa um campo do manifesto e diz qual. Field vai para o Path das falhas, para
+// que as mensagens localizadas nomeiem o campo sem traduzir o valor.
+type manifestFieldError struct {
+	Code  string
+	Field string
+}
+
+func (err manifestFieldError) Error() string { return err.Code + ": " + err.Field }
+
 type manifest struct {
-	Name string
-	// Source e SourceOrigin descrevem a entrada principal; Repositories contém somente as demais.
-	Source           string
-	SourceOrigin     string
+	Name             string
 	Repositories     []RepositoryEntry
 	VersionErr       error
 	WorkflowDeclared bool
 	WorkflowProvider string
 	WorkflowErr      error
 }
+
+var (
+	manifestFields   = map[string]bool{"name": true, "version": true, "repositories": true, "workflow": true}
+	repositoryFields = map[string]bool{"name": true, "origin": true, "path": true}
+)
 
 func readManifest(path string) (manifest, error) {
 	data, err := os.ReadFile(path)
@@ -46,14 +57,17 @@ func parseManifest(data []byte) (manifest, error) {
 		return manifest{}, err
 	}
 	var out manifest
-	switch manifestVersion(raw) {
-	case "", "1":
+	switch version := strings.TrimSpace(string(raw["version"])); version {
+	case "", "1", "2":
 		return manifest{}, errManifestOutdated
-	case "2":
+	case "3":
 	default:
 		_ = decodeString(raw, "name", &out.Name)
 		out.VersionErr = errors.New("versão não suportada")
 		return out, nil
+	}
+	if field := unknownField(raw, manifestFields); field != "" {
+		return out, manifestFieldError{Code: "manifest-field-unknown", Field: field}
 	}
 	if err := decodeString(raw, "name", &out.Name); err != nil {
 		return out, err
@@ -61,14 +75,23 @@ func parseManifest(data []byte) (manifest, error) {
 	if err := ValidateName(out.Name); err != nil {
 		return out, err
 	}
-	if _, mixed := raw["source"]; mixed {
-		return out, errors.New("campo source não pertence ao formato 2")
-	}
 	if err := decodeRepositories(raw, &out); err != nil {
 		return out, err
 	}
 	decodeWorkflow(raw, &out)
 	return out, nil
+}
+
+// unknownField devolve o primeiro campo fora de allowed, em ordem alfabética para que a mensagem
+// seja estável.
+func unknownField(raw map[string]json.RawMessage, allowed map[string]bool) string {
+	found := ""
+	for key := range raw {
+		if !allowed[key] && (found == "" || key < found) {
+			found = key
+		}
+	}
+	return found
 }
 
 func decodeManifestObject(data []byte) (map[string]json.RawMessage, error) {
@@ -85,11 +108,6 @@ func decodeManifestObject(data []byte) (map[string]json.RawMessage, error) {
 		return nil, errors.New("manifesto possui conteúdo extra")
 	}
 	return raw, nil
-}
-
-// manifestVersion devolve o texto JSON de version, ou vazio quando o campo não existe.
-func manifestVersion(raw map[string]json.RawMessage) string {
-	return strings.TrimSpace(string(raw["version"]))
 }
 
 func decodeWorkflow(raw map[string]json.RawMessage, out *manifest) {
@@ -119,150 +137,74 @@ func decodeString(raw map[string]json.RawMessage, key string, target *string) er
 	return nil
 }
 
-// decodeRepositories separa a entrada principal das adicionais, preservando a ordem destas.
 func decodeRepositories(raw map[string]json.RawMessage, out *manifest) error {
-	entries, err := decodeRawEntries(raw)
-	if err != nil {
-		return err
+	value, ok := raw["repositories"]
+	if !ok {
+		return manifestFieldError{Code: "manifest-field-missing", Field: "repositories"}
 	}
-	primaries := 0
+	var entries []map[string]json.RawMessage
+	if err := json.Unmarshal(value, &entries); err != nil || entries == nil && strings.TrimSpace(string(value)) != "[]" {
+		return manifestFieldError{Code: "manifest-field-invalid", Field: "repositories"}
+	}
+	out.Repositories = []RepositoryEntry{}
 	for index, rawEntry := range entries {
-		fail := func(err error) error { return fmt.Errorf("repositories[%d]: %w", index, err) }
-		entry, primary, err := decodeRepositoryEntry(rawEntry)
-		if err != nil {
-			return fail(err)
+		field := fmt.Sprintf("repositories[%d]", index)
+		if rawEntry == nil {
+			return manifestFieldError{Code: "manifest-field-invalid", Field: field}
 		}
-		if primary {
-			if entry.Name != primaryRepositoryName {
-				return fail(errors.New("o repositório principal deve se chamar source"))
+		if _, ok := rawEntry["primary"]; ok {
+			return manifestFieldError{Code: "repository-primary-removed", Field: field + ".primary"}
+		}
+		if key := unknownField(rawEntry, repositoryFields); key != "" {
+			return manifestFieldError{Code: "manifest-field-unknown", Field: field + "." + key}
+		}
+		var entry RepositoryEntry
+		if decodeString(rawEntry, "name", &entry.Name) != nil {
+			return manifestFieldError{Code: "repository-name-invalid", Field: field + ".name"}
+		}
+		for key, target := range map[string]*string{"origin": &entry.Origin, "path": &entry.Path} {
+			if _, ok := rawEntry[key]; ok && decodeString(rawEntry, key, target) != nil {
+				return manifestFieldError{Code: "manifest-field-invalid", Field: field + "." + key}
 			}
-			primaries++
-			out.Source, out.SourceOrigin = entry.Path, entry.Origin
-			continue
 		}
-		if err := validateRepositoryName(entry.Name, out.Repositories); err != nil {
-			return fail(err)
+		if code := repositoryNameProblem(entry.Name, out.Repositories, -1); code != "" {
+			return manifestFieldError{Code: code, Field: field + ".name"}
 		}
 		out.Repositories = append(out.Repositories, entry)
 	}
-	if primaries != 1 {
-		return errors.New("repositories deve ter exatamente um repositório principal")
-	}
 	return nil
 }
 
-func decodeRawEntries(raw map[string]json.RawMessage) ([]map[string]json.RawMessage, error) {
-	value, ok := raw["repositories"]
-	if !ok {
-		return nil, nil
-	}
-	var entries []map[string]json.RawMessage
-	if err := json.Unmarshal(value, &entries); err != nil {
-		return nil, errors.New("campo repositories inválido")
-	}
-	for index, entry := range entries {
-		if entry == nil {
-			return nil, fmt.Errorf("repositories[%d]: entrada inválida", index)
-		}
-	}
-	return entries, nil
+// manifestFile é a forma gravada do manifesto 3, em ordem fixa.
+type manifestFile struct {
+	Name         string            `json:"name"`
+	Version      int               `json:"version"`
+	Repositories []RepositoryEntry `json:"repositories"`
+	Workflow     *manifestWorkflow `json:"workflow,omitempty"`
 }
 
-func decodeRepositoryEntry(raw map[string]json.RawMessage) (RepositoryEntry, bool, error) {
-	var entry RepositoryEntry
-	if err := decodeString(raw, "name", &entry.Name); err != nil {
-		return entry, false, err
-	}
-	if err := decodeString(raw, "path", &entry.Path); err != nil {
-		return entry, false, err
-	}
-	// O ponteiro distingue null, que json.Unmarshal aceitaria em silêncio, de um valor do tipo certo.
-	if value, ok := raw["origin"]; ok {
-		var origin *string
-		if err := json.Unmarshal(value, &origin); err != nil || origin == nil {
-			return entry, false, errors.New("campo origin inválido")
-		}
-		entry.Origin = *origin
-	}
-	primary := false
-	if value, ok := raw["primary"]; ok {
-		var declared *bool
-		if err := json.Unmarshal(value, &declared); err != nil || declared == nil {
-			return entry, false, errors.New("campo primary inválido")
-		}
-		primary = *declared
-	}
-	return entry, primary, nil
+type manifestWorkflow struct {
+	Provider string `json:"provider"`
 }
 
-// editableManifest guarda o JSON bruto para que as gravações preservem campos desconhecidos, no
-// topo e dentro de cada entrada.
-type editableManifest struct {
-	manifest
-	raw     map[string]json.RawMessage
-	entries []map[string]json.RawMessage
-}
-
-func readEditableManifest(path string) (editableManifest, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return editableManifest{}, err
+func encodeManifest(data manifest) ([]byte, error) {
+	file := manifestFile{Name: data.Name, Version: manifestVersion, Repositories: data.Repositories}
+	if file.Repositories == nil {
+		file.Repositories = []RepositoryEntry{}
 	}
-	base, err := parseManifest(data)
-	if err != nil {
-		return editableManifest{}, err
+	if data.WorkflowDeclared {
+		file.Workflow = &manifestWorkflow{Provider: data.WorkflowProvider}
 	}
-	raw, err := decodeManifestObject(data)
-	if err != nil {
-		return editableManifest{}, err
-	}
-	edit := editableManifest{manifest: base, raw: raw}
-	if base.VersionErr == nil {
-		if edit.entries, err = decodeRawEntries(raw); err != nil {
-			return editableManifest{}, err
-		}
-	}
-	return edit, nil
-}
-
-func (edit *editableManifest) entry(name string) map[string]json.RawMessage {
-	for _, entry := range edit.entries {
-		var current string
-		if json.Unmarshal(entry["name"], &current) == nil && current == name {
-			return entry
-		}
-	}
-	return nil
-}
-
-func (edit *editableManifest) remove(name string) {
-	kept := make([]map[string]json.RawMessage, 0, len(edit.entries))
-	target := edit.entry(name)
-	for _, entry := range edit.entries {
-		if target != nil && string(entry["name"]) == string(target["name"]) {
-			continue
-		}
-		kept = append(kept, entry)
-	}
-	edit.entries = kept
-}
-
-func (edit *editableManifest) encode() ([]byte, error) {
-	encoded, err := json.Marshal(edit.entries)
-	if err != nil {
-		return nil, err
-	}
-	edit.raw["repositories"] = encoded
-	content, err := json.MarshalIndent(edit.raw, "", "  ")
+	content, err := json.MarshalIndent(file, "", "  ")
 	if err != nil {
 		return nil, err
 	}
 	return append(content, '\n'), nil
 }
 
-// save grava o manifesto editado, recusando um resultado que o próprio Cerne não conseguiria ler.
-func (edit *editableManifest) save(path string) error {
-	content, err := edit.encode()
+// saveManifest grava o manifesto, recusando um resultado que o próprio Cerne não conseguiria ler.
+func saveManifest(path string, data manifest) error {
+	content, err := encodeManifest(data)
 	if err == nil {
 		_, err = parseManifest(content)
 	}
@@ -275,24 +217,29 @@ func (edit *editableManifest) save(path string) error {
 	return nil
 }
 
-func rawString(value string) json.RawMessage {
-	encoded, _ := json.Marshal(value) // uma string sempre é serializável
-	return encoded
+// manifestReadFailure traduz um erro de leitura do manifesto na falha comum aos comandos que escrevem.
+func manifestReadFailure(path string, err error) error {
+	var field manifestFieldError
+	switch {
+	case errors.Is(err, errManifestOutdated):
+		return linkFailure("manifest-outdated", manifestOutdatedCause, path, manifestOutdatedCorrection)
+	case errors.As(err, &field):
+		return LinkFailure{Code: field.Code, Cause: "campo recusado no manifesto", Path: field.Field, Correction: "corrija knowledge/cerne.json"}
+	default:
+		return linkFailure("manifest-invalid", "manifesto ausente ou inválido", path, "corrija ou restaure knowledge/cerne.json")
+	}
 }
 
 // openEditableWorkspace localiza o workspace e lê o manifesto para edição, com os diagnósticos
-// comuns a link, unlink e origin.
-func openEditableWorkspace(start string) (string, string, editableManifest, error) {
+// comuns a link e unlink.
+func openEditableWorkspace(start string) (string, string, manifest, error) {
 	root, path, err := locateLinkWorkspace(start)
 	if err != nil {
-		return "", "", editableManifest{}, err
+		return "", "", manifest{}, err
 	}
-	data, err := readEditableManifest(path)
-	if errors.Is(err, errManifestOutdated) {
-		return "", "", data, linkFailure("manifest-outdated", manifestOutdatedCause, path, manifestOutdatedCorrection)
-	}
+	data, err := readManifest(path)
 	if err != nil {
-		return "", "", data, linkFailure("manifest-invalid", "manifesto ausente ou inválido", path, "corrija ou restaure knowledge/cerne.json")
+		return "", "", data, manifestReadFailure(path, err)
 	}
 	if data.VersionErr != nil {
 		return "", "", data, linkFailure("manifest-version-unsupported", "versão do manifesto não suportada", path, manifestVersionCorrection)

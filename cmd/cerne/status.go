@@ -24,9 +24,10 @@ Localização:
   identificado por knowledge/cerne.json.
 
 Relatório:
-  Exibe projeto, caminho absoluto do workspace e, para knowledge e source,
-  caminho, branch, commit, estado e contagens de modificados, stage e não
-  rastreados.
+  Exibe projeto, caminho absoluto do workspace e, para knowledge e cada
+  repositório registrado, caminho, branch, commit, estado e contagens de
+  modificados, stage e não rastreados. Avisa em stderr, sem gravar, quando a
+  origem de um repositório falta no manifesto ou difere do remoto atual.
 
 Próximo comando:
   O relatório termina com o próximo comando sugerido, sem executá-lo:
@@ -70,7 +71,8 @@ func runStatus(args []string, stdout, stderr io.Writer, messages localizer) int 
 		fmt.Fprint(stderr, messages.text("common.git"))
 		return 1
 	}
-	report, err := workspace.CurrentStatus(current, adaptStatus(collect))
+	read, validate := originReaders()
+	report, err := workspace.CurrentStatusWithOrigins(current, adaptStatus(collect), read, validate)
 	if err != nil {
 		var failure workspace.StatusFailure
 		if errors.As(err, &failure) {
@@ -91,6 +93,7 @@ func runStatus(args []string, stdout, stderr io.Writer, messages localizer) int 
 		}
 	}
 	renderStatus(stdout, report, next, messages)
+	renderOriginWarnings(stderr, report, messages)
 	return 0
 }
 
@@ -106,8 +109,19 @@ func renderStatus(stdout io.Writer, report workspace.WorkspaceReport, next strin
 	fmt.Fprint(stdout, messages.text("status.next", next))
 }
 
-// statusRepositoryLabel devolve o rótulo traduzido de knowledge e source; para um repositório
-// adicional, o próprio nome escolhido pelo usuário é o rótulo — ele não é traduzível.
+// renderOriginWarnings avisa, sem gravar, os repositórios cuja origem falta no manifesto ou difere
+// do remoto atual. O endereço nunca é exibido.
+func renderOriginWarnings(stderr io.Writer, report workspace.WorkspaceReport, messages localizer) {
+	for _, repository := range report.Repositories {
+		switch repository.Origin {
+		case workspace.OriginStateMissing, workspace.OriginStateDiffers:
+			fmt.Fprint(stderr, messages.text(messageID("origin.warning."+string(repository.Origin)), repository.Name, repository.Path))
+		}
+	}
+}
+
+// statusRepositoryLabel devolve o rótulo traduzido de knowledge; para um repositório o próprio
+// nome registrado é o rótulo — ele não é traduzível.
 func statusRepositoryLabel(messages localizer, name string) string {
 	if label, ok := messages.find(messageID("status.repository." + name)); ok {
 		return label

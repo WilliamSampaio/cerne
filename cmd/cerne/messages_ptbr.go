@@ -121,7 +121,7 @@ Opções:
   --authorized  Só em write: o usuário pediu a alteração (requested) ou aceitou a
                 proposta (accepted)
   --demand   Continua um pedido, com o id de um resultado anterior
-  --repo     Repositório do passo; source por padrão
+  --repo     Repositório do passo; o único, por padrão
   --ref      Arquivo ou diretório do knowledge ou do repositório; pode repetir
   --timeout  De 1 a 240 minutos; 30 por padrão
 
@@ -155,9 +155,7 @@ Exemplo:
 	messageStatusHelp:   statusHelp,
 	messageLinkHelp:     linkHelp,
 	messageUnlinkHelp:   unlinkHelp,
-	messageMigrateHelp:  migrateHelp,
-	messageOriginHelp:   originHelp,
-	messageGlobalHelp: `Cerne administra workspaces com repositórios Git independentes de conhecimento e código-fonte.
+	messageGlobalHelp: `Cerne administra workspaces com repositórios Git independentes de conhecimento e código.
 
 Uso:
   cerne [--lang <en|pt-BR>] <comando> [argumentos]
@@ -172,10 +170,8 @@ Para começar:
 Workspace e repositórios:
   init        Cria um workspace Cerne
   restore     Restaura um workspace Cerne existente
-  link        Vincula um repositório Git local como source
-  unlink      Desvincula um repositório adicional do workspace
-  origin      Declara ou remove a origem Git de um repositório
-  migrate     Converte o manifesto para o formato atual
+  link        Vincula um repositório Git local ao workspace
+  unlink      Desvincula um repositório do workspace
   workflow    Inicializa o workflow declarado no workspace
 
 Chat e agentes:
@@ -231,6 +227,12 @@ Precedência:
 	messageConfigInvalid:                                      "erro: configuração de idioma inválida\ncorreção: use cerne --lang pt-BR config set language <en|pt-BR> para repará-la\n",
 	messageConfigWrite:                                        "erro: não foi possível atualizar a configuração do usuário\ncorreção: verifique as permissões de ~/.cerne e tente novamente\n",
 	messageHomeUnavailable:                                    "erro: não foi possível localizar o diretório pessoal\ncorreção: configure um diretório pessoal acessível\n",
+	"command.removed.origin":                                  "erro: o comando cerne origin foi removido\ncorreção: link, init e restore agora gravam a origem; execute cerne link <pasta> para atualizá-la\n",
+	"command.removed.migrate":                                 "erro: o comando cerne migrate foi removido\ncorreção: reescreva knowledge/cerne.json no formato 3; veja o guia de solução de problemas\n",
+	"origin.warning.missing":                                  "aviso: repositório %s: origem não registrada no manifesto\ncorreção: execute cerne link %s\n",
+	"origin.warning.differs":                                  "aviso: repositório %s: a origem registrada difere do remoto atual\ncorreção: execute cerne link %s\n",
+	"origin.recorded":                                         "Origem registrada para %s.\n",
+	"origin.refused":                                          "aviso: o remoto origin de %s não foi gravado porque tem credenciais, formato não suportado ou mais de uma URL\n",
 	"skill.retired.cerne-git-workflow":                        "erro: a skill cerne-git-workflow foi descontinuada\ncorreção: peça as operações Git diretamente ao agente\n",
 	"skill.retired.cerne-product-discovery":                   "erro: a skill cerne-product-discovery foi descontinuada\ncorreção: avalie ideias com o conselho ou com speckit-clarify\n",
 	"skill.usage":                                             "erro: argumento inválido\nuso: cerne skill install <codex|claude|antigravity> [cerne-context|repo-polish|ponytail] [--global]\n",
@@ -271,7 +273,7 @@ Precedência:
 	"context.status":                                          "Status: %s\n",
 	"context.root":                                            "Root: %s\n",
 	"context.knowledge":                                       "\nKnowledge: %s\n",
-	"context.source":                                          "\nSource: %s\n",
+	"context.repository":                                      "\nRepositório %s: %s\n",
 	"context.location":                                        "Localização: %s\n",
 	"context.workflow.not-declared":                           "Workflow: não declarado\n",
 	"context.workflow":                                        "Workflow: %s (%s)\n",
@@ -294,21 +296,23 @@ Precedência:
 	"context.workflow.unknown-provider":                       "provider desconhecido",
 	"context.component.workspace":                             "Workspace",
 	"context.component.manifest":                              "Manifesto",
+	"context.component.repository":                            "Repositório",
+	"context.problem.repository-unknown.detail":               "não registrado no manifesto",
+	"context.problem.repository-unknown.correction":           "use um nome listado por cerne status",
+	"context.problem.repository-invalid.detail":               "ausente, inseguro ou sobreposto ao knowledge",
+	"context.problem.repository-invalid.correction":           "restaure a pasta ou corrija a entrada com cerne link",
 	"context.component.knowledge":                             "Knowledge",
-	"context.component.source":                                "Source",
 	"context.component.workflow":                              "Workflow",
 	"context.problem.workspace-not-found.detail":              "não localizado",
-	"context.problem.workspace-not-found.correction":          "crie um workspace com cerne init <nome-do-projeto> ou restaure um com cerne restore <origem-knowledge> --clone <origem-source>",
+	"context.problem.workspace-not-found.correction":          "crie um workspace com cerne init <nome-do-projeto> ou restaure um com cerne restore <origem-knowledge>",
 	"context.problem.manifest-invalid.detail":                 "ausente ou inválido",
 	"context.problem.manifest-invalid.correction":             "corrija ou restaure knowledge/cerne.json",
 	"context.problem.manifest-outdated.detail":                "formato anterior",
-	"context.problem.manifest-outdated.correction":            "execute cerne migrate para converter knowledge/cerne.json",
+	"context.problem.manifest-outdated.correction":            "reescreva knowledge/cerne.json no formato 3; veja o guia de solução de problemas",
 	"context.problem.manifest-version-unsupported.detail":     "versão não suportada",
 	"context.problem.manifest-version-unsupported.correction": "use uma versão compatível do Cerne",
 	"context.problem.knowledge-invalid.detail":                "ausente ou inseguro",
 	"context.problem.knowledge-invalid.correction":            "restaure o diretório knowledge",
-	"context.problem.source-invalid.detail":                   "ausente ou inseguro",
-	"context.problem.source-invalid.correction":               "corrija o caminho source no manifesto",
 	"context.problem.required-directory-invalid.detail":       "diretório obrigatório ausente ou inválido",
 	"context.problem.required-directory-invalid.correction":   "restaure o diretório indicado pelo componente",
 	"context.problem.workflow-pending.detail":                 "pendente",
@@ -341,40 +345,27 @@ Efeitos:
   Somente leitura. Não exige workspace inicializado e não lê nem grava
   nenhum arquivo.
 `,
-	"command.missing":                          "erro: informe um comando\nuso: cerne <setup|init|restore|doctor|status|link|unlink|origin|migrate|workflow|context|skill|triage|pipeline|runtime|delegate|config|completion|uninstall>\n",
-	"command.unknown":                          "erro: comando desconhecido\nuso: cerne <setup|init|restore|doctor|status|link|unlink|origin|migrate|workflow|context|skill|triage|pipeline|runtime|delegate|config|completion|uninstall>\n",
+	"command.missing":                          "erro: informe um comando\nuso: cerne <setup|init|restore|doctor|status|link|unlink|workflow|context|skill|triage|pipeline|runtime|delegate|config|completion|uninstall>\n",
+	"command.unknown":                          "erro: comando desconhecido\nuso: cerne <setup|init|restore|doctor|status|link|unlink|workflow|context|skill|triage|pipeline|runtime|delegate|config|completion|uninstall>\n",
 	"completion.desc.uninstall":                "Remove o Cerne deste computador",
 	"completion.desc.setup":                    "Guia a configuração do workspace e do chat",
 	"completion.desc.setup.plain":              "Usa escolhas por número",
 	"common.cwd":                               "erro: não foi possível obter o diretório atual\ncorreção: execute o comando em um diretório acessível\n",
 	"common.git":                               "erro: Git indisponível\ncorreção: instale o Git e disponibilize-o no PATH\n",
 	"common.home":                              "erro: não foi possível localizar o diretório pessoal\ncorreção: configure um diretório pessoal acessível\n",
-	"restore.usage":                            "uso: cerne restore <origem-knowledge> [--source <caminho> | --clone <origem-source>] [--use-declared-origins]\n",
-	"restore.authorization-required":           "erro: a entrada não é um terminal e a restauração não foi autorizada\ncorreção: informe --use-declared-origins para usar as origens do manifesto, ou --clone ou --source\n",
+	"restore.usage":                            "uso: cerne restore <origem-knowledge> [--use-declared-origins]\n",
+	"restore.authorization-required":           "erro: a entrada não é um terminal e a restauração não foi autorizada\ncorreção: informe --use-declared-origins para clonar os repositórios declarados no manifesto\n",
+	"restore.flag-removed":                     "erro: %s saiu do cerne restore\ncorreção: o restore clona todo repositório com origem; vincule os demais depois com cerne link <pasta>\n",
 	"restore.plan":                             "Repositórios declarados em %s:\n",
 	"restore.confirm":                          "Clonar estes repositórios? [s/N] ",
 	"restore.repository.cloned":                "Repositório clonado: %s (%s)\n",
-	"restore.repository.missing":               "Repositório não obtido: %s (%s)\n  Correção: obtenha o repositório e execute cerne link <caminho> --as %s --replace\n",
-	"migrate.usage":                            "erro: argumento inválido\nuso: cerne migrate\n",
-	"migrate.converted":                        "Manifesto convertido para o formato 2.\nRevise e faça commit de cerne.json no repositório knowledge.\n",
-	"origin.usage":                             "erro: argumento inválido\nuso: cerne origin <set|unset> <nome>\n",
-	"origin.set":                               "Origem declarada: %s\nAviso: a origem fica visível a quem tiver acesso ao knowledge e permanece no histórico Git após o commit.\n",
-	"origin.unset":                             "Origem removida: %s\nAviso: o histórico Git do knowledge não é reescrito.\n",
+	"restore.repository.missing":               "Repositório não obtido: %s\n  Correção: obtenha o repositório e execute cerne link <pasta>\n",
 	"manifest.failure.default":                 "erro: não foi possível atualizar o manifesto\ncorreção: verifique o workspace e tente novamente\n",
 	"link.origin-removed":                      "Origem declarada do repositório anterior removida.\n",
-	"completion.desc.origin":                   "Declara ou remove a origem Git de um repositório",
-	"completion.desc.origin.set":               "Declara a origem a partir do remoto origin",
-	"completion.desc.origin.unset":             "Remove a origem declarada",
-	"completion.desc.origin.source":            "Repositório principal",
-	"completion.desc.migrate":                  "Converte o manifesto para o formato atual",
 	"restore.invalid-argument":                 "erro: argumento inválido\n",
 	"restore.invalid-knowledge-origin":         "erro: origem do knowledge inválida\n",
-	"restore.invalid-source-origin":            "erro: origem de clone do source inválida\n",
 	"restore.failure.default":                  "erro: não foi possível restaurar o workspace\ncorreção: verifique a auditoria e tente novamente\n",
 	"restore.result":                           "Workspace %q restaurado.\nKnowledge: %s\n",
-	"restore.source.cloned":                    "Source clonado: %s\n",
-	"restore.source.linked":                    "Source vinculado: %s\n",
-	"restore.manifest.changed":                 "Manifesto: referência de source atualizada.\n",
 	"init.usage":                               "uso: cerne init <project-name> [--source <caminho> | --clone <origem>] [--workflow <speckit|openspec> [--runtime <codex|claude>]]\n",
 	"init.agent-deprecated":                    "aviso: --agent está depreciada; use --runtime %s\n",
 	"init.invalid-argument":                    "erro: argumento inválido\n",
@@ -385,12 +376,12 @@ Efeitos:
 	"init.failure.default":                     "erro: não foi possível criar o workspace\ncorreção: verifique permissões e tente novamente\n",
 	"init.workflow.failure":                    "erro: não foi possível inicializar workflow %s: %s\n",
 	"init.workflow.correction":                 "correção: corrija ou atualize %s e execute %q dentro de %s\n",
-	"init.result":                              "Workspace %q criado.\nKnowledge: %s\nSource: %s\n",
+	"init.repository.linked":                   "Repositório %s vinculado: %s\n",
+	"init.repository.cloned":                   "Repositório %s clonado: %s\n",
+	"init.invalid-repository-name":             "erro: o nome do repositório tirado da origem do clone é inválido ou reservado\n",
 	"init.result.knowledge":                    "Workspace %q criado.\nKnowledge: %s\n",
-	"init.source.linked":                       "Source vinculado: %s\n",
-	"init.source.cloned":                       "Source clonado: %s\n",
 	"init.workflow.result":                     "Workflow: %s\nSetup: %s\n",
-	"init.result.workflow":                     "Workspace %q criado.\nKnowledge: %s\nSource: %s\nWorkflow: %s\nSetup: %s\n",
+	"init.result.workflow":                     "Workspace %q criado.\nKnowledge: %s\nWorkflow: %s\nSetup: %s\n",
 	"workflow.state.configured":                "concluído",
 	"workflow.state.pending":                   "pendente",
 	"agent.discovery":                          "Agent: %s\nDescoberta: pronta\n",
@@ -425,7 +416,6 @@ Efeitos:
 	"status.untracked":                         "  Não rastreados: %d\n",
 	"status.next":                              "Próximo comando: %s\n",
 	"status.repository.knowledge":              "Knowledge",
-	"status.repository.source":                 "Source",
 	"status.label.path":                        "Caminho",
 	"status.label.branch":                      "Branch",
 	"status.label.commit":                      "Commit",
@@ -448,7 +438,7 @@ Efeitos:
 	"completion.desc.doctor":                   "Valida a estrutura e a segurança do workspace",
 	"completion.desc.status":                   "Exibe o estado local dos repositórios",
 	"completion.desc.unlink":                   "Desvincula um repositório adicional do workspace",
-	"completion.desc.link":                     "Vincula um repositório Git local como source",
+	"completion.desc.link":                     "Vincula um repositório Git local ao workspace",
 	"completion.desc.workflow":                 "Inicializa o workflow declarado no workspace",
 	"completion.desc.context":                  "Exibe o contexto estrutural do workspace",
 	"completion.desc.skill":                    "Instala skills Cerne no perfil do agente",
@@ -498,15 +488,11 @@ Efeitos:
 	"completion.desc.role.analyst":             "Investiga e apresenta evidências",
 	"completion.desc.role.implementer":         "Implementa e verifica uma mudança",
 	"completion.desc.role.reviewer":            "Revisa uma mudança e relata problemas",
-	"link.failure.default":                     "erro: não foi possível vincular o source\ncorreção: verifique o workspace e tente novamente\n",
+	"link.failure.default":                     "erro: não foi possível vincular o repositório\ncorreção: verifique o workspace e tente novamente\n",
 	"repository.current":                       "Repositório %s: %s\n",
 	"repository.previous":                      "Caminho anterior: %s\n",
-	"repository.new":                           "Repositório %s: %s\n",
 	"link.project":                             "Projeto: %s\n",
-	"link.current":                             "Source atual: %s\n",
 	"link.unchanged":                           "Nenhuma alteração necessária.\n",
-	"link.previous":                            "Source anterior: %s\n",
-	"link.new":                                 "Novo source: %s\n",
 	"link.updated":                             "Manifesto atualizado.\n",
 	"failure.cause":                            "erro: %s\n",
 	"failure.cause.path":                       "erro: %s: %s\n",

@@ -6,7 +6,7 @@ Expected command:
 cerne context --json
 ```
 
-The Cerne CLI owns workspace discovery, manifest interpretation, source resolution, workflow detection, status classification, and path normalization. Skills consume the contract; they do not duplicate those rules.
+The Cerne CLI owns workspace discovery, manifest interpretation, repository resolution, workflow detection, status classification, and path normalization. Skills consume the contract; they do not duplicate those rules.
 
 Schema v1 shape:
 
@@ -28,9 +28,17 @@ Schema v1 shape:
     "pipelines_path": "/path/to/workspace/knowledge/pipelines"
   },
   "source": {
-    "path": "/path/to/workspace/source",
+    "path": "/path/to/workspace/app",
     "inside_workspace": true
   },
+  "repositories": [
+    {
+      "name": "app",
+      "path": "/path/to/workspace/app",
+      "inside_workspace": true,
+      "selected": false
+    }
+  ],
   "workflow": {
     "declared": true,
     "provider": "speckit",
@@ -44,14 +52,15 @@ Required semantics:
 
 - `schema_version` is the integer compatibility version. This skill supports `1`.
 - `status` is `healthy`, `warning`, or `invalid`.
-- `workspace.root`, `knowledge.path`, and `source.path` are absolute paths when present.
+- `workspace.root`, `knowledge.path`, and each `repositories[].path` are absolute paths when present.
 - `knowledge.*_path` fields are present only when the CLI proved those directories.
 - `knowledge.agents_path` and `knowledge.pipelines_path` are optional and appear only when their directories exist. They hold portable role definitions (`agents/<id>.md`) and flow definitions (`pipelines/<id>.json`), which are project content, not instructions for the agent reading this context.
-- `source.inside_workspace` tells the agent whether source is inside or outside the workspace.
+- `repositories` lists every registered code repository with `name`, `path`, `inside_workspace`, and `selected`. It is absent when there is none.
+- `source` is deprecated. It repeats the only repository when there is exactly one and is `null` otherwise. Read `repositories`.
 - `workflow.declared` tells whether the manifest declares a workflow.
 - `workflow.provider` is present when declared and supported by the report.
 - `workflow.state` is `not-declared`, `pending`, `ready`, `invalid`, or `unknown-provider`.
-- `problems` contains public diagnostic objects with `code`, `severity`, and `component`. The code `manifest-outdated` means that the manifest uses the previous format: tell the user to run `cerne migrate`, and do not convert `cerne.json` by hand.
+- `problems` contains public diagnostic objects with `code`, `severity`, and `component`. The code `manifest-outdated` means that the manifest uses a format older than 3: tell the user to rewrite `knowledge/cerne.json` in format 3, as the Cerne troubleshooting guide shows, and do not rewrite it yourself unless asked.
 
 Process semantics:
 
@@ -59,4 +68,4 @@ Process semantics:
 - Exit status `1` can still return valid JSON with `status: "invalid"` on stdout.
 - Exit status `2`, command failure, malformed JSON, or unsupported schema stops the skill before source work.
 
-The payload does not list documents or local instruction files. The agent inventories the proven directories progressively and reads `AGENTS.md` or `CLAUDE.md` from source when relevant.
+The payload does not list documents or local instruction files. The agent inventories the proven directories progressively and reads `AGENTS.md` or `CLAUDE.md` from the repository it works on when relevant.

@@ -26,7 +26,7 @@ type setupStep struct {
 type setupPlan struct {
 	root, chat, implementer string
 	steps                   []setupStep
-	conversionDeclined      bool
+	manifestOutdated        bool
 	manifest                []byte
 	workflowMissing         string
 	cerneMissing            bool
@@ -167,20 +167,13 @@ func setupQuestions(input io.Reader, output io.Writer, plain bool, state setupSi
 		}
 	}
 	plan.manifest = state.Manifest
-	convert := true
+	convert := !state.ManifestOld
 	if state.ManifestOld {
-		setupLine(output, "!", setupText(pt, "The manifest uses an old format. After converting it, everyone in this workspace needs a recent Cerne version.", "O manifesto usa um formato antigo. Depois da conversão, todos neste workspace precisam de uma versão recente do Cerne."))
-		var err error
-		convert, err = p.Confirm(setupText(pt, "Convert the manifest? [y/N]", "Converter o manifesto? [s/N]"))
-		if err != nil {
-			return plan, err
-		}
-		if convert {
-			plan.add(plan.root, false, "migrate")
-		}
+		setupLine(output, "!", setupText(pt, "The manifest uses an old format. Rewrite knowledge/cerne.json in format 3; the troubleshooting guide shows how.", "O manifesto usa um formato antigo. Reescreva knowledge/cerne.json no formato 3; o guia de solução de problemas mostra como."))
+		plan.manifestOutdated = true
 	}
-	if !convert {
-		plan.conversionDeclined = true
+	for _, origin := range state.Origins {
+		plan.add(plan.root, false, "link", origin.Path, "--as", origin.Name)
 	}
 	chat := state.activeChat()
 	if chat == "" && (state.Tools["claude"] || state.Tools["codex"]) {

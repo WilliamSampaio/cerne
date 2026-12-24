@@ -12,12 +12,11 @@ especificações, políticas) em um repositório Git e o código-fonte em outros
 agentes de IA de programação trabalhem com o mesmo contexto sem misturar os dois. No Claude Code ou
 no Codex, ele também pode triar o que você pede e entregar cada passo ao agente que você escolheu.
 
-Um workspace Cerne começa com dois repositórios Git independentes e pode registrar mais repositórios
-de código:
+Um workspace Cerne é uma pasta com repositórios Git independentes:
 
 - **knowledge** — intenção do projeto, informações do produto, especificações, decisões, políticas
   e registros de execução; normalmente privado;
-- **source** — código-fonte da aplicação.
+- **repositórios de código** — quantos forem, cada um registrado pelo nome em `knowledge/cerne.json`.
 
 ## Início rápido
 
@@ -65,7 +64,7 @@ minha-app-workspace/
 │   ├── cerne.json    identifica o projeto e seus repositórios
 │   ├── product/  specs/  decisions/  policies/  runs/
 │   └── README.md
-└── source/           somente sem --source; com ele, seu repositório fica onde está
+└── minha-app/        somente com --clone; com --source seu repositório fica onde está
 ```
 
 Os repositórios são independentes, e a raiz do workspace não é um deles. `knowledge/README.md` explica as
@@ -242,21 +241,20 @@ O arquivo `knowledge/cerne.json` identifica o projeto e localiza seus repositór
 ```json
 {
   "name": "meu-projeto",
-  "version": 2,
+  "version": 3,
   "repositories": [
-    { "name": "source", "path": "../source", "primary": true }
+    { "name": "api", "origin": "git@host:org/api.git" },
+    { "name": "docs", "path": "../../compartilhado/docs" }
   ]
 }
 ```
 
-`"primary": true` marca o repositório principal, sempre chamado `source`; os repositórios adicionais
-são entradas da mesma lista. O Cerne armazena um caminho relativo e normalizado sempre que as
-plataformas e localizações permitirem. Manifestos sem `version`, ou com a versão 1, usam o formato
-anterior: execute [`cerne migrate`](docs/pt-BR/commands.md#cerne-migrate) uma vez para convertê-los.
-
-Uma entrada também pode declarar uma `origin`, gravada somente por um `cerne origin set <nome>`
-explícito, para que o `cerne restore` obtenha os repositórios em outra máquina. Ela fica visível a
-quem tiver acesso ao repositório knowledge.
+Cada entrada é um repositório de código. `name` é a pasta `<raiz>/<nome>`; `path` só existe para pastas
+fora da raiz do workspace, gravado como caminho relativo sempre que a plataforma permitir. `origin` é
+gravada por `cerne link`, `cerne init --source` e `cerne init --clone` quando o remoto `origin` é
+`https` ou `ssh` sem credenciais, para que o `cerne restore` clone o repositório em outra máquina. Ela
+fica visível a quem tiver acesso ao repositório knowledge. Manifestos em formato antigo são recusados:
+reescreva-os à mão como descrito na [solução de problemas](docs/pt-BR/troubleshooting.md#o-manifesto-usa-um-formato-antigo).
 
 Com um workflow selecionado, o manifesto também contém `"workflow":{"provider":"speckit"}` ou
 `"workflow":{"provider":"openspec"}`. Estado de instalação, versão e escolha local de agente não
@@ -299,8 +297,8 @@ versões está em [CHANGELOG.md](CHANGELOG.md).
 
 ## Roadmap e escopo
 
-O escopo atual inclui configuração guiada, criação com source vazio, vinculado ou clonado, bootstrap opcional de
-workflow, validação, status local, vínculo de source, descoberta de produto opcional para Codex e
+O escopo atual inclui configuração guiada, criação com repositório vazio, vinculado ou clonado, bootstrap opcional de
+workflow, validação, status local, vínculo de repositórios, descoberta de produto opcional para Codex e
 Claude e triagem opcional dos pedidos feitos no Claude Code ou no Codex, com cada passo delegado a um
 agente local. Futuramente, o Cerne poderá ampliar a coordenação auditável de agentes para documentação,
 implementação, validação e manutenção, sem depender de modelos, agentes ou fornecedores

@@ -11,8 +11,8 @@ import (
 var (
 	doneMessages = []messageID{
 		"skill.installed", "skill.already", "skill.available", "skill.machine", "skill.upgraded",
-		"init.result", "init.result.workflow", "restore.result", "migrate.converted",
-		"origin.set", "origin.unset", "unlink.removed", "link.unchanged", "link.updated",
+		"init.result.knowledge", "init.result.workflow", "restore.result",
+		"unlink.removed", "link.unchanged", "link.updated",
 		"workflow.unchanged", "workflow.completed",
 		"triage.install.done", "triage.install.unchanged", "triage.uninstall.done", "triage.uninstall.absent",
 		"triage.on", "triage.off", "triage.accept.none", "pipeline.validate.valid", "pipeline.validate.none",
@@ -44,7 +44,7 @@ func presentResults(stdout io.Writer, args []string, messages localizer) io.Writ
 		}
 	}
 	switch args[0] {
-	case "init", "restore", "link", "unlink", "origin", "migrate", "workflow", "skill", "triage", "runtime", "config":
+	case "init", "restore", "link", "unlink", "workflow", "skill", "triage", "runtime", "config":
 	case "pipeline":
 		if len(args) < 2 || args[1] == "show" || args[1] == "role" {
 			return stdout

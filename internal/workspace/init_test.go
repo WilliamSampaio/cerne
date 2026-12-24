@@ -91,15 +91,17 @@ func TestInitCreatesWorkspaceInAbsentOrEmptyDestination(t *testing.T) {
 			}
 
 			knowledge := filepath.Join(root, "knowledge")
-			source := filepath.Join(root, "source")
-			if result.Name != "example" || result.KnowledgePath != knowledge || result.SourcePath != source {
+			if result.Name != "example" || result.KnowledgePath != knowledge || result.RepositoryPath != "" || result.RepositoryName != "" {
 				t.Fatalf("resultado inesperado: %#v", result)
 			}
-			if !reflect.DeepEqual(initialized, []string{knowledge, source}) {
+			if !reflect.DeepEqual(initialized, []string{knowledge}) {
 				t.Fatalf("inicializações Git = %v", initialized)
 			}
 			assertKnowledge(t, knowledge)
-			assertEntries(t, source, []string{".git"})
+			assertEntries(t, root, []string{"knowledge"})
+			if entries := manifestEntries(t, root); len(entries) != 0 {
+				t.Fatalf("repositórios = %#v", entries)
+			}
 			if _, err := os.Stat(filepath.Join(root, ".git")); !os.IsNotExist(err) {
 				t.Fatalf("a raiz não deve ser repositório Git: %v", err)
 			}
@@ -280,7 +282,7 @@ func TestInitRollsBackOnlyCreatedArtifacts(t *testing.T) {
 			calls := 0
 			_, err := Init(parent, "target", func(path string) error {
 				calls++
-				if calls == 2 {
+				if calls == 1 {
 					return errors.New("injected failure")
 				}
 				return os.Mkdir(filepath.Join(path, ".git"), 0o755)
@@ -302,7 +304,7 @@ func TestInitRollsBackOnlyCreatedArtifacts(t *testing.T) {
 
 func TestInitWithLocalSourceLinksWithoutCreatingOrChangingSource(t *testing.T) {
 	parent := t.TempDir()
-	external := filepath.Join(parent, "código existente Ω")
+	external := filepath.Join(parent, "existing-code")
 	if err := os.Mkdir(external, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -319,7 +321,7 @@ func TestInitWithLocalSourceLinksWithoutCreatingOrChangingSource(t *testing.T) {
 		t.Fatal(err)
 	}
 	root := filepath.Join(parent, "example")
-	if result.SourceMode != SourceLocal || !samePath(result.SourcePath, external) {
+	if result.SourceMode != SourceLocal || !samePath(result.RepositoryPath, external) || result.RepositoryName != "existing-code" {
 		t.Fatalf("resultado=%#v", result)
 	}
 	if _, err := os.Stat(filepath.Join(root, "source")); !errors.Is(err, os.ErrNotExist) {
@@ -328,9 +330,8 @@ func TestInitWithLocalSourceLinksWithoutCreatingOrChangingSource(t *testing.T) {
 	if readText(t, filepath.Join(external, "sentinel")) != before {
 		t.Fatal("source externo alterado")
 	}
-	source := primaryPath(t, readManifestJSON(t, root))
-	if source != filepath.ToSlash(mustRel(t, filepath.Join(root, "knowledge"), external)) {
-		t.Fatalf("source no manifesto=%q", source)
+	if entries := manifestEntries(t, root); len(entries) != 1 || entries[0] != (RepositoryEntry{Name: "existing-code", Path: "../existing-code"}) {
+		t.Fatalf("entradas=%#v", entries)
 	}
 }
 
@@ -422,7 +423,7 @@ func TestInitWithClonePromotesValidSourceAndFinalizesRedactedAudit(t *testing.T)
 	if result.SourceMode != SourceClone || result.AuditPath == "" {
 		t.Fatalf("resultado=%#v", result)
 	}
-	if _, err := os.Stat(filepath.Join(result.SourcePath, ".git")); err != nil {
+	if _, err := os.Stat(filepath.Join(result.RepositoryPath, ".git")); err != nil {
 		t.Fatal(err)
 	}
 	audit := readText(t, result.AuditPath)
@@ -456,7 +457,7 @@ func TestInitWithCloneFailurePreservesKnowledgeAndCleansOnlyStaging(t *testing.T
 	if _, err := os.Stat(result.KnowledgePath); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(result.SourcePath); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(result.RepositoryPath); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("source parcial existe: %v", err)
 	}
 	if !strings.Contains(readText(t, result.AuditPath), `"failure": "clone-failed"`) {
@@ -480,7 +481,7 @@ func TestInitWithCloneNeverReplacesConcurrentSourceAndKeepsPromotedSourceOnAudit
 			}
 			return os.WriteFile(filepath.Join(resultSource(parent), "sentinel"), []byte("keep"), 0o644)
 		})
-		if err == nil || readText(t, filepath.Join(result.SourcePath, "sentinel")) != "keep" {
+		if err == nil || readText(t, filepath.Join(result.RepositoryPath, "sentinel")) != "keep" {
 			t.Fatalf("source concorrente alterado: erro=%v", err)
 		}
 	})
@@ -497,7 +498,7 @@ func TestInitWithCloneNeverReplacesConcurrentSourceAndKeepsPromotedSourceOnAudit
 		if err == nil {
 			t.Fatal("falha de auditoria ignorada")
 		}
-		if _, statErr := os.Stat(filepath.Join(result.SourcePath, ".git")); statErr != nil {
+		if _, statErr := os.Stat(filepath.Join(result.RepositoryPath, ".git")); statErr != nil {
 			t.Fatalf("source promovido removido: %v", statErr)
 		}
 		if !strings.Contains(readText(t, result.AuditPath), `"status": "started"`) {
@@ -557,13 +558,14 @@ func TestInitWithCloneAuditAndCleanupFailuresStaySafe(t *testing.T) {
 		if err == nil || !strings.Contains(readText(t, result.AuditPath), `"failure": "invalid-result"`) {
 			t.Fatalf("erro=%v auditoria=%s", err, readText(t, result.AuditPath))
 		}
-		if _, statErr := os.Stat(result.SourcePath); !errors.Is(statErr, os.ErrNotExist) {
+		if _, statErr := os.Stat(result.RepositoryPath); !errors.Is(statErr, os.ErrNotExist) {
 			t.Fatalf("resultado inválido promovido: %v", statErr)
 		}
 	})
 }
 
-func resultSource(parent string) string { return filepath.Join(parent, "example", "source") }
+// resultSource é a pasta do clone de file:///origin: <raiz>/<último segmento da origem>.
+func resultSource(parent string) string { return filepath.Join(parent, "example", "origin") }
 
 func assertKnowledge(t *testing.T, knowledge string) {
 	t.Helper()
@@ -614,8 +616,7 @@ func assertKnowledge(t *testing.T, knowledge string) {
 		t.Fatal(err)
 	}
 	expected := map[string]any{
-		"name": "example", "version": float64(2),
-		"repositories": []any{map[string]any{"name": "source", "path": "../source", "primary": true}},
+		"name": "example", "version": float64(3), "repositories": []any{},
 	}
 	if !reflect.DeepEqual(manifest, expected) {
 		t.Fatalf("manifesto = %#v", manifest)
@@ -696,5 +697,50 @@ func TestRemoveOwnedPathRefusesTypeReplacement(t *testing.T) {
 	}
 	if readText(t, target) != "alien" {
 		t.Fatal("rollback removeu conteúdo que não criou")
+	}
+}
+
+func TestInitRecordsOriginAndDerivesCloneName(t *testing.T) {
+	t.Run("clone", func(t *testing.T) {
+		parent := t.TempDir()
+		_, validate := fakeOrigins(nil)
+		request := SourceInitRequest{Mode: SourceClone, Input: "https://host/org/web-app.git", OriginTransport: "https", OriginFingerprint: strings.Repeat("1", 64), ValidateOrigin: validate}
+		result, err := InitWithSource(parent, "example", request, fakeInitRepository, fakeLinkInspect(nil, nil), func(_ string, staging string) error {
+			return os.Mkdir(filepath.Join(staging, ".git"), 0o755)
+		})
+		root := filepath.Join(parent, "example")
+		if err != nil || result.RepositoryName != "web-app" || !samePath(result.RepositoryPath, filepath.Join(root, "web-app")) || result.Origin != OriginRecorded {
+			t.Fatalf("resultado = %#v, %v", result, err)
+		}
+		if entries := manifestEntries(t, root); len(entries) != 1 || entries[0] != (RepositoryEntry{Name: "web-app", Origin: "https://host/org/web-app.git"}) {
+			t.Fatalf("entradas = %#v", entries)
+		}
+	})
+	t.Run("source local", func(t *testing.T) {
+		parent := t.TempDir()
+		app := mkRepo(t, parent, "app")
+		read, validate := fakeOrigins(map[string]string{app: "ssh://git@host/org/app.git"})
+		request := SourceInitRequest{Mode: SourceLocal, Input: app, ReadOrigin: read, ValidateOrigin: validate}
+		result, err := InitWithSource(parent, "example", request, fakeInitRepository, fakeLinkInspect(nil, nil), nil)
+		if err != nil || result.Origin != OriginRecorded {
+			t.Fatalf("resultado = %#v, %v", result, err)
+		}
+		if entries := manifestEntries(t, filepath.Join(parent, "example")); entries[0] != (RepositoryEntry{Name: "app", Path: "../app", Origin: "ssh://git@host/org/app.git"}) {
+			t.Fatalf("entradas = %#v", entries)
+		}
+	})
+}
+
+func TestRepositoryNameFromOrigin(t *testing.T) {
+	for origin, want := range map[string]string{
+		"https://host/org/app.git":  "app",
+		"git@host:org/api.git":      "api",
+		"ssh://host/org/web/":       "web",
+		"/srv/git/tools.git":        "tools",
+		"file:///srv/git/knowledge": "knowledge",
+	} {
+		if got := RepositoryNameFromOrigin(origin); got != want {
+			t.Errorf("%s = %q, quer %q", origin, got, want)
+		}
 	}
 }

@@ -15,22 +15,22 @@ import (
 func TestCLIContextJSONContract(t *testing.T) {
 	binary := buildCLI(t)
 	root := filepath.Join(t.TempDir(), "example")
-	for _, path := range []string{"knowledge/product", "knowledge/specs", "knowledge/decisions", "knowledge/policies", "knowledge/runs", "source", "source/sub"} {
+	for _, path := range []string{"knowledge/product", "knowledge/specs", "knowledge/decisions", "knowledge/policies", "knowledge/runs", "app", "app/sub"} {
 		if err := os.MkdirAll(filepath.Join(root, filepath.FromSlash(path)), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
-	manifest := `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true}]}`
+	manifest := `{"name":"example","version":3,"repositories":[{"name":"app"}]}`
 	if err := os.WriteFile(filepath.Join(root, "knowledge", "cerne.json"), []byte(manifest), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	root = canonicalCLIPath(t, root)
 	before := snapshotTree(t, root)
-	status, stdout, stderr := executeCLI(t, binary, filepath.Join(root, "source", "sub"), replaceEnvironment(portugueseTestEnvironment(), "PATH", t.TempDir()), "context", "--json")
+	status, stdout, stderr := executeCLI(t, binary, filepath.Join(root, "app", "sub"), replaceEnvironment(portugueseTestEnvironment(), "PATH", t.TempDir()), "context", "--json")
 	if status != 0 || stderr != "" || !strings.HasSuffix(stdout, "\n") {
 		t.Fatalf("status=%d stdout=%q stderr=%q", status, stdout, stderr)
 	}
-	expected := "{\n  \"schema_version\": 1,\n  \"status\": \"healthy\",\n  \"workspace\": {\n    \"name\": \"example\",\n    \"root\": " + strconv.Quote(root) + "\n  },\n  \"knowledge\": {\n    \"path\": " + strconv.Quote(filepath.Join(root, "knowledge")) + ",\n    \"product_path\": " + strconv.Quote(filepath.Join(root, "knowledge", "product")) + ",\n    \"specs_path\": " + strconv.Quote(filepath.Join(root, "knowledge", "specs")) + ",\n    \"decisions_path\": " + strconv.Quote(filepath.Join(root, "knowledge", "decisions")) + ",\n    \"policies_path\": " + strconv.Quote(filepath.Join(root, "knowledge", "policies")) + "\n  },\n  \"source\": {\n    \"path\": " + strconv.Quote(filepath.Join(root, "source")) + ",\n    \"inside_workspace\": true\n  },\n  \"workflow\": {\n    \"declared\": false,\n    \"state\": \"not-declared\"\n  },\n  \"problems\": []\n}\n"
+	expected := "{\n  \"schema_version\": 1,\n  \"status\": \"healthy\",\n  \"workspace\": {\n    \"name\": \"example\",\n    \"root\": " + strconv.Quote(root) + "\n  },\n  \"knowledge\": {\n    \"path\": " + strconv.Quote(filepath.Join(root, "knowledge")) + ",\n    \"product_path\": " + strconv.Quote(filepath.Join(root, "knowledge", "product")) + ",\n    \"specs_path\": " + strconv.Quote(filepath.Join(root, "knowledge", "specs")) + ",\n    \"decisions_path\": " + strconv.Quote(filepath.Join(root, "knowledge", "decisions")) + ",\n    \"policies_path\": " + strconv.Quote(filepath.Join(root, "knowledge", "policies")) + "\n  },\n  \"source\": {\n    \"path\": " + strconv.Quote(filepath.Join(root, "app")) + ",\n    \"inside_workspace\": true\n  },\n  \"repositories\": [\n    {\n      \"name\": \"app\",\n      \"path\": " + strconv.Quote(filepath.Join(root, "app")) + ",\n      \"inside_workspace\": true,\n      \"selected\": false\n    }\n  ],\n  \"workflow\": {\n    \"declared\": false,\n    \"state\": \"not-declared\"\n  },\n  \"problems\": []\n}\n"
 	if stdout != expected {
 		t.Fatalf("stdout = %q\nesperado = %q", stdout, expected)
 	}
@@ -46,17 +46,17 @@ func TestCLIContextJSONContract(t *testing.T) {
 func TestCLIContextHumanHelpAndFailures(t *testing.T) {
 	binary := buildCLI(t)
 	root := filepath.Join(t.TempDir(), "example")
-	for _, path := range []string{"knowledge/product", "knowledge/specs", "knowledge/decisions", "knowledge/policies", "knowledge/runs", "source"} {
+	for _, path := range []string{"knowledge/product", "knowledge/specs", "knowledge/decisions", "knowledge/policies", "knowledge/runs", "app"} {
 		if err := os.MkdirAll(filepath.Join(root, filepath.FromSlash(path)), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := os.WriteFile(filepath.Join(root, "knowledge", "cerne.json"), []byte(`{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true}]}`), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "knowledge", "cerne.json"), []byte(`{"name":"example","version":3,"repositories":[{"name":"app"}]}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	root = canonicalCLIPath(t, root)
 	status, stdout, stderr := executeCLI(t, binary, root, nil, "context")
-	expected := "Workspace: example\nStatus: saudável\nRoot: " + root + "\n\nKnowledge: " + filepath.Join(root, "knowledge") + "\nProduct: " + filepath.Join(root, "knowledge", "product") + "\nSpecs: " + filepath.Join(root, "knowledge", "specs") + "\nDecisions: " + filepath.Join(root, "knowledge", "decisions") + "\nPolicies: " + filepath.Join(root, "knowledge", "policies") + "\n\nSource: " + filepath.Join(root, "source") + "\nLocalização: interno ao workspace\n\nWorkflow: não declarado\n"
+	expected := "Workspace: example\nStatus: saudável\nRoot: " + root + "\n\nKnowledge: " + filepath.Join(root, "knowledge") + "\nProduct: " + filepath.Join(root, "knowledge", "product") + "\nSpecs: " + filepath.Join(root, "knowledge", "specs") + "\nDecisions: " + filepath.Join(root, "knowledge", "decisions") + "\nPolicies: " + filepath.Join(root, "knowledge", "policies") + "\n\nRepositório app: " + filepath.Join(root, "app") + "\nLocalização: interno ao workspace\n\nWorkflow: não declarado\n"
 	if status != 0 || stdout != expected || stderr != "" {
 		t.Fatalf("status=%d\nstdout=%q\nstderr=%q", status, stdout, stderr)
 	}
@@ -68,13 +68,13 @@ func TestCLIContextHumanHelpAndFailures(t *testing.T) {
 
 	outside := t.TempDir()
 	status, stdout, stderr = executeCLI(t, binary, outside, nil, "context", "--json")
-	expectedJSON := "{\n  \"schema_version\": 1,\n  \"status\": \"invalid\",\n  \"problems\": [\n    {\n      \"code\": \"workspace-not-found\",\n      \"severity\": \"error\",\n      \"component\": \"workspace\"\n    }\n  ]\n}\n"
+	expectedJSON := "{\n  \"schema_version\": 1,\n  \"status\": \"invalid\",\n  \"source\": null,\n  \"problems\": [\n    {\n      \"code\": \"workspace-not-found\",\n      \"severity\": \"error\",\n      \"component\": \"workspace\"\n    }\n  ]\n}\n"
 	if status != 1 || stdout != expectedJSON || stderr != "" {
 		t.Fatalf("outside: status=%d stdout=%q stderr=%q", status, stdout, stderr)
 	}
 
 	status, stdout, stderr = executeCLI(t, binary, outside, nil, "context")
-	if status != 1 || stderr != "" || !strings.HasSuffix(stdout, "✗ Workspace: não localizado\n  Correção: crie um workspace com cerne init <nome-do-projeto> ou restaure um com cerne restore <origem-knowledge> --clone <origem-source>\n") {
+	if status != 1 || stderr != "" || !strings.HasSuffix(stdout, "✗ Workspace: não localizado\n  Correção: crie um workspace com cerne init <nome-do-projeto> ou restaure um com cerne restore <origem-knowledge>\n") {
 		t.Fatalf("outside human: status=%d stdout=%q stderr=%q", status, stdout, stderr)
 	}
 
@@ -98,9 +98,9 @@ func TestRenderContextColorOnTTY(t *testing.T) {
 			Path:        "/tmp/example/knowledge",
 			ProductPath: "/tmp/example/knowledge/product",
 		},
-		Source: &workspace.SourceContext{
-			Path:            "/tmp/example/source",
-			InsideWorkspace: true,
+		Repositories: []workspace.RepositoryContext{
+			{Name: "app", Path: "/tmp/example/app", InsideWorkspace: true},
+			{Name: "api", Path: "/tmp/api"},
 		},
 	}
 	renderContext(f, report, localizer{language: localization.Default})
@@ -113,7 +113,8 @@ func TestRenderContextColorOnTTY(t *testing.T) {
 	for _, want := range []string{
 		ansiBold + "example" + ansiReset,
 		ansiBold + "Knowledge" + ansiReset,
-		ansiBold + "Source" + ansiReset,
+		ansiBold + "app" + ansiReset,
+		ansiBold + "api" + ansiReset,
 		ansiDim + "Status" + ansiReset,
 		ansiDim + "Root" + ansiReset,
 	} {

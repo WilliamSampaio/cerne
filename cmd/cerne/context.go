@@ -18,12 +18,14 @@ Uso:
   cerne context --help
 
 Localização:
-  Procura o workspace ancestral mais próximo. Um source externo não realiza
+  Procura o workspace ancestral mais próximo. Um repositório externo não realiza
   descoberta reversa do workspace.
 
 Relatório:
-  Informa workspace, knowledge, coleções, source e workflow sem ler conteúdo.
-  --json usa schema_version 1 estável para automação.
+  Informa workspace, knowledge, coleções, repositórios e workflow sem ler
+  conteúdo. --json usa schema_version 1 estável para automação; repositories
+  lista todos os repositórios e source é obsoleto, preenchido só quando há
+  exatamente um.
 
 Saídas:
   Relatórios e ajuda usam stdout. Uso inválido usa stderr.
@@ -111,13 +113,9 @@ func renderContextPlain(stdout io.Writer, report workspace.ContextReport, messag
 		contextPathLine(stdout, messages, "context.label.decisions", report.Knowledge.DecisionsPath)
 		contextPathLine(stdout, messages, "context.label.policies", report.Knowledge.PoliciesPath)
 	}
-	if report.Source != nil {
-		fmt.Fprint(stdout, messages.text("context.source", report.Source.Path))
-		location := messages.text("context.location.outside")
-		if report.Source.InsideWorkspace {
-			location = messages.text("context.location.inside")
-		}
-		fmt.Fprint(stdout, messages.text("context.location", location))
+	for _, repository := range report.Repositories {
+		fmt.Fprint(stdout, messages.text("context.repository", repository.Name, repository.Path))
+		fmt.Fprint(stdout, messages.text("context.location", contextLocation(messages, repository.InsideWorkspace)))
 	}
 	if report.Workflow != nil {
 		fmt.Fprintln(stdout)
@@ -138,6 +136,13 @@ func renderContextPlain(stdout io.Writer, report workspace.ContextReport, messag
 		fmt.Fprint(stdout, messages.text("context.problem", symbol, contextComponent(messages, problem.Component), contextProblemDetail(messages, problem.Code)))
 		fmt.Fprint(stdout, messages.text("context.correction", contextProblemCorrection(messages, problem.Code)))
 	}
+}
+
+func contextLocation(messages localizer, inside bool) string {
+	if inside {
+		return messages.text("context.location.inside")
+	}
+	return messages.text("context.location.outside")
 }
 
 func contextPathLine(output io.Writer, messages localizer, label messageID, path string) {
@@ -178,15 +183,11 @@ func renderContextStyled(stdout io.Writer, report workspace.ContextReport, messa
 		contextStyledField(stdout, messages, "context.label.policies", width, report.Knowledge.PoliciesPath)
 	}
 
-	if report.Source != nil {
+	for _, repository := range report.Repositories {
 		fmt.Fprintln(stdout)
-		fmt.Fprintln(stdout, sectionTitle(stdout, "Source"))
-		fmt.Fprintln(stdout, "  "+alignedField(stdout, messages.text("status.label.path"), width, report.Source.Path))
-		location := messages.text("context.location.outside")
-		if report.Source.InsideWorkspace {
-			location = messages.text("context.location.inside")
-		}
-		fmt.Fprintln(stdout, "  "+alignedField(stdout, messages.text("context.label.location"), width, location))
+		fmt.Fprintln(stdout, sectionTitle(stdout, repository.Name))
+		fmt.Fprintln(stdout, "  "+alignedField(stdout, messages.text("status.label.path"), width, repository.Path))
+		fmt.Fprintln(stdout, "  "+alignedField(stdout, messages.text("context.label.location"), width, contextLocation(messages, repository.InsideWorkspace)))
 	}
 
 	if report.Workflow != nil {

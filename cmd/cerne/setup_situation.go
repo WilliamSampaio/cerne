@@ -23,6 +23,8 @@ type setupSituation struct {
 	Triage               map[string]bool
 	Machine, Local       map[string]map[string]skillinstall.SkillState
 	Pending, ManifestOld bool
+	// Origins são os repositórios com origem ausente ou divergente no manifesto.
+	Origins []workspace.OriginWarning
 }
 
 func readSetupSituation(current, home string, lookup func(string) (string, error)) (setupSituation, error) {
@@ -34,6 +36,9 @@ func readSetupSituation(current, home string, lookup func(string) (string, error
 			state.Context.Workspace.Name = filepath.Base(root)
 		}
 		state.Manifest, _ = os.ReadFile(filepath.Join(state.Root, "knowledge", "cerne.json"))
+		read, validate := originReaders()
+		state.Origins = workspace.OriginWarnings(root, read, validate)
+		state.Pending = state.Pending || len(state.Origins) > 0
 	} else {
 		state.Context = workspace.ContextReport{Problems: []workspace.ContextProblem{{Code: "workspace-not-found", Severity: "error", Component: "workspace"}}}
 	}

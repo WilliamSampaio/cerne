@@ -76,7 +76,7 @@ Escolha com as setas, `j`/`k` ou números. `--plain`, ou `TERM=dumb`, usa listas
 leitores de tela. A triagem precisa do `cerne` no `PATH`. O assistente nunca instala agentes ou ferramentas de
 workflow, inicia um agente, faz commit ou push, nem altera seu código.
 
-## `cerne init <project-name> [--source ... | --clone ...] [--workflow ... [--runtime ...]]`
+## `cerne init <project-name> [--source <pasta> | --clone <origem>] [--workflow ... [--runtime ...]]`
 
 Cria um workspace abaixo do diretório atual. O destino deve estar ausente ou ser um diretório
 regular vazio; links simbólicos e destinos não vazios são recusados. Conteúdo existente nunca é
@@ -91,62 +91,59 @@ em knowledge e sem interação. `--runtime codex|claude` é aceito somente com `
 ele prepara descoberta local para aquela invocação sem persistir o agente. Executável ausente gera
 aviso; falha de um provider executado preserva o workspace base e retorna erro operacional.
 
-`--source` valida e vincula um working tree local existente sem modificá-lo. `--clone` recusa HTTP,
-`git://`, `ext::`, helpers desconhecidos, valores semelhantes a opções, credenciais embutidas,
-query e fragmento antes de executar Git. Autenticação, redirects e filtros de checkout continuam
-sob responsabilidade do Git; o Cerne desabilita prompts controláveis, mas helpers externos ainda
-podem falhar ou agir fora do controle portátil do CLI. O clone não acrescenta depth, branch,
-submódulos, LFS, push ou fetch extra. Qualquer opção de source pode ser combinada com
-`--workflow`; source e clone continuam exclusivos.
+Sem `--source` nem `--clone`, o init cria só o `knowledge`; registre os repositórios de código depois
+com [`cerne link`](#cerne-link-pasta---as-nome---replace).
+
+`--source <pasta>` vincula um working tree local existente, com o nome da pasta, sem modificá-lo.
+`--clone <origem>` clona em `<raiz>/<nome>`, em que o nome é o último trecho da origem sem `.git`. Um
+nome fora da regra, ou `knowledge`, é uso inválido (status `2`) antes de qualquer efeito. `--clone`
+recusa HTTP, `git://`, `ext::`, helpers desconhecidos, entradas parecidas com opções, credenciais
+embutidas, query e fragmento antes de executar o Git. Autenticação, redirecionamentos e filtros de
+checkout seguem o comportamento do Git; o Cerne desabilita prompts controláveis, mas helpers externos
+ainda podem falhar ou agir fora do controle portátil do CLI. O clone não adiciona depth, branch,
+submódulos, LFS, push ou fetch extra. Qualquer das opções pode ser combinada com `--workflow`; as duas
+continuam exclusivas.
+
+Nos dois casos, um remoto `origin` com uma única URL `https` ou `ssh` sem credenciais é gravado no
+manifesto, como faz o `cerne link`. A saída diz que a origem foi registrada e nunca a mostra.
 
 Cada clone iniciado cria antes uma auditoria sanitizada em `knowledge/runs/source-clone.json`.
-Falhas anteriores ao clone revertem a tentativa. Falhas posteriores preservam knowledge e
-auditoria, removem somente o staging privado do Cerne e informam que o workspace ficou incompleto.
-A promoção nunca substitui um source concorrente; se a auditoria final falhar após a promoção, o
-source válido permanece.
+Falha anterior ao clone desfaz a tentativa. Falha posterior preserva knowledge e a auditoria, remove
+somente o staging privado do Cerne e informa workspace incompleto. A promoção nunca substitui uma
+pasta concorrente; se a auditoria final falhar após a promoção, o clone válido permanece.
 
-## `cerne restore <origem-knowledge> [--source <caminho> | --clone <origem-source>] [--use-declared-origins]`
+## `cerne restore <origem-knowledge> [--use-declared-origins]`
 
-Clona knowledge, lê o nome do workspace em `cerne.json` e então clona source no caminho portátil do
-manifesto ou vincula a raiz de um Git local não-bare sem modificá-la. O destino deve estar ausente.
-Layouts existentes, concorrentes, sobrepostos, com symlink, parciais, provider desconhecido ou Git
-não independente são recusados sem substituição. Workflow pronto ou pendente é preservado, nunca
-executado.
+Clona knowledge, lê `cerne.json` e então clona em `<raiz>/<nome>` cada repositório que tem `origin` e
+não tem `path`. Repositórios com `path`, ou sem origem, não são clonados: aparecem no fim com o comando
+`cerne link` que os registra de novo. Todo destino precisa estar ausente. Layouts existentes,
+concorrentes, sobrepostos, com links simbólicos, parciais, com workflow desconhecido ou sem
+independência são recusados e nunca substituídos. Um workflow declarado como pronto ou pendente é
+preservado, mas nunca executado.
 
-Cada tentativa válida inicia antes do Git um registro privado e sanitizado em `~/.cerne/audit`.
-Origens, credenciais, saída Git, argumentos, ambiente e paths absolutos dos repositórios são
-excluídos. Autenticação e redirects continuam sob responsabilidade do Git externo. Falhas revertem
-somente artefatos cuja identidade ainda pertença à tentativa; repetir o comando é a retomada
-suportada, sem `--resume`. Sucesso/ajuda usam stdout e status `0`, falhas operacionais, inclusive
-origem inválida no manifesto, stderr/status `1`, e uso inválido ou origem inválida nos argumentos
-stderr/status `2`. Restore autoriza somente os
-clones informados ou confirmados e não autoriza workflow, agente, push, merge,
-fetch extra, submódulo, instalação, publicação ou deploy.
+Em um terminal, antes do primeiro clone de código, o restore exibe em stderr o nome, a origem e o
+destino de cada repositório e pede confirmação. Só `s`, `sim`, `y` ou `yes` autorizam; qualquer outra
+resposta, fim da entrada ou interrupção no prompt cancela e desfaz. Sem terminal, `--use-declared-origins`
+é obrigatório; sem ele o comando é uso inválido, status `2`, e nenhum repositório é acessado. As antigas
+opções `--source` e `--clone` foram removidas e terminam com status `2` e uma explicação.
 
 ```sh
 cerne restore git@host:org/knowledge.git
 cerne restore git@host:org/knowledge.git --use-declared-origins
-cerne restore ../knowledge.git --clone ../source.git
-cerne restore git@host:org/knowledge.git --source ../source-existente
 ```
 
-Sem `--source` nem `--clone`, o restore usa as origens declaradas no manifesto com
-[`cerne origin set`](#cerne-origin-setunset-nome). Antes do primeiro clone de código, exibe em stderr o
-nome, a origem e o destino de cada repositório e pede confirmação. Somente `s`, `sim`, `y` ou `yes`
-autoriza; qualquer outra resposta, fim da entrada ou interrupção na pergunta cancela e reverte.
+As origens declaradas devem ser `https` ou `ssh` sem credenciais, query ou fragmento. Se algum clone
+falhar, o restore inteiro é desfeito. Um knowledge cujo manifesto usa formato anterior ao 3 é recusado;
+veja a [solução de problemas](troubleshooting.md#o-manifesto-usa-um-formato-antigo).
 
-| Opções | `source` | Adicionais com origem |
-| --- | --- | --- |
-| Nenhuma, em um terminal | Origem declarada, após confirmação | Clonados após a mesma confirmação |
-| Nenhuma, sem terminal | Uso inválido, status `2` | Não acessados |
-| `--use-declared-origins` | Origem declarada, sem pergunta | Clonados |
-| `--source` ou `--clone` | A escolha informada | Não clonados |
-| `--source` ou `--clone`, com `--use-declared-origins` | A escolha informada | Clonados |
-
-Origens declaradas devem ser `https` ou `ssh`, sem credenciais, query ou fragmento. Se um clone falhar,
-toda a restauração é revertida. Os adicionais não obtidos são listados ao final, com o comando
-`cerne link` que os registra novamente. Um knowledge cujo manifesto ainda usa o formato anterior é
-recusado; consulte a [solução de problemas](troubleshooting.md#o-manifesto-usa-o-formato-anterior).
+Cada tentativa válida inicia antes do Git um registro privado e sanitizado em `~/.cerne/audit`.
+Origens, credenciais, saída do Git, argumentos, ambiente e caminhos absolutos de repositórios ficam
+de fora. Autenticação e redirecionamentos do clone seguem o Git. A falha desfaz somente os artefatos
+cuja identidade ainda pertence à tentativa; repetir o comando é a recuperação suportada — não há modo
+de retomada. Sucesso e ajuda usam stdout e status `0`; falhas operacionais, incluindo origem inválida
+no manifesto, usam stderr e status `1`; uso inválido usa stderr e status `2`. O restore autoriza só os
+clones confirmados: nenhum setup de workflow, agente, push, merge, fetch extra, submódulo, instalação,
+publicação ou deploy.
 
 ## `cerne skill install <codex|claude|antigravity> [cerne-context|repo-polish|ponytail] [--global]`
 
@@ -231,12 +228,12 @@ e o Cerne prepara ou atualiza a ponte de descoberta na raiz para o agente local 
 subprocesso real de provider ou integração de agente cria um JSON de auditoria sanitizado em
 `knowledge/runs`; executável ausente e layout pronto sem setup de agente não criam auditoria. Para
 o Codex descobrir a ponte em `.agents/skills`, inicie a sessão na raiz do workspace Cerne, não dentro
-de `source/`.
+de um repositório de código.
 
 ## `cerne context [--json] [--repo <nome>]...`
 
 Localiza o workspace ancestral mais próximo e informa paths canônicos de workspace, knowledge,
-product, specs, decisions, policies, source e workflow declarado. `--json` emite o schema estável
+product, specs, decisions, policies, cada repositório registrado e workflow declarado. `--json` emite o schema estável
 versão 1 para skills e scripts. Relatórios saudáveis ou com avisos retornam `0`; relatórios
 estruturalmente inválidos continuam válidos e retornam `1`; uso inválido retorna `2` em stderr.
 
@@ -250,25 +247,31 @@ cerne context --json
 ```
 
 
-Os repositórios adicionais registrados aparecem em `repositories`, cada um com `name`, `path`,
+Os repositórios registrados aparecem em `repositories`, cada um com `name`, `path`,
 `inside_workspace` e `selected`. Listar não é entregar: por padrão todos vêm com
 `"selected": false`. `--repo <nome>` é repetível e marca como selecionados os repositórios que
 compõem o escopo da tarefa. Um nome não registrado falha o relatório inteiro, sem produzir contexto
-parcial. O campo é omitido quando não há repositórios registrados.
+parcial. O campo é omitido quando não há repositórios registrados. O campo `source` está obsoleto:
+só é preenchido quando o workspace tem exatamente um repositório, e vale `null` nos demais casos. Leia
+`repositories`.
 
 ## `cerne doctor`
 
-Executa dez verificações somente de leitura a partir da raiz: manifesto, diretórios dos dois
-repositórios, independência Git, isolamento de versionamento, caminhos do manifesto, diretórios
-obrigatórios de conhecimento, Git, permissões e versão do manifesto. O comando nunca corrige o
-workspace. Um workflow declarado acrescenta uma verificação para os estados pronto, pendente,
-indisponível, desconhecido, parcial ou com Git aninhado.
+Executa verificações somente de leitura a partir da raiz: leitura e formato do manifesto,
+independência Git, isolamento de versionamento, caminhos do manifesto, diretórios obrigatórios do
+knowledge, Git disponível, permissões e versão do manifesto, mais uma verificação por repositório
+registrado (existe, é a raiz do próprio Git, está na raiz do workspace com o seu nome ou fora do
+workspace, e tem caminho portátil). Um workflow declarado acrescenta uma verificação de estado
+pronto, pendente, indisponível, desconhecido, parcial ou com Git aninhado. Nunca corrige o workspace.
 
 ## `cerne status`
 
-Localiza o workspace ancestral mais próximo a partir do diretório atual e lê os dois repositórios.
+Localiza o workspace ancestral mais próximo a partir do diretório atual e lê o knowledge e cada
+repositório registrado.
 Reconhece árvore limpa ou com alterações, detached HEAD e repositórios sem commits. Não executa
-fetch nem compara com remotos.
+fetch nem compara com remotos. Quando o remoto `origin` de um repositório falta no manifesto ou difere
+dele, o status mostra um aviso em stderr com o comando `cerne link` que o registra; o endereço nunca
+aparece e o manifesto nunca é gravado.
 
 O relatório termina com `Próximo comando:` e o comando sugerido, que nunca é executado:
 `cerne workflow setup` quando o workflow declarado ainda não foi preparado, e `cerne context --json`
@@ -277,70 +280,46 @@ nos demais casos. Usa o mesmo estado de workflow que `cerne context --json` info
 Em um terminal, aparecem só as contagens diferentes de zero, e o próximo passo é voltado a uma pessoa:
 `cerne setup` enquanto houver algo pendente, ou o comando que abre o chat conectado.
 
-## `cerne link <caminho> [--as <nome>] [--replace]`
+## `cerne link <pasta> [--as <nome>] [--replace]`
 
-Vincula como `source` um repositório Git local não-bare com árvore de trabalho. Aceita caminhos
-relativos, absolutos e worktrees válidos. Knowledge e source devem ser distintos e não podem ter
-aninhamento perigoso. Trocar um source já configurado exige `--replace`; vincular o mesmo source
-conclui sem regravar o manifesto. A substituição do manifesto é atômica.
-Trocar o source, ou um adicional, por outro repositório remove a origem declarada do anterior.
+Registra no workspace um repositório Git local não-bare com árvore de trabalho. Aceita caminhos
+relativos, absolutos e worktrees válidos. O nome é o da pasta, ou o valor de `--as`: único no
+workspace sem diferenciar maiúsculas, de 1 a 255 caracteres ASCII começando por letra ou número
+(ponto, hífen e sublinhado permitidos) e diferente de `knowledge`.
 
+Dentro do workspace, a pasta precisa estar na raiz e ter o nome do repositório; o manifesto grava
+então só o nome. Fora do workspace, o local é gravado em `path`, relativo à raiz do workspace sempre
+que a plataforma permitir.
 
-Com `--as <nome>`, o repositório é registrado como um **repositório adicional** do workspace, ao
-lado do `source`, em vez de substituí-lo. O nome é único no workspace, segue a mesma regra do nome
-de projeto (1 a 255 caracteres ASCII, iniciando por letra ou número, com ponto, hífen e sublinhado)
-e não pode ser `source` nem `knowledge`. Registrar o mesmo nome com o mesmo caminho conclui sem
-regravar o manifesto; com caminho diferente exige `--replace`, que preserva a posição da entrada na
-lista. O repositório candidato não pode compartilhar histórico Git com knowledge, com o `source`
-nem com outro repositório já registrado — por isso um worktree de um repositório já registrado é
-recusado. Nenhum arquivo do repositório vinculado é criado, alterado ou removido, e nenhum remoto é
-acessado.
+Se o remoto `origin` for uma única URL `https` ou `ssh` sem credenciais, query ou fragmento, ele é
+gravado como `origin`, para que o `cerne restore` possa clonar o repositório em outra máquina. Quem tem
+acesso ao repositório knowledge pode vê-lo. A saída diz que a origem foi registrada e nunca mostra a
+URL. Um remoto com credenciais, formato não suportado ou mais de uma URL gera um aviso e nada é
+gravado. Vincular de novo o mesmo repositório atualiza a origem; é assim que se registra um remoto
+trocado.
 
-Status 0: registrado, nenhuma alteração ou ajuda. Status 1: falha operacional. Status 2: uso
-inválido.
+Registrar outra pasta com um nome já usado exige `--replace`, que preserva a posição da entrada na
+lista. O candidato não pode compartilhar histórico Git com knowledge nem com outro repositório
+registrado, e por isso um worktree de um repositório registrado é recusado. Só
+`knowledge/cerne.json` muda, de forma atômica; o repositório não é tocado e nenhum remoto é acessado.
+
+Status 0: registrado, sem alteração ou ajuda. Status 1: falha operacional. Status 2: uso inválido.
 
 ## `cerne unlink <nome>`
 
-Remove um repositório adicional do manifesto do workspace. Altera somente `knowledge/cerne.json`:
-não apaga, move nem modifica o repositório no disco, e não acessa remotos. Funciona também sobre um
-vínculo quebrado — é assim que se limpa um registro cujo diretório não existe mais. `source` e
-`knowledge` são recusados, por serem repositórios próprios do workspace; para trocar o source, use
-`cerne link`.
+Remove um repositório do manifesto do workspace. Altera somente `knowledge/cerne.json`: não apaga,
+move nem modifica o repositório no disco, e não acessa remotos. Funciona também sobre um vínculo
+quebrado — é assim que se limpa um registro cujo diretório não existe mais. `knowledge` é recusado.
 
-Status 0: removido ou ajuda. Status 1: nome não registrado, nome reservado ou falha de gravação.
+Status 0: removido ou ajuda. Status 1: nome não registrado, nome reservado ou falha de escrita.
 Status 2: uso inválido.
 
-## `cerne origin <set|unset> <nome>`
+## Comandos removidos: `cerne origin` e `cerne migrate`
 
-Declara ou remove a origem Git de um repositório registrado em `knowledge/cerne.json`, para que o
-`cerne restore` possa cloná-lo em outra máquina. Use `source` para o repositório principal ou o nome de
-um adicional. `set` lê a URL do remoto `origin` na configuração Git local do repositório; ela deve ser
-única, `https` ou `ssh`, sem credenciais, query ou fragmento, e caminhos locais são recusados. `unset`
-não exige que o repositório exista no disco.
-
-A origem fica visível a quem tiver acesso ao repositório knowledge e, depois de um commit, permanece no
-histórico Git mesmo após `unset`. O comando nunca exibe a URL, acessa a rede, altera o repositório ou
-cria commit.
-
-```sh
-cerne origin set source
-cerne origin unset frontend
-```
-
-Status 0: atualizado, nenhuma alteração ou ajuda. Status 1: falha operacional. Status 2: uso inválido.
-
-## `cerne migrate`
-
-Converte o manifesto do workspace atual do formato anterior, com o campo `source` separado, para o
-formato 2, em que todo repositório de código é uma entrada de `repositories`. Altera somente
-`knowledge/cerne.json`, de forma atômica, preservando caminhos, ordem e campos desconhecidos. Os
-repositórios de código não precisam existir no disco, e Git e rede não são usados. Executar de novo não
-altera nada. Revise o resultado e faça commit no repositório knowledge. O Cerne 0.15.1 e anteriores não
-leem o formato 2.
-
-Os demais comandos que leem o manifesto recusam o formato anterior e indicam o `cerne migrate`.
-
-Status 0: convertido, nenhuma alteração ou ajuda. Status 1: falha operacional. Status 2: uso inválido.
+Os dois foram removidos na 0.23.0 e terminam com status 2 e uma explicação. `cerne link`, `cerne init`
+e `cerne restore` agora registram a origem; para atualizá-la, rode `cerne link <pasta>` de novo. Para
+converter um manifesto antigo, reescreva `knowledge/cerne.json` no formato 3 como descrito na
+[solução de problemas](troubleshooting.md#o-manifesto-usa-um-formato-antigo).
 
 ## `cerne triage <install <claude|codex>|uninstall <claude|codex>|on|off|accept|status>`
 
@@ -568,7 +547,7 @@ corresponder ao acesso do passo, mostrado por `cerne pipeline show`.
 | `--task <texto>` ou `--task-file <arquivo>` | Exatamente uma delas, com até 100.000 bytes |
 | `--authorized requested` ou `--authorized accepted` | Obrigatória em `write` e recusada em `read`: você pediu a alteração ou aceitou a proposta |
 | `--demand <id>` | Continua uma demanda, com o id de um resultado anterior; sem ela, começa uma nova |
-| `--repo <nome>` | Repositório do passo: `source` por padrão, ou um repositório adicional |
+| `--repo <nome>` | Repositório do passo; opcional quando o workspace tem exatamente um, obrigatório com dois ou mais (status 2 sem ele) |
 | `--ref <caminho>` | Arquivo ou diretório do knowledge ou do repositório do passo, sem links simbólicos; pode repetir |
 | `--timeout <minutos>` | De 1 a 240; 30 por padrão |
 
@@ -638,10 +617,9 @@ este comando.
 
 Imprime em stdout um script de completion de shell que completa os nomes de subcomando do `cerne`, além
 da segunda palavra de `config` (`set`/`get`/`unset`), `skill` (`install`), `workflow` (`setup`),
-`origin` (`set`/`unset`), `triage` (`install`/`uninstall`/`on`/`off`/`accept`/`status`),
+`triage` (`install`/`uninstall`/`on`/`off`/`accept`/`status`),
 `pipeline` (`list`/`show`/`role`/`validate`), `runtime`
-(`list`/`models`/`set`/`unset`/`add`/`remove`/`block`/`unblock`) e `delegate` (`read`/`write`). Após `origin
-set` ou `origin unset`, sugere apenas `source` (o repositório principal). Também completa um terceiro
+(`list`/`models`/`set`/`unset`/`add`/`remove`/`block`/`unblock`) e `delegate` (`read`/`write`). Também completa um terceiro
 e, quando aplicável, um quarto nível nos demais pontos de vocabulário fechado: `language` depois de
 `config set|get|unset`; o runtime (`codex`/`claude`/`antigravity`) depois de `skill install`, e o nome
 da skill depois disso (dependendo do runtime escolhido — `cerne-context`,

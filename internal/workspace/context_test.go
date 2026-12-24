@@ -90,6 +90,9 @@ func TestContextHealthyFromDescendantAndExternalSource(t *testing.T) {
 	if report.Source == nil || !report.Source.InsideWorkspace || report.Source.Path != filepath.Join(root, "source") {
 		t.Fatalf("source = %#v", report.Source)
 	}
+	if len(report.Repositories) != 1 || report.Repositories[0].Name != "source" || report.Repositories[0].Path != report.Source.Path {
+		t.Fatalf("repositories = %#v", report.Repositories)
+	}
 	if report.Workflow == nil || report.Workflow.State != ContextWorkflowNotDeclared {
 		t.Fatalf("workflow = %#v", report.Workflow)
 	}
@@ -166,7 +169,7 @@ func TestContextRejectsPartialManifestSourceAndWorkflow(t *testing.T) {
 
 	t.Run("future manifest", func(t *testing.T) {
 		root := newContextWorkspace(t, "example", "../source", "")
-		if err := os.WriteFile(filepath.Join(root, "knowledge", "cerne.json"), []byte(`{"name":"other","repositories":[{"name":"source","path":"../source","primary":true}],"version":3,"workflow":{}}`), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(root, "knowledge", "cerne.json"), []byte(`{"name":"other","repositories":[{"name":"source"}],"version":4,"workflow":{}}`), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		report := Context(root, contextResolver)
@@ -175,11 +178,11 @@ func TestContextRejectsPartialManifestSourceAndWorkflow(t *testing.T) {
 		}
 	})
 
-	t.Run("unsafe source", func(t *testing.T) {
+	t.Run("repository containing the workspace", func(t *testing.T) {
 		root := newContextWorkspace(t, "example", "../source", "")
 		writeContextManifest(t, root, "example", "..", "")
 		report := Context(root, contextResolver)
-		if report.Source != nil || !hasContextProblem(report, "source-invalid", "source") {
+		if report.Source != nil || len(report.Repositories) != 0 || !hasContextProblem(report, "repository-invalid", "repository") {
 			t.Fatalf("report = %#v", report)
 		}
 	})
@@ -216,7 +219,7 @@ func TestContextInvalidDirectoryAndWorkflowMatrix(t *testing.T) {
 
 	for _, manifest := range []string{
 		`{"name":`,
-		`{"name":"other","repositories":[{"name":"source","path":"../source","primary":true}],"version":2}`,
+		`{"name":"other","repositories":[{"name":"source"}],"version":3}`,
 	} {
 		t.Run("invalid manifest", func(t *testing.T) {
 			root := newContextWorkspace(t, "example", "../source", "")
@@ -282,6 +285,39 @@ func TestContextInvalidDirectoryAndWorkflowMatrix(t *testing.T) {
 	}
 }
 
+func TestContextListsEveryRepositoryAndFillsSourceOnlyForOne(t *testing.T) {
+	root := newContextWorkspace(t, "example", "", "")
+	report := Context(root, contextResolver)
+	if report.Status != Healthy || report.Source != nil || len(report.Repositories) != 0 {
+		t.Fatalf("sem repositórios = %#v", report)
+	}
+	external := canonical(filepath.Join(filepath.Dir(root), "api"))
+	for _, path := range []string{filepath.Join(root, "app"), external} {
+		if err := os.MkdirAll(path, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	manifest := `{"name":"example","version":3,"repositories":[{"name":"app"},{"name":"api","path":"../api"}]}`
+	if err := os.WriteFile(filepath.Join(root, "knowledge", "cerne.json"), []byte(manifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	report = Context(root, contextResolver)
+	if report.Status != Healthy || report.Source != nil || len(report.Repositories) != 2 {
+		t.Fatalf("dois repositórios = %#v", report)
+	}
+	if app, api := report.Repositories[0], report.Repositories[1]; app.Name != "app" || !app.InsideWorkspace || api.Name != "api" || api.InsideWorkspace || api.Path != external {
+		t.Fatalf("repositories = %#v", report.Repositories)
+	}
+	encoded, err := json.Marshal(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var payload map[string]json.RawMessage
+	if err := json.Unmarshal(encoded, &payload); err != nil || string(payload["source"]) != "null" {
+		t.Fatalf("source no JSON = %s, %v", payload["source"], err)
+	}
+}
+
 func contextResolver(provider string) (WorkflowDefinition, error) {
 	switch provider {
 	case "speckit":
@@ -316,7 +352,16 @@ func writeContextManifest(t *testing.T, root, name, source, provider string) {
 	if provider != "" {
 		workflow = `,"workflow":{"provider":"` + provider + `"}`
 	}
-	content := `{"name":"` + name + `","repositories":[{"name":"source","path":"` + filepath.ToSlash(source) + `","primary":true}],"version":2` + workflow + `}`
+	// "../source" é a pasta <raiz>/source, registrada sem path; outro valor vira o path da entrada.
+	repositories := `[]`
+	switch source {
+	case "":
+	case "../source":
+		repositories = `[{"name":"source"}]`
+	default:
+		repositories = `[{"name":"source","path":"` + filepath.ToSlash(source) + `"}]`
+	}
+	content := `{"name":"` + name + `","repositories":` + repositories + `,"version":3` + workflow + `}`
 	if err := os.WriteFile(filepath.Join(root, "knowledge", "cerne.json"), []byte(content), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -347,8 +392,8 @@ func TestContextRepositoriesAvailableAndSelected(t *testing.T) {
 	})
 
 	registerRepos(t, root,
-		RepositoryEntry{Name: "frontend", Path: "../../frontend"},
-		RepositoryEntry{Name: "infra", Path: "../../infra"},
+		RepositoryEntry{Name: "frontend", Path: "../frontend"},
+		RepositoryEntry{Name: "infra", Path: "../infra"},
 	)
 
 	t.Run("listados como disponiveis sem selecao", func(t *testing.T) {
@@ -382,8 +427,8 @@ func TestContextRepositoriesAvailableAndSelected(t *testing.T) {
 
 	t.Run("entrada quebrada nao interrompe as demais", func(t *testing.T) {
 		registerRepos(t, root,
-			RepositoryEntry{Name: "frontend", Path: "../../frontend"},
-			RepositoryEntry{Name: "sumido", Path: "../../nao-existe"},
+			RepositoryEntry{Name: "frontend", Path: "../frontend"},
+			RepositoryEntry{Name: "sumido", Path: "../nao-existe"},
 		)
 		got := Context(root, nil)
 		if len(got.Repositories) != 1 || got.Repositories[0].Name != "frontend" {

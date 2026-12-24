@@ -5,20 +5,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 )
-
-type LinkRequest struct {
-	SourceInput string
-	Replace     bool
-}
-
-type LinkResult struct {
-	ProjectName    string
-	PreviousSource string
-	NewSource      string
-	Changed        bool
-	OriginRemoved  bool
-}
 
 type LinkRepositoryFacts struct {
 	RequestedPath string
@@ -46,63 +34,10 @@ func (failure LinkFailure) Error() string {
 
 var replaceManifestFile = atomicReplaceFile
 
-func Link(start string, request LinkRequest, inspect LinkGitInspect) (LinkResult, error) {
-	root, manifestPath, data, err := openEditableWorkspace(start)
-	if err != nil {
-		return LinkResult{}, err
-	}
-	if data.WorkflowErr != nil {
-		return LinkResult{}, linkFailure("workflow-invalid", "workflow inválido no manifesto", manifestPath, "corrija o objeto workflow.provider")
-	}
-	if inspect == nil {
-		return LinkResult{}, linkFailure("git-unavailable", "Git indisponível", "", "instale o Git e disponibilize-o no PATH")
-	}
-
-	knowledge := filepath.Join(root, "knowledge")
-	if err := regularDir(knowledge); err != nil {
-		return LinkResult{}, linkFailure("knowledge-missing", "repositório de conhecimento não encontrado", knowledge, "restaure o diretório knowledge")
-	}
-	candidate, err := resolveLinkPath(start, request.SourceInput)
-	if err != nil {
-		return LinkResult{}, err
-	}
-	sourceFacts, err := validLinkRepository(inspect, candidate)
-	if err != nil {
-		return LinkResult{}, err
-	}
-	knowledgeFacts, err := validLinkRepository(inspect, knowledge)
-	if err != nil {
-		return LinkResult{}, linkFailure("knowledge-invalid", "repositório knowledge inválido", knowledge, "inicialize ou restaure knowledge como repositório Git local")
-	}
-	existing := workspaceNamedFacts(inspect, knowledge, knowledgeFacts, data, "")
-	if err := validateRepositorySeparation(candidate, sourceFacts, filterOutSource(existing)); err != nil {
-		return LinkResult{}, err
-	}
-
-	previousPath := canonical(manifestSourcePath(knowledge, data.Source))
-	if linkSameSource(inspect, previousPath, candidate) {
-		return LinkResult{ProjectName: data.Name, PreviousSource: data.Source, NewSource: data.Source, Changed: false}, nil
-	}
-	if !request.Replace {
-		return LinkResult{}, linkFailure("source-already-configured", "outro source já está configurado", previousPath, "execute novamente com --replace para substituir apenas a referência do manifesto")
-	}
-
-	newSource := manifestLinkSource(knowledge, candidate)
-	primary := data.entry(primaryRepositoryName)
-	primary["path"] = rawString(newSource)
-	// A origem declarada pertence ao repositório anterior.
-	_, originRemoved := primary["origin"]
-	delete(primary, "origin")
-	if err := data.save(manifestPath); err != nil {
-		return LinkResult{}, err
-	}
-	return LinkResult{ProjectName: data.Name, PreviousSource: data.Source, NewSource: newSource, Changed: true, OriginRemoved: originRemoved}, nil
-}
-
 func locateLinkWorkspace(start string) (string, string, error) {
 	current, err := filepath.Abs(start)
 	if err != nil {
-		return "", "", linkFailure("workspace-not-found", "workspace Cerne não localizado", start, "crie um workspace com cerne init <nome-do-projeto> ou restaure um com cerne restore <origem-knowledge> --clone <origem-source>")
+		return "", "", linkFailure("workspace-not-found", "workspace Cerne não localizado", start, "crie um workspace com cerne init <nome-do-projeto> ou restaure um com cerne restore <origem-knowledge>")
 	}
 	if info, err := os.Stat(current); err == nil && !info.IsDir() {
 		current = filepath.Dir(current)
@@ -126,7 +61,7 @@ func locateLinkWorkspace(start string) (string, string, error) {
 		path := filepath.Join(candidate, "knowledge", "cerne.json")
 		return "", "", linkFailure("manifest-missing", "manifesto Cerne ausente", path, "restaure knowledge/cerne.json ou execute em outro workspace")
 	}
-	return "", "", linkFailure("workspace-not-found", "workspace Cerne não localizado", start, "crie um workspace com cerne init <nome-do-projeto> ou restaure um com cerne restore <origem-knowledge> --clone <origem-source>")
+	return "", "", linkFailure("workspace-not-found", "workspace Cerne não localizado", start, "crie um workspace com cerne init <nome-do-projeto> ou restaure um com cerne restore <origem-knowledge>")
 }
 
 func resolveLinkPath(start, input string) (string, error) {
@@ -201,21 +136,15 @@ func validateRepositorySeparation(candidate string, candidateFacts LinkRepositor
 	return nil
 }
 
-// workspaceNamedFacts coleta os fatos Git de knowledge, source e dos repositórios adicionais já
-// registrados, pulando entradas cujo caminho não pode mais ser inspecionado — uma entrada quebrada
-// não impede validar o candidato contra as demais.
-func workspaceNamedFacts(inspect LinkGitInspect, knowledge string, knowledgeFacts LinkRepositoryFacts, data editableManifest, skipName string) []namedFacts {
+// workspaceNamedFacts coleta os fatos Git de knowledge e dos repositórios registrados, pulando
+// entradas que não podem ser inspecionadas: uma entrada quebrada não impede validar o candidato.
+func workspaceNamedFacts(inspect LinkGitInspect, root, knowledge string, knowledgeFacts LinkRepositoryFacts, data manifest, skipName string) []namedFacts {
 	existing := []namedFacts{{Name: "knowledge", Path: knowledge, Facts: knowledgeFacts}}
-	if source, err := validateSourcePath(knowledge, data.Source); err == nil {
-		if facts, err := inspect(source); err == nil && facts.HasWorktree && !facts.IsBare {
-			existing = append(existing, namedFacts{Name: "source", Path: canonical(source), Facts: facts})
-		}
-	}
 	for _, entry := range data.Repositories {
-		if entry.Name == skipName {
+		if strings.EqualFold(entry.Name, skipName) {
 			continue
 		}
-		path, err := validateSourcePath(knowledge, entry.Path)
+		path, err := repositoryPath(root, entry)
 		if err != nil {
 			continue
 		}
@@ -242,13 +171,6 @@ func linkSameSource(inspect LinkGitInspect, previous, candidate string) bool {
 	}
 	return samePath(previousFacts.WorktreeRoot, candidateFacts.WorktreeRoot) &&
 		samePath(previousFacts.CommonDir, candidateFacts.CommonDir)
-}
-
-func manifestLinkSource(knowledge, source string) string {
-	if rel, err := filepath.Rel(knowledge, source); err == nil {
-		return filepath.ToSlash(filepath.Clean(rel))
-	}
-	return filepath.Clean(source)
 }
 
 var errManifestChanged = errors.New("manifesto alterado durante a preparação")
@@ -294,20 +216,6 @@ func linkFailure(code, cause, path, correction string) LinkFailure {
 		path = filepath.Clean(path)
 	}
 	return LinkFailure{Code: code, Cause: cause, Path: path, Correction: correction}
-}
-
-// filterOutSource remove o source atual do conjunto de comparação: em `cerne link` ele está sendo
-// substituído, então comparar o candidato contra ele recusaria uma troca legítima. O caso do
-// candidato ser o próprio source já configurado é tratado antes, por linkSameSource.
-func filterOutSource(existing []namedFacts) []namedFacts {
-	filtered := make([]namedFacts, 0, len(existing))
-	for _, entry := range existing {
-		if entry.Name == "source" {
-			continue
-		}
-		filtered = append(filtered, entry)
-	}
-	return filtered
 }
 
 // validateLinkSeparation é o caso de dois repositórios do invariante generalizado, usado por init e

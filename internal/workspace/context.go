@@ -18,14 +18,15 @@ const (
 )
 
 type ContextReport struct {
-	SchemaVersion int                 `json:"schema_version"`
-	Status        Status              `json:"status"`
-	Workspace     *WorkspaceContext   `json:"workspace,omitempty"`
-	Knowledge     *KnowledgeContext   `json:"knowledge,omitempty"`
-	Source        *SourceContext      `json:"source,omitempty"`
-	Repositories  []RepositoryContext `json:"repositories,omitempty"`
-	Workflow      *WorkflowContext    `json:"workflow,omitempty"`
-	Problems      []ContextProblem    `json:"problems"`
+	SchemaVersion int               `json:"schema_version"`
+	Status        Status            `json:"status"`
+	Workspace     *WorkspaceContext `json:"workspace,omitempty"`
+	Knowledge     *KnowledgeContext `json:"knowledge,omitempty"`
+	// Source é obsoleto: preenchido só com exatamente um repositório e null nos demais casos.
+	Source       *SourceContext      `json:"source"`
+	Repositories []RepositoryContext `json:"repositories,omitempty"`
+	Workflow     *WorkflowContext    `json:"workflow,omitempty"`
+	Problems     []ContextProblem    `json:"problems"`
 }
 
 type WorkspaceContext struct {
@@ -48,8 +49,8 @@ type SourceContext struct {
 	InsideWorkspace bool   `json:"inside_workspace"`
 }
 
-// RepositoryContext é um repositório adicional registrado. Listá-lo entrega o roteiro do que
-// existe; Selected marca o escopo efetivamente autorizado para a tarefa (Princípio V, FR-033).
+// RepositoryContext é um repositório registrado. Listá-lo entrega o roteiro do que existe; Selected
+// marca o escopo efetivamente autorizado para a tarefa (Princípio V).
 type RepositoryContext struct {
 	Name            string `json:"name"`
 	Path            string `json:"path"`
@@ -127,8 +128,11 @@ func ContextWithRepositories(start string, selection []string, resolve WorkflowR
 		return finishContext(report)
 	}
 	report.Workspace.Name = data.Name
-	addContextSource(&report, root, knowledge, data.Source)
 	addContextRepositories(&report, root, knowledge, data, selection)
+	if len(data.Repositories) == 1 && len(report.Repositories) == 1 {
+		only := report.Repositories[0]
+		report.Source = &SourceContext{Path: only.Path, InsideWorkspace: only.InsideWorkspace}
+	}
 	addContextWorkflow(&report, knowledge, data, resolve)
 	return finishContext(report)
 }
@@ -195,15 +199,6 @@ func validateContextDirectory(knowledge *KnowledgeContext, problems *[]ContextPr
 	}
 }
 
-func addContextSource(report *ContextReport, root, knowledge, sourceValue string) {
-	source, err := validateSourcePath(knowledge, sourceValue)
-	if err != nil || regularDir(source) != nil || samePath(root, source) || samePath(knowledge, source) || containsPath(knowledge, source) || containsPath(source, knowledge) || containsPath(source, root) {
-		report.Problems = append(report.Problems, contextProblem("source-invalid", "error", "source"))
-		return
-	}
-	report.Source = &SourceContext{Path: canonical(source), InsideWorkspace: containsPath(root, source)}
-}
-
 func addContextRepositories(report *ContextReport, root, knowledge string, data manifest, selection []string) {
 	selected := map[string]bool{}
 	for _, name := range selection {
@@ -221,7 +216,7 @@ func addContextRepositories(report *ContextReport, root, knowledge string, data 
 		}
 	}
 	for _, participant := range registeredRepositories(root, data, nil) {
-		if participant.Broken {
+		if participant.Broken || samePath(participant.Path, knowledge) || containsPath(participant.Path, root) {
 			report.Problems = append(report.Problems, contextProblem("repository-invalid", "error", "repository"))
 			continue
 		}

@@ -33,6 +33,13 @@ func renderSituation(out io.Writer, state setupSituation, pt bool) {
 	case state.Context.Status == workspace.Invalid:
 		rows = append(rows, row{"✗", setupText(pt, "Manifest", "Manifesto"), setupText(pt, "has problems; see cerne doctor", "com problemas; veja cerne doctor")})
 	}
+	for _, origin := range state.Origins {
+		value := setupText(pt, "origin not recorded", "origem não registrada")
+		if origin.State == workspace.OriginStateDiffers {
+			value = setupText(pt, "origin differs from the remote", "origem difere do remoto")
+		}
+		rows = append(rows, row{"!", origin.Name, value})
+	}
 	for _, chat := range chathook.Chats {
 		icon, value := "–", setupText(pt, "not found", "não encontrado")
 		if state.Triage[chat] || state.Tools[chat] {
@@ -135,8 +142,8 @@ func renderSetupSummary(out io.Writer, plan setupPlan, state setupSituation, pt 
 			if slices.Contains(step.args, "--clone") {
 				note(&notes, setupText(pt, "The clone uses the network. As in cerne init --clone, Git does not ask for credentials.", "O clone usa a rede. Como em cerne init --clone, o Git não pede credenciais."))
 			}
-		case "migrate":
-			detail(setupText(pt, "Changes ", "Altera ") + filepath.Join(plan.root, "knowledge", "cerne.json"))
+		case "link":
+			detail(setupText(pt, "Records the origin in ", "Grava a origem em ") + filepath.Join(plan.root, "knowledge", "cerne.json"))
 		case "workflow":
 			detail(setupText(pt, "Adds files to ", "Acrescenta arquivos em ") + filepath.Join(plan.root, "knowledge"))
 			detail(setupText(pt, "Existing documents stay as they are.", "Os documentos existentes continuam como estão."))
@@ -212,8 +219,12 @@ func setupStepDescription(args []string, pt bool) string {
 	switch args[0] {
 	case "init":
 		return setupText(pt, "Create the workspace", "Criar o workspace")
-	case "migrate":
-		return setupText(pt, "Convert the manifest", "Converter o manifesto")
+	case "link":
+		name := filepath.Base(args[1])
+		if len(args) == 4 && args[2] == "--as" {
+			name = args[3]
+		}
+		return setupText(pt, "Record the origin of ", "Registrar a origem de ") + name
 	case "workflow":
 		for i, arg := range args {
 			if arg == "--provider" && i+1 < len(args) {
@@ -237,8 +248,8 @@ func setupStepDescription(args []string, pt bool) string {
 // setupPendingNext shows what the user must do first and reports whether there was something.
 func setupPendingNext(out io.Writer, plan setupPlan, pt bool) bool {
 	switch {
-	case plan.conversionDeclined:
-		fmt.Fprintln(out, nextStep(out, "cerne migrate", setupText(pt, "when you decide to convert the manifest", "quando decidir converter o manifesto")))
+	case plan.manifestOutdated:
+		fmt.Fprintln(out, nextStep(out, "cerne doctor", setupText(pt, "after rewriting knowledge/cerne.json in format 3", "depois de reescrever knowledge/cerne.json no formato 3")))
 	case plan.workflowMissing != "":
 		fmt.Fprintln(out, nextStep(out, "cerne setup", setupText(pt, "after installing ", "depois de instalar ")+workflowName(plan.workflowMissing)))
 	case plan.cerneMissing:

@@ -130,7 +130,7 @@ func SetupWorkflowWithProvider(start string, resolve WorkflowResolver, provider,
 func setupWorkflow(start string, resolve WorkflowResolver, provider, agent string) (WorkflowResult, error) {
 	root, manifestPath, err := locateWorkspace(start)
 	if err != nil {
-		return WorkflowResult{}, workflowFailure("workspace-not-found", "workspace Cerne não localizado", "crie um workspace com cerne init <nome-do-projeto> ou restaure um com cerne restore <origem-knowledge> --clone <origem-source>")
+		return WorkflowResult{}, workflowFailure("workspace-not-found", "workspace Cerne não localizado", "crie um workspace com cerne init <nome-do-projeto> ou restaure um com cerne restore <origem-knowledge>")
 	}
 	initial, readErr := os.ReadFile(manifestPath)
 	data, err := parseManifest(initial)
@@ -153,8 +153,7 @@ func setupWorkflow(start string, resolve WorkflowResolver, provider, agent strin
 		provider = data.WorkflowProvider
 	}
 	knowledge := filepath.Join(root, "knowledge")
-	source, sourceErr := validateSourcePath(knowledge, data.Source)
-	if regularDir(knowledge) != nil || sourceErr != nil || regularDir(source) != nil || samePath(knowledge, source) || containsPath(knowledge, source) || containsPath(source, knowledge) {
+	if regularDir(knowledge) != nil {
 		return WorkflowResult{}, workflowFailure("workspace-invalid", "workspace Cerne inválido", "execute cerne doctor e corrija o workspace antes do setup")
 	}
 	definition, err := resolve(provider)
@@ -174,16 +173,8 @@ func setupWorkflow(start string, resolve WorkflowResolver, provider, agent strin
 		if readErr != nil || !bytes.Equal(current, initial) {
 			return result, workflowFailure("manifest-changed", "manifesto alterado durante a preparação", "preserve a edição e revise a estrutura criada em "+result.LayoutPath)
 		}
-		edit, editErr := readEditableManifest(manifestPath)
-		if editErr != nil {
-			return result, workflowFailure("manifest-update-failed", "manifesto não pode ser atualizado", "verifique knowledge/cerne.json e repita o comando")
-		}
-		current, readErr = os.ReadFile(manifestPath)
-		if readErr != nil || !bytes.Equal(current, initial) {
-			return result, workflowFailure("manifest-changed", "manifesto alterado durante a preparação", "preserve a edição e revise a estrutura criada em "+result.LayoutPath)
-		}
-		edit.raw["workflow"] = json.RawMessage(`{"provider":` + string(rawString(provider)) + `}`)
-		content, encodeErr := edit.encode()
+		data.WorkflowDeclared, data.WorkflowProvider = true, provider
+		content, encodeErr := encodeManifest(data)
 		if encodeErr != nil {
 			return result, workflowFailure("manifest-update-failed", "manifesto não pode ser atualizado", "verifique knowledge/cerne.json e repita o comando")
 		}

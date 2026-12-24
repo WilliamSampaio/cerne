@@ -176,7 +176,7 @@ func TestSetupRefusesChangedManifestBeforeExecution(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	plan := setupPlan{root: root, manifest: before, steps: []setupStep{{dir: root, args: []string{"migrate"}}}}
+	plan := setupPlan{root: root, manifest: before, steps: []setupStep{{dir: root, args: []string{"link", filepath.Join(root, "app")}}}}
 	if err := os.WriteFile(manifest, append(before, '\n'), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -189,33 +189,35 @@ func TestSetupRefusesChangedManifestBeforeExecution(t *testing.T) {
 	}
 }
 
-func TestSetupOldManifestConversionIsFirstAndCanBeDeclined(t *testing.T) {
+const previousFormatManifest = `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true}]}` + "\n"
+
+func TestSetupOldManifestIsReportedWithoutConversion(t *testing.T) {
 	root := initWorkspaceWithCLI(t, buildCLI(t), t.TempDir(), "example")
 	manifest := filepath.Join(root, "knowledge", "cerne.json")
 	if err := os.WriteFile(manifest, []byte(previousFormatManifest), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	home := t.TempDir()
-	state, err := readSetupSituation(root, home, func(string) (string, error) { return "", errors.New("missing") })
+	state, err := readSetupSituation(root, t.TempDir(), func(string) (string, error) { return "", errors.New("missing") })
 	if err != nil || !state.ManifestOld {
 		t.Fatalf("situation = %+v, %v", state, err)
 	}
 	before := snapshotTree(t, root)
-	for _, answer := range []struct {
-		input    string
-		declined bool
-	}{{"n\n", true}, {"y\n\n", false}} {
-		var out bytes.Buffer
-		plan, err := setupQuestions(strings.NewReader(answer.input), &out, true, state, root, false)
-		if err != nil || plan.conversionDeclined != answer.declined {
-			t.Fatalf("plan = %+v, %v; %s", plan, err, out.String())
+	var out bytes.Buffer
+	plan, err := setupQuestions(strings.NewReader("\n\n\n"), &out, true, state, root, false)
+	if err != nil || !plan.manifestOutdated || !strings.Contains(out.String(), "knowledge/cerne.json") {
+		t.Fatalf("plan = %+v, %v; %s", plan, err, out.String())
+	}
+	for _, step := range plan.steps {
+		if step.args[0] == "workflow" || step.args[0] == "link" {
+			t.Fatalf("passo com manifesto antigo: %+v", step)
 		}
-		if !answer.declined && (len(plan.steps) == 0 || plan.steps[0].args[0] != "migrate") {
-			t.Fatalf("first step = %+v", plan.steps)
-		}
-		if after := snapshotTree(t, root); !reflect.DeepEqual(before, after) {
-			t.Fatal("questions changed workspace")
-		}
+	}
+	if after := snapshotTree(t, root); !reflect.DeepEqual(before, after) {
+		t.Fatal("questions changed workspace")
+	}
+	var next bytes.Buffer
+	if !setupPendingNext(&next, plan, true) || !strings.Contains(next.String(), "cerne doctor") {
+		t.Fatalf("próximo passo = %q", next.String())
 	}
 }
 
@@ -223,14 +225,55 @@ func TestSetupContinuesIndependentStepAfterFailure(t *testing.T) {
 	root := initWorkspaceWithCLI(t, buildCLI(t), t.TempDir(), "example")
 	previous := currentDirectory
 	defer func() { currentDirectory = previous }()
+	app := filepath.Join(filepath.Dir(root), "app")
+	if err := os.Rename(createRestoreGitRepository(t, map[string]string{"README.md": "app\n"}), app); err != nil {
+		t.Fatal(err)
+	}
 	plan := setupPlan{root: root, steps: []setupStep{
 		{dir: root, args: []string{"workflow", "setup", "--provider", "invalid"}},
-		{dir: root, args: []string{"migrate"}},
+		{dir: root, args: []string{"link", app}},
 	}}
 	var output bytes.Buffer
 	code := executeSetupPlan(plan, &output, localizer{language: localization.Default}, t.TempDir(), root, false)
-	if code != 1 || !strings.Contains(output.String(), "✗ Prepare invalid") || !strings.Contains(output.String(), "✓ Convert the manifest") || !strings.Contains(output.String(), "continue from what is missing") {
+	if code != 1 || !strings.Contains(output.String(), "✗ Prepare invalid") || !strings.Contains(output.String(), "✓ Record the origin of app") || !strings.Contains(output.String(), "continue from what is missing") {
 		t.Fatalf("result = %d %q", code, output.String())
+	}
+}
+
+func TestSetupPlansLinkForEveryOriginDifference(t *testing.T) {
+	binary := buildCLI(t)
+	parent := t.TempDir()
+	root := initWorkspaceWithCLI(t, binary, parent, "example")
+	outside := filepath.Join(parent, "api-code")
+	if err := os.Mkdir(outside, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	gitOutput(t, outside, "init", "--quiet")
+	if status, _, stderr := executeCLI(t, binary, root, nil, "link", "../api-code", "--as", "api"); status != 0 {
+		t.Fatalf("link: %d %q", status, stderr)
+	}
+	gitOutput(t, outside, "remote", "add", "origin", "https://example.invalid/org/api.git")
+	state, err := readSetupSituation(root, t.TempDir(), func(string) (string, error) { return "", errors.New("missing") })
+	if err != nil || len(state.Origins) != 1 || state.Origins[0].Name != "api" {
+		t.Fatalf("situation = %+v, %v", state.Origins, err)
+	}
+	before := snapshotTree(t, root)
+	var out bytes.Buffer
+	plan, err := setupQuestions(strings.NewReader("\n\n\n"), &out, true, state, root, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, step := range plan.steps {
+		if step.args[0] == "link" {
+			found = len(step.args) == 4 && samePath(step.args[1], outside) && step.args[2] == "--as" && step.args[3] == "api"
+		}
+	}
+	if !found || setupStepDescription(plan.steps[len(plan.steps)-1].args, false) != "Record the origin of api" {
+		t.Fatalf("plan = %+v\n%s", plan.steps, out.String())
+	}
+	if !reflect.DeepEqual(before, snapshotTree(t, root)) {
+		t.Fatal("o plano alterou o workspace")
 	}
 }
 

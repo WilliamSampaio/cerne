@@ -9,7 +9,7 @@ import (
 )
 
 func TestRestoreAuditWindowsUsesProtectedTwoPrincipalDACL(t *testing.T) {
-	audit, _, err := startRestoreAudit(t.TempDir(), SourceClone, nil)
+	audit, _, err := startRestoreAudit(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
