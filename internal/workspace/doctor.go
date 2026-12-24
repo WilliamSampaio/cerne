@@ -340,10 +340,20 @@ func canonical(path string) string {
 	if err != nil {
 		return filepath.Clean(path)
 	}
-	if resolved, err := filepath.EvalSymlinks(abs); err == nil {
-		abs = resolved
+	abs = filepath.Clean(abs)
+	// Resolve o ancestral existente mais próximo e acrescenta o resto, para que um caminho ainda
+	// inexistente compare igual aos já resolvidos (nomes curtos no Windows, /var no macOS).
+	rest := ""
+	for current := abs; ; current = filepath.Dir(current) {
+		if resolved, err := filepath.EvalSymlinks(current); err == nil {
+			return filepath.Join(resolved, rest)
+		}
+		parent := filepath.Dir(current)
+		if parent == current {
+			return abs
+		}
+		rest = filepath.Join(filepath.Base(current), rest)
 	}
-	return filepath.Clean(abs)
 }
 
 func samePath(left, right string) bool {

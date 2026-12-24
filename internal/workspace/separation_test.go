@@ -100,3 +100,17 @@ func TestValidateRepositorySeparationOverSet(t *testing.T) {
 		}
 	})
 }
+
+func TestCanonicalResolvesMissingChildThroughExistingAncestor(t *testing.T) {
+	real := t.TempDir()
+	link := filepath.Join(t.TempDir(), "alias")
+	if err := os.Symlink(real, link); err != nil {
+		t.Skip("symlink indisponível")
+	}
+	if got, want := canonical(filepath.Join(link, "missing", "child")), filepath.Join(canonical(real), "missing", "child"); got != want {
+		t.Fatalf("canonical = %q, quer %q", got, want)
+	}
+	if !containsPath(link, filepath.Join(link, "missing")) {
+		t.Fatal("filho inexistente fora do pai")
+	}
+}
