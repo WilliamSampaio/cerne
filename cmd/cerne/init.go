@@ -33,13 +33,14 @@ Knowledge:
   e os primeiros comandos seguros para inspecionar o workspace, usando o idioma
   efetivo da invocação.
 
-Source:
-  Sem flag, cria source como repositório Git vazio. --source vincula a raiz de
-  um working tree Git local non-bare, resolvido a partir do diretório atual,
-  sem criar source interno nem alterar o repositório informado. --clone aceita
-  path local, file, HTTPS ou SSH, inclusive SCP-like, e cria remoto origin.
-  --source e --clone são exclusivos; --workflow pode acompanhar qualquer modo.
-  As opções ficam após o nome e combinações aceitam qualquer ordem.
+Repositório:
+  Sem flag, cria só o knowledge. --source vincula a raiz de um working tree Git
+  local non-bare, resolvido a partir do diretório atual, com o nome da pasta e
+  o caminho dela em path, sem alterá-lo. --clone aceita path local, file, HTTPS
+  ou SSH, inclusive SCP-like, e clona em <raiz>/<nome>, com o nome tirado do
+  último segmento da origem sem .git. Uma origem https ou ssh sem credenciais é
+  gravada no manifesto. --source e --clone são exclusivos; --workflow pode
+  acompanhar qualquer modo. As opções ficam após o nome, em qualquer ordem.
 
 Clone:
   HTTP, git://, ext::, helpers desconhecidos, opções, credenciais embutidas,
@@ -70,9 +71,10 @@ Saídas:
   Status 0: sucesso ou ajuda; 1: falha operacional; 2: uso ou nome inválido.
 
 Erros:
-  Status 1 após o clone pode preservar um source já promovido se a auditoria
-  final falhar; um source concorrente nunca é substituído. Consulte a correção
-  exibida e knowledge/runs/source-clone.json antes de remover ou vincular source.
+  Status 1 após o clone pode preservar um repositório já promovido se a
+  auditoria final falhar; uma pasta concorrente nunca é substituída. Consulte a
+  correção exibida e knowledge/runs/source-clone.json antes de remover ou
+  vincular o repositório.
 
 Exemplos:
   cerne init exemplo
@@ -119,6 +121,10 @@ func runInit(args []string, stdout, stderr io.Writer, messages localizer) int {
 		if err != nil {
 			return initUsageError(stderr, messages, "init.invalid-clone-origin")
 		}
+		repositoryName := workspace.RepositoryNameFromOrigin(parsed.SourceValue)
+		if workspace.ValidateName(repositoryName) != nil || strings.EqualFold(repositoryName, "knowledge") {
+			return initUsageError(stderr, messages, "init.invalid-repository-name")
+		}
 	}
 
 	initRepository, err := gitexec.Find()
@@ -139,7 +145,8 @@ func runInit(args []string, stdout, stderr io.Writer, messages localizer) int {
 			fmt.Fprint(stderr, messages.text("common.git"))
 			return 1
 		}
-		request := workspace.SourceInitRequest{Mode: parsed.SourceMode, Input: parsed.SourceValue}
+		read, validate := originReaders()
+		request := workspace.SourceInitRequest{Mode: parsed.SourceMode, Input: parsed.SourceValue, ReadOrigin: read, ValidateOrigin: validate}
 		var clone workspace.CloneSource
 		if parsed.SourceMode == workspace.SourceClone {
 			clone, err = gitexec.FindClone()
@@ -164,10 +171,11 @@ func runInit(args []string, stdout, stderr io.Writer, messages localizer) int {
 		}
 		fmt.Fprint(stdout, messages.text("init.result.knowledge", result.Name, result.KnowledgePath))
 		if result.SourceMode == workspace.SourceLocal {
-			fmt.Fprint(stdout, messages.text("init.source.linked", result.SourcePath))
+			fmt.Fprint(stdout, messages.text("init.repository.linked", result.RepositoryName, result.RepositoryPath))
 		} else {
-			fmt.Fprint(stdout, messages.text("init.source.cloned", result.SourcePath))
+			fmt.Fprint(stdout, messages.text("init.repository.cloned", result.RepositoryName, result.RepositoryPath))
 		}
+		renderOriginOutcome(stdout, stderr, messages, result.RepositoryName, result.Origin)
 		if parsed.Workflow != "" {
 			fmt.Fprint(stdout, messages.text("init.workflow.result", parsed.Workflow, workflowState(messages, workflow.State)))
 			if parsed.Runtime != "" && workflow.State != workspace.WorkflowPending {
@@ -195,7 +203,7 @@ func runInit(args []string, stdout, stderr io.Writer, messages localizer) int {
 			fmt.Fprint(stderr, messages.text("init.workflow.correction", parsed.Workflow, workflowSetupCommand(parsed.Runtime), filepath.Dir(result.KnowledgePath)))
 			return 1
 		}
-		fmt.Fprint(stdout, messages.text("init.result.workflow", result.Name, result.KnowledgePath, result.SourcePath, parsed.Workflow, workflowState(messages, workflow.State)))
+		fmt.Fprint(stdout, messages.text("init.result.workflow", result.Name, result.KnowledgePath, parsed.Workflow, workflowState(messages, workflow.State)))
 		if parsed.Runtime != "" && workflow.State != workspace.WorkflowPending {
 			fmt.Fprint(stdout, messages.text("agent.discovery", parsed.Runtime))
 		}
@@ -216,7 +224,7 @@ func runInit(args []string, stdout, stderr io.Writer, messages localizer) int {
 		return 1
 	}
 
-	fmt.Fprint(stdout, messages.text("init.result", result.Name, result.KnowledgePath, result.SourcePath))
+	fmt.Fprint(stdout, messages.text("init.result.knowledge", result.Name, result.KnowledgePath))
 	return 0
 }
 

@@ -173,7 +173,7 @@ Options:
   --authorized  Only for write: the user asked for the change (requested) or
                 accepted the proposal (accepted)
   --demand   Continues a request, using the id from an earlier result
-  --repo     Repository of the stage; source by default
+  --repo     Repository of the stage; the only one by default
   --ref      File or directory from knowledge or the repository; may repeat
   --timeout  From 1 to 240 minutes; 30 by default
 
@@ -207,12 +207,14 @@ Usage:
   cerne context --help
 
 Location:
-  Finds the nearest ancestor workspace. An external source does not perform
+  Finds the nearest ancestor workspace. An external repository does not perform
   reverse workspace discovery.
 
 Report:
-  Reports workspace, knowledge, collections, source, and workflow without reading
-  content. --json uses stable schema_version 1 for automation.
+  Reports workspace, knowledge, collections, repositories, and workflow without
+  reading content. --json uses stable schema_version 1 for automation;
+  repositories lists every repository and source is deprecated, filled only
+  when there is exactly one.
 
 Output:
   Reports and help use stdout. Invalid usage uses stderr.
@@ -230,25 +232,21 @@ Examples:
 
 Usage:
   cerne restore <knowledge-origin> [--use-declared-origins]
-  cerne restore <knowledge-origin> --clone <source-origin> [--use-declared-origins]
-  cerne restore <knowledge-origin> --source <local-path> [--use-declared-origins]
   cerne restore --help
 
 Behavior:
-  Knowledge is always cloned. --clone also clones source; --source links the root
-  of an existing local Git working tree without copying or changing it. The name
-  and portable source path are read from knowledge/cerne.json.
+  Clones knowledge and reads the workspace name from knowledge/cerne.json. Then
+  clones into <root>/<name> every repository that has an origin and no path.
 
-Declared origins:
-  Without --clone or --source, uses the origins declared in the manifest with
-  cerne origin set. Shows each repository's name, origin, and destination and
-  asks for confirmation before cloning. Answer y or yes (s or sim) to authorize;
-  any other answer cancels and rolls back the restore.
-  --use-declared-origins authorizes these origins in advance, without a prompt.
-  Without --clone or --source, the flag is required when the input is not a
-  terminal. With --clone or --source, the given choice applies to source, and
-  the flag authorizes only the other repositories. Repositories that were not
-  obtained are listed at the end.
+Confirmation:
+  Shows each repository's name, origin, and destination and asks for
+  confirmation before cloning. Answer y or yes (s or sim) to authorize; any other
+  answer cancels and rolls back the restore. --use-declared-origins authorizes in
+  advance, without a prompt, and is required when the input is not a terminal.
+
+Repositories not obtained:
+  Those without an origin or with a path outside the workspace are listed at the
+  end. Obtain each one and link it with cerne link.
 
 Safety:
   The destination must be absent and is never replaced. Restore uses private
@@ -266,8 +264,7 @@ Effects:
 
 Examples:
   cerne restore git@host:org/knowledge.git
-  cerne restore git@host:org/knowledge.git --clone git@host:org/source.git
-  cerne restore ../knowledge.git --source ../existing-source
+  cerne restore git@host:org/knowledge.git --use-declared-origins
 `,
 	messageInitHelp: `Initializes a Cerne workspace with independent Git repositories.
 
@@ -290,11 +287,14 @@ Knowledge:
   first safe commands for inspecting the workspace, using the invocation's
   effective language.
 
-Source:
-  Without a flag, creates source as an empty Git repository. --source links the
-  root of a local non-bare working tree. --clone accepts local paths, file, HTTPS,
-  SSH, and SCP-like origins and creates remote origin. --source and --clone are
-  mutually exclusive; --workflow may be used with any mode.
+Repository:
+  Without a flag, creates only knowledge. --source links the root of a local
+  non-bare working tree, named after its folder and recorded in path. --clone
+  accepts local paths, file, HTTPS, SSH, and SCP-like origins and clones into
+  <root>/<name>, with the name taken from the last segment of the origin without
+  .git. An https or ssh origin without credentials is recorded in the manifest.
+  --source and --clone are mutually exclusive; --workflow may be used with any
+  mode.
 
 Clone:
   HTTP, git://, ext::, unknown helpers, options, embedded credentials, queries,
@@ -318,9 +318,9 @@ Output:
   Status 0: success or help; 1: operational failure; 2: invalid usage or name.
 
 Errors:
-  A status 1 after clone can preserve a promoted source if final audit fails.
-  Inspect the displayed correction and knowledge/runs/source-clone.json before
-  removing or linking source.
+  A status 1 after clone can preserve a promoted repository if final audit
+  fails. Inspect the displayed correction and knowledge/runs/source-clone.json
+  before removing or linking the repository.
 
 Examples:
   cerne init example
@@ -351,7 +351,7 @@ Output:
 
 Effects:
   Records attempts in knowledge/runs. Does not install agents or switch providers,
-  alter source, or authorize network, remote Git, or credentials.
+  alter repositories, or authorize network, remote Git, or credentials.
 
 Examples:
   cerne workflow setup
@@ -368,14 +368,15 @@ Root:
   The current directory is treated as the workspace root.
 
 Checks:
-  Manifest; knowledge and source repositories; Git independence; versioning
+  Manifest; knowledge and each repository; Git independence; versioning
   isolation; manifest paths; required directories; Git; permissions; manifest
   version; and, when declared, workflow provider, layout, and availability.
 
 Manifest:
-  Only format 2 is accepted. A manifest without version, or with version 1, uses
-  the previous format: run cerne migrate. A valid name that differs from the root
-  name is a warning.
+  Only format 3 is accepted. A manifest without version, or with version 1 or 2,
+  uses a previous format: rewrite it in format 3 (see the troubleshooting guide).
+  Unknown fields and primary are refused by name. A valid name that differs from
+  the root name is a warning, and so is an absolute path.
 
 Symbols and summaries:
   ✓ passed
@@ -423,85 +424,20 @@ Effects:
 Example:
   cerne status
 `,
-	messageMigrateHelp: `Converts the current workspace manifest to format 2.
-
-Usage:
-  cerne migrate
-  cerne migrate --help
-
-Format 2:
-  Every code repository lives in repositories. The former source field becomes
-  the entry named source, marked with "primary": true.
-
-Behavior:
-  Finds the nearest ancestor workspace through knowledge/cerne.json. Preserves
-  paths, order, and unknown fields. Code repositories do not need to exist on
-  disk. A manifest that is already converted is not changed.
-
-Effects:
-  Changes only knowledge/cerne.json, atomically. Does not use Git or the network
-  and creates no commit. Review and commit it in the knowledge repository.
-
-Compatibility:
-  Cerne versions up to 0.15.1 cannot read format 2.
-
-Output:
-  Success and help use stdout. Invalid usage and failures use stderr.
-  Status 0: converted, unchanged, or help; 1: operational failure;
-  2: invalid usage.
-
-Example:
-  cerne migrate
-`,
-	messageOriginHelp: `Declares or removes a repository's Git origin in the manifest.
-
-Usage:
-  cerne origin set <name>
-  cerne origin unset <name>
-  cerne origin --help
-
-Name:
-  source, for the primary repository, or the name of an additional repository
-  listed by cerne status.
-
-Origin:
-  set reads the URL of the origin remote from the repository's local Git
-  configuration and stores it in knowledge/cerne.json for cerne restore. Accepts
-  https and ssh without credentials, query, or fragment. Local paths are refused.
-
-Privacy:
-  The origin is visible to anyone with access to the knowledge repository and,
-  once committed, stays in its Git history even after unset. The command output
-  never shows the URL.
-
-Effects:
-  Changes only knowledge/cerne.json. Does not access the network, change the
-  repository, or create a commit.
-
-Output:
-  Success and help use stdout. Invalid usage and failures use stderr.
-  Status 0: updated, unchanged, or help; 1: operational failure;
-  2: invalid usage.
-
-Examples:
-  cerne origin set source
-  cerne origin unset frontend
-`,
-	messageUnlinkHelp: `Removes an additional repository from the current Cerne workspace.
+	messageUnlinkHelp: `Removes a repository from the current Cerne workspace.
 
 Usage:
   cerne unlink <name>
   cerne unlink --help
 
 Name:
-  The name of a registered additional repository, as listed by cerne status,
-  cerne doctor and cerne context. source and knowledge are not accepted: they
-  are workspace-owned repositories.
+  Name of a registered repository, as listed by cerne status, cerne doctor, and
+  cerne context.
 
 Effects:
-  Changes only knowledge/cerne.json. Does not delete, move or modify the
+  Changes only knowledge/cerne.json. Does not delete, move, or modify the
   repository on disk, and does not access remotes. Also works on a broken link,
-  which is how a registration whose directory is gone is cleaned up.
+  which is how a registration whose directory no longer exists is cleaned up.
 
 Output:
   Success and help use stdout. Invalid usage and failures use stderr.
@@ -510,44 +446,50 @@ Output:
 Example:
   cerne unlink frontend
 `,
-	messageLinkHelp: `Links an existing local Git repository as the current Cerne workspace source.
+	messageLinkHelp: `Links a local Git repository to the current Cerne workspace.
 
 Usage:
-  cerne link <path>
-  cerne link <path> --replace
-  cerne link <path> --as <name>
-  cerne link <path> --as <name> --replace
+  cerne link <folder>
+  cerne link <folder> --as <name>
+  cerne link <folder> [--as <name>] --replace
   cerne link --help
 
-Path:
-  May be relative or absolute and must identify the root of a local Git working
-  tree. Valid worktrees are accepted as long as they share no Git history with
-  another workspace repository; bare repositories are not.
+Folder:
+  Relative to the current directory or absolute. Must be the root of a local Git
+  working tree; bare repositories are not accepted.
 
-Additional repositories:
-  With --as <name>, the repository is registered as an additional workspace
-  repository alongside the source; it does not replace the source. The name is
-  unique in the workspace, cannot be source or knowledge, and is used by status,
-  doctor, context and cerne unlink.
+Name:
+  The folder name, or the value of --as. Unique in the workspace, ignoring case,
+  and different from knowledge. Used by status, doctor, context, delegate
+  --repo, and cerne unlink.
+
+Location:
+  Inside the workspace, the folder must be at the root and have the repository
+  name. Outside it, the folder is recorded in path, relative to the workspace
+  root when possible.
+
+Origin:
+  If the origin remote is https or ssh without credentials, it is recorded in the
+  manifest for cerne restore. Output never shows the address. Linking the same
+  repository again updates the origin.
 
 Replacement:
-  Replacing an existing source requires --replace. Cerne changes only
-  knowledge/cerne.json and does not alter either repository. Switching to another
-  repository removes the declared origin of the previous one.
+  If another repository already uses the name, replacing it requires --replace.
+  Cerne changes only knowledge/cerne.json and touches neither folder.
 
 Output:
   Success and help use stdout. Invalid usage and failures use stderr.
   Status 0: updated, unchanged, or help; 1: operational failure; 2: invalid usage.
 
 Effects:
-  Reads local workspace and Git metadata. Does not copy, move, delete, checkout,
-  reset, add, commit, clean, fetch, pull, push, access remotes or credentials.
+  Reads the workspace and local Git metadata. Does not copy, move, delete,
+  checkout, commit, fetch, pull, push, or access remotes or credentials.
 
 Examples:
-  cerne link ../existing-application --replace
-  cerne link ../app-frontend --as frontend
+  cerne link app
+  cerne link ../../clients/api --as client-api
 `,
-	messageGlobalHelp: `Cerne manages workspaces with independent Git repositories for knowledge and source code.
+	messageGlobalHelp: `Cerne manages workspaces with independent Git repositories for knowledge and code.
 
 Usage:
   cerne [--lang <en|pt-BR>] <command> [arguments]
@@ -562,10 +504,8 @@ Getting started:
 Workspace and repositories:
   init        Creates a Cerne workspace
   restore     Restores an existing Cerne workspace
-  link        Links a local Git repository as source
-  unlink      Removes an additional repository from the workspace
-  origin      Declares or removes a repository's Git origin
-  migrate     Converts the manifest to the current format
+  link        Links a local Git repository to the workspace
+  unlink      Removes a repository from the workspace
   workflow    Initializes the workflow declared by the workspace
 
 Chat and agents:
@@ -621,6 +561,12 @@ Precedence:
 	messageConfigInvalid:                                      "error: invalid language configuration\ncorrection: use cerne --lang en config set language <en|pt-BR> to repair it\n",
 	messageConfigWrite:                                        "error: could not update the user configuration\ncorrection: check the permissions of ~/.cerne and try again\n",
 	messageHomeUnavailable:                                    "error: could not locate the home directory\ncorrection: configure an accessible home directory\n",
+	"command.removed.origin":                                  "error: cerne origin was removed\ncorrection: link, init and restore now record the origin; run cerne link <folder> to update it\n",
+	"command.removed.migrate":                                 "error: cerne migrate was removed\ncorrection: rewrite knowledge/cerne.json in format 3; see the troubleshooting guide\n",
+	"origin.warning.missing":                                  "warning: repository %s: origin not recorded in the manifest\ncorrection: run cerne link %s\n",
+	"origin.warning.differs":                                  "warning: repository %s: recorded origin differs from the current remote\ncorrection: run cerne link %s\n",
+	"origin.recorded":                                         "Origin recorded for %s.\n",
+	"origin.refused":                                          "warning: the origin remote of %s was not recorded because it has credentials, an unsupported format, or more than one URL\n",
 	"skill.retired.cerne-git-workflow":                        "error: the cerne-git-workflow skill was discontinued\ncorrection: ask the agent for Git operations directly\n",
 	"skill.retired.cerne-product-discovery":                   "error: the cerne-product-discovery skill was discontinued\ncorrection: evaluate ideas with the council or with speckit-clarify\n",
 	"skill.usage":                                             "error: invalid argument\nusage: cerne skill install <codex|claude|antigravity> [cerne-context|repo-polish|ponytail] [--global]\n",
@@ -661,7 +607,7 @@ Precedence:
 	"context.status":                                          "Status: %s\n",
 	"context.root":                                            "Root: %s\n",
 	"context.knowledge":                                       "\nKnowledge: %s\n",
-	"context.source":                                          "\nSource: %s\n",
+	"context.repository":                                      "\nRepository %s: %s\n",
 	"context.location":                                        "Location: %s\n",
 	"context.workflow.not-declared":                           "Workflow: not declared\n",
 	"context.workflow":                                        "Workflow: %s (%s)\n",
@@ -684,21 +630,23 @@ Precedence:
 	"context.workflow.unknown-provider":                       "unknown provider",
 	"context.component.workspace":                             "Workspace",
 	"context.component.manifest":                              "Manifest",
+	"context.component.repository":                            "Repository",
+	"context.problem.repository-unknown.detail":               "not registered in the manifest",
+	"context.problem.repository-unknown.correction":           "use a name listed by cerne status",
+	"context.problem.repository-invalid.detail":               "missing, unsafe, or overlapping knowledge",
+	"context.problem.repository-invalid.correction":           "restore the folder or fix the entry with cerne link",
 	"context.component.knowledge":                             "Knowledge",
-	"context.component.source":                                "Source",
 	"context.component.workflow":                              "Workflow",
 	"context.problem.workspace-not-found.detail":              "not found",
-	"context.problem.workspace-not-found.correction":          "create a workspace with cerne init <project-name> or restore one with cerne restore <knowledge-origin> --clone <source-origin>",
+	"context.problem.workspace-not-found.correction":          "create a workspace with cerne init <project-name> or restore one with cerne restore <knowledge-origin>",
 	"context.problem.manifest-invalid.detail":                 "missing or invalid",
 	"context.problem.manifest-invalid.correction":             "repair or restore knowledge/cerne.json",
 	"context.problem.manifest-outdated.detail":                "previous format",
-	"context.problem.manifest-outdated.correction":            "run cerne migrate to convert knowledge/cerne.json",
+	"context.problem.manifest-outdated.correction":            "rewrite knowledge/cerne.json in format 3; see the troubleshooting guide",
 	"context.problem.manifest-version-unsupported.detail":     "unsupported version",
 	"context.problem.manifest-version-unsupported.correction": "use a compatible Cerne version",
 	"context.problem.knowledge-invalid.detail":                "missing or unsafe",
 	"context.problem.knowledge-invalid.correction":            "restore the knowledge directory",
-	"context.problem.source-invalid.detail":                   "missing or unsafe",
-	"context.problem.source-invalid.correction":               "correct the source path in the manifest",
 	"context.problem.required-directory-invalid.detail":       "required directory missing or invalid",
 	"context.problem.required-directory-invalid.correction":   "restore the directory identified by the component",
 	"context.problem.workflow-pending.detail":                 "pending",
@@ -731,40 +679,27 @@ Effects:
   Read-only. Does not require an initialized workspace and does not read or
   write any file.
 `,
-	"command.missing":                          "error: provide a command\nusage: cerne <setup|init|restore|doctor|status|link|unlink|origin|migrate|workflow|context|skill|triage|pipeline|runtime|delegate|config|completion|uninstall>\n",
-	"command.unknown":                          "error: unknown command\nusage: cerne <setup|init|restore|doctor|status|link|unlink|origin|migrate|workflow|context|skill|triage|pipeline|runtime|delegate|config|completion|uninstall>\n",
+	"command.missing":                          "error: provide a command\nusage: cerne <setup|init|restore|doctor|status|link|unlink|workflow|context|skill|triage|pipeline|runtime|delegate|config|completion|uninstall>\n",
+	"command.unknown":                          "error: unknown command\nusage: cerne <setup|init|restore|doctor|status|link|unlink|workflow|context|skill|triage|pipeline|runtime|delegate|config|completion|uninstall>\n",
 	"completion.desc.uninstall":                "Removes Cerne from this computer",
 	"completion.desc.setup":                    "Guides workspace and chat setup",
 	"completion.desc.setup.plain":              "Uses numbered choices",
 	"common.cwd":                               "error: could not get the current directory\ncorrection: run the command in an accessible directory\n",
 	"common.git":                               "error: Git is unavailable\ncorrection: install Git and make it available in PATH\n",
 	"common.home":                              "error: could not locate the home directory\ncorrection: configure an accessible home directory\n",
-	"restore.usage":                            "usage: cerne restore <knowledge-origin> [--source <path> | --clone <source-origin>] [--use-declared-origins]\n",
-	"restore.authorization-required":           "error: the input is not a terminal and the restore was not authorized\ncorrection: provide --use-declared-origins to use the manifest origins, or --clone or --source\n",
+	"restore.usage":                            "usage: cerne restore <knowledge-origin> [--use-declared-origins]\n",
+	"restore.authorization-required":           "error: the input is not a terminal and the restore was not authorized\ncorrection: provide --use-declared-origins to clone the repositories declared in the manifest\n",
+	"restore.flag-removed":                     "error: %s was removed from cerne restore\ncorrection: restore clones every repository with an origin; link the others afterwards with cerne link <folder>\n",
 	"restore.plan":                             "Repositories declared in %s:\n",
 	"restore.confirm":                          "Clone these repositories? [y/N] ",
 	"restore.repository.cloned":                "Cloned repository: %s (%s)\n",
-	"restore.repository.missing":               "Repository not obtained: %s (%s)\n  Correction: obtain the repository and run cerne link <path> --as %s --replace\n",
-	"migrate.usage":                            "error: invalid argument\nusage: cerne migrate\n",
-	"migrate.converted":                        "Manifest converted to format 2.\nReview and commit cerne.json in the knowledge repository.\n",
-	"origin.usage":                             "error: invalid argument\nusage: cerne origin <set|unset> <name>\n",
-	"origin.set":                               "Declared origin: %s\nWarning: the origin is visible to anyone with access to knowledge and stays in its Git history once committed.\n",
-	"origin.unset":                             "Removed origin: %s\nWarning: the knowledge Git history is not rewritten.\n",
+	"restore.repository.missing":               "Repository not obtained: %s\n  Correction: obtain the repository and run cerne link <folder>\n",
 	"manifest.failure.default":                 "error: could not update the manifest\ncorrection: check the workspace and try again\n",
 	"link.origin-removed":                      "Declared origin of the previous repository removed.\n",
-	"completion.desc.origin":                   "Declares or removes a repository's Git origin",
-	"completion.desc.origin.set":               "Declares the origin from the origin remote",
-	"completion.desc.origin.unset":             "Removes the declared origin",
-	"completion.desc.origin.source":            "Main repository",
-	"completion.desc.migrate":                  "Converts the manifest to the current format",
 	"restore.invalid-argument":                 "error: invalid argument\n",
 	"restore.invalid-knowledge-origin":         "error: invalid knowledge origin\n",
-	"restore.invalid-source-origin":            "error: invalid source clone origin\n",
 	"restore.failure.default":                  "error: could not restore the workspace\ncorrection: inspect the audit and try again\n",
 	"restore.result":                           "Restored workspace %q.\nKnowledge: %s\n",
-	"restore.source.cloned":                    "Cloned source: %s\n",
-	"restore.source.linked":                    "Linked source: %s\n",
-	"restore.manifest.changed":                 "Manifest: source reference updated.\n",
 	"init.usage":                               "usage: cerne init <project-name> [--source <path> | --clone <origin>] [--workflow <speckit|openspec> [--runtime <codex|claude>]]\n",
 	"init.agent-deprecated":                    "warning: --agent is deprecated; use --runtime %s instead\n",
 	"init.invalid-argument":                    "error: invalid argument\n",
@@ -775,12 +710,12 @@ Effects:
 	"init.failure.default":                     "error: could not create the workspace\ncorrection: check permissions and try again\n",
 	"init.workflow.failure":                    "error: could not initialize workflow %s: %s\n",
 	"init.workflow.correction":                 "correction: repair or update %s and run %q inside %s\n",
-	"init.result":                              "Created workspace %q.\nKnowledge: %s\nSource: %s\n",
+	"init.repository.linked":                   "Linked repository %s: %s\n",
+	"init.repository.cloned":                   "Cloned repository %s: %s\n",
+	"init.invalid-repository-name":             "error: the repository name taken from the clone origin is invalid or reserved\n",
 	"init.result.knowledge":                    "Created workspace %q.\nKnowledge: %s\n",
-	"init.source.linked":                       "Linked source: %s\n",
-	"init.source.cloned":                       "Cloned source: %s\n",
 	"init.workflow.result":                     "Workflow: %s\nSetup: %s\n",
-	"init.result.workflow":                     "Created workspace %q.\nKnowledge: %s\nSource: %s\nWorkflow: %s\nSetup: %s\n",
+	"init.result.workflow":                     "Created workspace %q.\nKnowledge: %s\nWorkflow: %s\nSetup: %s\n",
 	"workflow.state.configured":                "completed",
 	"workflow.state.pending":                   "pending",
 	"agent.discovery":                          "Agent: %s\nDiscovery: ready\n",
@@ -815,7 +750,6 @@ Effects:
 	"status.untracked":                         "  Untracked: %d\n",
 	"status.next":                              "Next command: %s\n",
 	"status.repository.knowledge":              "Knowledge",
-	"status.repository.source":                 "Source",
 	"status.label.path":                        "Path",
 	"status.label.branch":                      "Branch",
 	"status.label.commit":                      "Commit",
@@ -838,7 +772,7 @@ Effects:
 	"completion.desc.doctor":                   "Validates workspace structure and safety",
 	"completion.desc.status":                   "Shows the local repository state",
 	"completion.desc.unlink":                   "Removes an additional repository from the workspace",
-	"completion.desc.link":                     "Links a local Git repository as source",
+	"completion.desc.link":                     "Links a local Git repository to the workspace",
 	"completion.desc.workflow":                 "Initializes the workflow declared by the workspace",
 	"completion.desc.context":                  "Shows the workspace structural context",
 	"completion.desc.skill":                    "Installs Cerne skills in an agent profile",
@@ -888,15 +822,11 @@ Effects:
 	"completion.desc.role.analyst":             "Investigates and reports the evidence",
 	"completion.desc.role.implementer":         "Implements and verifies a change",
 	"completion.desc.role.reviewer":            "Reviews a change and reports problems",
-	"link.failure.default":                     "error: could not link source\ncorrection: inspect the workspace and try again\n",
+	"link.failure.default":                     "error: could not link the repository\ncorrection: inspect the workspace and try again\n",
 	"repository.current":                       "Repository %s: %s\n",
 	"repository.previous":                      "Previous path: %s\n",
-	"repository.new":                           "Repository %s: %s\n",
 	"link.project":                             "Project: %s\n",
-	"link.current":                             "Current source: %s\n",
 	"link.unchanged":                           "No changes required.\n",
-	"link.previous":                            "Previous source: %s\n",
-	"link.new":                                 "New source: %s\n",
 	"link.updated":                             "Manifest updated.\n",
 	"failure.cause":                            "error: %s\n",
 	"failure.cause.path":                       "error: %s: %s\n",

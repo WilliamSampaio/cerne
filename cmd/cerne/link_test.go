@@ -20,43 +20,54 @@ func TestCLILinkSuccessReplaceNoopAndReadOnly(t *testing.T) {
 	binary := buildCLI(t)
 	parent := t.TempDir()
 	root := initWorkspaceWithCLI(t, binary, parent, "example")
-	newSource := filepath.Join(parent, "geo app Ω")
-	if err := os.Mkdir(newSource, 0o755); err != nil {
+	manifestPath := filepath.Join(root, "knowledge", "cerne.json")
+	outside := filepath.Join(parent, "geo app Ω")
+	if err := os.Mkdir(outside, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	gitOutput(t, newSource, "init", "--quiet")
-	before := snapshotTree(t, newSource)
+	gitOutput(t, outside, "init", "--quiet")
+	before := snapshotTree(t, outside)
 
 	start := time.Now()
-	status, stdout, stderr := executeCLI(t, binary, root, nil, "link", "../geo app Ω", "--replace")
+	status, stdout, stderr := executeCLI(t, binary, root, nil, "link", "../geo app Ω", "--as", "geo")
 	if time.Since(start) > 5*time.Second {
 		t.Fatal("link excedeu 5 segundos")
 	}
-	expectedNewSource := filepath.ToSlash(filepath.Join("..", "..", "geo app Ω"))
-	expected := "Projeto: example\nSource anterior: ../source\nNovo source: " + expectedNewSource + "\nManifesto atualizado.\n"
-	if status != 0 || stdout != expected || stderr != "" {
-		t.Fatalf("status = %d\nstdout = %q\nstderr = %q\nesperado = %q", status, stdout, stderr, expected)
+	if status != 0 || stderr != "" || !strings.HasPrefix(stdout, "Projeto: example\nRepositório geo: ") ||
+		!containsPathAlias(stdout, outside) || !strings.HasSuffix(stdout, "Manifesto atualizado.\n") {
+		t.Fatalf("status = %d\nstdout = %q\nstderr = %q", status, stdout, stderr)
 	}
-	if !strings.Contains(readFile(t, filepath.Join(root, "knowledge", "cerne.json")), `"path": "`+expectedNewSource+`"`) {
-		t.Fatalf("manifesto não atualizado:\n%s", readFile(t, filepath.Join(root, "knowledge", "cerne.json")))
+	if !strings.Contains(readFile(t, manifestPath), `"path": "../geo app Ω"`) {
+		t.Fatalf("manifesto não atualizado:\n%s", readFile(t, manifestPath))
 	}
-	if after := snapshotTree(t, newSource); !reflect.DeepEqual(before, after) {
-		t.Fatalf("link alterou source\nantes=%#v\ndepois=%#v", before, after)
+	if after := snapshotTree(t, outside); !reflect.DeepEqual(before, after) {
+		t.Fatalf("link alterou o repositório\nantes=%#v\ndepois=%#v", before, after)
 	}
 
-	status, stdout, stderr = executeCLI(t, binary, root, nil, "link", "../geo app Ω")
-	expected = "Projeto: example\nSource atual: " + expectedNewSource + "\nNenhuma alteração necessária.\n"
-	if status != 0 || stdout != expected || stderr != "" {
+	status, stdout, stderr = executeCLI(t, binary, root, nil, "link", "../geo app Ω", "--as", "geo")
+	if status != 0 || stderr != "" || !strings.HasSuffix(stdout, "Nenhuma alteração necessária.\n") {
 		t.Fatalf("no-op status = %d\nstdout = %q\nstderr = %q", status, stdout, stderr)
 	}
 
+	inside := filepath.Join(root, "app")
+	if err := os.Mkdir(inside, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	gitOutput(t, inside, "init", "--quiet")
+	if status, _, stderr := executeCLI(t, binary, root, nil, "link", "app"); status != 0 || stderr != "" {
+		t.Fatalf("link na raiz: %d %q", status, stderr)
+	}
+	if manifest := readFile(t, manifestPath); !strings.Contains(manifest, `"name": "app"`) || strings.Contains(manifest, `"path": "app"`) {
+		t.Fatalf("pasta na raiz não deve gravar path:\n%s", manifest)
+	}
+
 	status, stdout, stderr = executeCLI(t, binary, root, nil, "status")
-	if status != 0 || stderr != "" || !containsPathAlias(stdout, newSource) {
-		t.Fatalf("status após link externo = %d\nstdout = %q\nstderr = %q", status, stdout, stderr)
+	if status != 0 || stderr != "" || !containsPathAlias(stdout, outside) || !containsPathAlias(stdout, inside) {
+		t.Fatalf("status = %d\nstdout = %q\nstderr = %q", status, stdout, stderr)
 	}
 	status, stdout, stderr = executeCLI(t, binary, root, nil, "doctor")
 	if status != 0 || stderr != "" || !strings.HasSuffix(stdout, "Workspace saudável\n") {
-		t.Fatalf("doctor após link externo = %d\nstdout = %q\nstderr = %q", status, stdout, stderr)
+		t.Fatalf("doctor = %d\nstdout = %q\nstderr = %q", status, stdout, stderr)
 	}
 }
 
@@ -67,24 +78,29 @@ func TestCLILinkRefusesReplacementWithoutFlag(t *testing.T) {
 	binary := buildCLI(t)
 	parent := t.TempDir()
 	root := initWorkspaceWithCLI(t, binary, parent, "example")
-	newSource := filepath.Join(parent, "new-source")
-	if err := os.Mkdir(newSource, 0o755); err != nil {
-		t.Fatal(err)
+	for _, name := range []string{"old", "new"} {
+		path := filepath.Join(parent, name)
+		if err := os.Mkdir(path, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		gitOutput(t, path, "init", "--quiet")
 	}
-	gitOutput(t, newSource, "init", "--quiet")
+	if status, _, stderr := executeCLI(t, binary, root, nil, "link", "../old", "--as", "app"); status != 0 {
+		t.Fatalf("registro: %d %q", status, stderr)
+	}
 	beforeManifest := readFile(t, filepath.Join(root, "knowledge", "cerne.json"))
-	beforeOld := snapshotTree(t, filepath.Join(root, "source"))
-	beforeNew := snapshotTree(t, newSource)
 
-	status, stdout, stderr := executeCLI(t, binary, root, nil, "link", "../new-source")
-	if status != 1 || stdout != "" || !strings.Contains(stderr, "outro source já está configurado") ||
-		!strings.Contains(stderr, "--replace") || !strings.Contains(stderr, "correção:") {
+	status, stdout, stderr := executeCLI(t, binary, root, nil, "link", "../new", "--as", "app")
+	if status != 1 || stdout != "" || !strings.Contains(stderr, "--replace") || !strings.Contains(stderr, "correção:") {
 		t.Fatalf("status = %d\nstdout = %q\nstderr = %q", status, stdout, stderr)
 	}
-	if readFile(t, filepath.Join(root, "knowledge", "cerne.json")) != beforeManifest ||
-		!reflect.DeepEqual(beforeOld, snapshotTree(t, filepath.Join(root, "source"))) ||
-		!reflect.DeepEqual(beforeNew, snapshotTree(t, newSource)) {
-		t.Fatal("recusa sem --replace alterou arquivos")
+	if readFile(t, filepath.Join(root, "knowledge", "cerne.json")) != beforeManifest {
+		t.Fatal("recusa sem --replace alterou o manifesto")
+	}
+
+	status, stdout, stderr = executeCLI(t, binary, root, nil, "link", "../new", "--as", "app", "--replace")
+	if status != 0 || stderr != "" || !strings.Contains(stdout, "Caminho anterior: ") || !containsPathAlias(stdout, filepath.Join(parent, "old")) {
+		t.Fatalf("replace status = %d\nstdout = %q\nstderr = %q", status, stdout, stderr)
 	}
 }
 
@@ -96,7 +112,7 @@ func TestCLILinkFailuresHelpUsageAndPreReportFailure(t *testing.T) {
 
 	t.Run("help", func(t *testing.T) {
 		status, stdout, stderr := executeCLI(t, binary, t.TempDir(), nil, "link", "--help")
-		if status != 0 || stderr != "" || !strings.Contains(stdout, "cerne link <caminho>") ||
+		if status != 0 || stderr != "" || !strings.Contains(stdout, "cerne link <pasta>") ||
 			!strings.Contains(stdout, "--replace") || !strings.Contains(stdout, "Status 0") {
 			t.Fatalf("status = %d\nstdout = %q\nstderr = %q", status, stdout, stderr)
 		}
@@ -182,10 +198,9 @@ func TestCLILinkRegistersAdditionalRepositories(t *testing.T) {
 	before := snapshotTree(t, frontend)
 
 	status, stdout, stderr := executeCLI(t, binary, root, nil, "link", "../frontend", "--as", "frontend")
-	expectedPath := filepath.ToSlash(filepath.Join("..", "..", "frontend"))
-	expected := "Projeto: example\nRepositório frontend: " + expectedPath + "\nManifesto atualizado.\n"
-	if status != 0 || stdout != expected || stderr != "" {
-		t.Fatalf("status = %d\nstdout = %q\nstderr = %q\nesperado = %q", status, stdout, stderr, expected)
+	if status != 0 || stderr != "" || !strings.HasPrefix(stdout, "Projeto: example\nRepositório frontend: ") ||
+		!containsPathAlias(stdout, frontend) || !strings.HasSuffix(stdout, "Manifesto atualizado.\n") {
+		t.Fatalf("status = %d\nstdout = %q\nstderr = %q", status, stdout, stderr)
 	}
 	if after := snapshotTree(t, frontend); !reflect.DeepEqual(before, after) {
 		t.Fatalf("registro alterou o repositório vinculado\nantes=%#v\ndepois=%#v", before, after)
@@ -201,14 +216,10 @@ func TestCLILinkRegistersAdditionalRepositories(t *testing.T) {
 	if frontendAt < 0 || infraAt < 0 || frontendAt > infraAt {
 		t.Fatalf("ordem de inserção não preservada:\n%s", manifest)
 	}
-	if !strings.Contains(manifest, `"source"`) {
-		t.Fatalf("campo source perdido:\n%s", manifest)
-	}
 
 	t.Run("noop", func(t *testing.T) {
 		status, stdout, stderr := executeCLI(t, binary, root, nil, "link", "../frontend", "--as", "frontend")
-		expected := "Projeto: example\nRepositório frontend: " + expectedPath + "\nNenhuma alteração necessária.\n"
-		if status != 0 || stdout != expected || stderr != "" {
+		if status != 0 || stderr != "" || !strings.HasSuffix(stdout, "Nenhuma alteração necessária.\n") {
 			t.Fatalf("status = %d\nstdout = %q\nstderr = %q", status, stdout, stderr)
 		}
 	})
@@ -216,16 +227,14 @@ func TestCLILinkRegistersAdditionalRepositories(t *testing.T) {
 	t.Run("replace preserva posicao e informa caminho anterior", func(t *testing.T) {
 		outro := newRepo("frontend-v2")
 		status, stdout, stderr := executeCLI(t, binary, root, nil, "link", "../frontend-v2", "--as", "frontend", "--replace")
-		novo := filepath.ToSlash(filepath.Join("..", "..", "frontend-v2"))
-		expected := "Projeto: example\nCaminho anterior: " + expectedPath + "\nRepositório frontend: " + novo + "\nManifesto atualizado.\n"
-		if status != 0 || stdout != expected || stderr != "" {
-			t.Fatalf("status = %d\nstdout = %q\nstderr = %q\nesperado = %q", status, stdout, stderr, expected)
+		if status != 0 || stderr != "" || !strings.Contains(stdout, "Caminho anterior: ") ||
+			!containsPathAlias(stdout, frontend) || !containsPathAlias(stdout, outro) {
+			t.Fatalf("status = %d\nstdout = %q\nstderr = %q", status, stdout, stderr)
 		}
 		manifest := readFile(t, manifestPath)
 		if strings.Index(manifest, `"frontend"`) > strings.Index(manifest, `"infra"`) {
 			t.Fatalf("replace moveu a entrada:\n%s", manifest)
 		}
-		_ = outro
 	})
 
 	t.Run("caminho relativo a partir de subdiretorio", func(t *testing.T) {
@@ -242,7 +251,7 @@ func TestCLILinkRegistersAdditionalRepositories(t *testing.T) {
 		before := readFile(t, manifestPath)
 		for _, args := range [][]string{
 			{"link", "../infra", "--as", "frontend"},
-			{"link", "../infra", "--as", "source"},
+			{"link", "../infra", "--as", "knowledge"},
 			{"link", "../infra", "--as", "nome inválido"},
 			{"link", "../nao-existe", "--as", "x"},
 			{"link", "knowledge", "--as", "k"},
@@ -298,10 +307,9 @@ func TestCLIUnlinkRemovesRegistrationOnly(t *testing.T) {
 	before := snapshotTree(t, filepath.Join(parent, "infra"))
 
 	status, stdout, stderr := executeCLI(t, binary, root, nil, "unlink", "infra")
-	expected := "Projeto: example\nRepositório removido: infra (" +
-		filepath.ToSlash(filepath.Join("..", "..", "infra")) + ")\nManifesto atualizado.\n"
-	if status != 0 || stdout != expected || stderr != "" {
-		t.Fatalf("status = %d\nstdout = %q\nstderr = %q\nesperado = %q", status, stdout, stderr, expected)
+	if status != 0 || stderr != "" || !strings.HasPrefix(stdout, "Projeto: example\nRepositório removido: infra (") ||
+		!containsPathAlias(stdout, filepath.Join(parent, "infra")) || !strings.HasSuffix(stdout, ")\nManifesto atualizado.\n") {
+		t.Fatalf("status = %d\nstdout = %q\nstderr = %q", status, stdout, stderr)
 	}
 	if after := snapshotTree(t, filepath.Join(parent, "infra")); !reflect.DeepEqual(before, after) {
 		t.Fatalf("unlink alterou o repositório vinculado\nantes=%#v\ndepois=%#v", before, after)

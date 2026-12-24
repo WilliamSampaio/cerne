@@ -12,12 +12,11 @@ specifications, policies) in one Git repository and its source code in others, s
 coding agents work from the same context without mixing the two. From Claude Code or Codex, it can
 also triage what you ask and hand each step to the agent you chose.
 
-A Cerne workspace starts with two independent Git repositories and may register more code
-repositories:
+A Cerne workspace is a folder with independent Git repositories:
 
 - **knowledge** — the project's intent, product information, specifications, decisions, policies,
   and execution records; normally private;
-- **source** — the application's source code.
+- **code repositories** — any number of them, each registered by name in `knowledge/cerne.json`.
 
 ## Quick start
 
@@ -64,7 +63,7 @@ my-app-workspace/
 │   ├── cerne.json    identifies the project and its repositories
 │   ├── product/  specs/  decisions/  policies/  runs/
 │   └── README.md
-└── source/           only without --source; otherwise your repository stays where it is
+└── my-app/           only with --clone; with --source your repository stays where it is
 ```
 
 The repositories are independent, and the workspace root is not one. `knowledge/README.md` explains the
@@ -240,21 +239,20 @@ flags, identifiers, exit statuses, and version output are language-neutral.
 ```json
 {
   "name": "my-project",
-  "version": 2,
+  "version": 3,
   "repositories": [
-    { "name": "source", "path": "../source", "primary": true }
+    { "name": "api", "origin": "git@host:org/api.git" },
+    { "name": "docs", "path": "../../shared/docs" }
   ]
 }
 ```
 
-`"primary": true` marks the main repository, always named `source`; additional repositories are
-entries of the same list. Cerne stores a normalized relative path whenever the platforms and
-locations allow it. Manifests without `version`, or with version 1, use the previous format: run
-[`cerne migrate`](docs/en/commands.md#cerne-migrate) once to convert them.
-
-An entry may also declare an `origin`, recorded only by an explicit `cerne origin set <name>`, so
-that `cerne restore` can fetch the repositories on another machine. Anyone with access to the
-knowledge repository can see it.
+Each entry is a code repository. `name` is the folder `<root>/<name>`; `path` exists only for folders
+outside the workspace root, stored relative whenever the platform allows it. `origin` is recorded by
+`cerne link`, `cerne init --source`, and `cerne init --clone` when the `origin` remote is `https` or
+`ssh` without credentials, so that `cerne restore` can clone the repository on another machine. Anyone
+with access to the knowledge repository can see it. Manifests in an older format are refused: rewrite
+them by hand as described in [troubleshooting](docs/en/troubleshooting.md#the-manifest-uses-an-old-format).
 
 With a selected workflow, the manifest also contains `"workflow":{"provider":"speckit"}` or
 `"workflow":{"provider":"openspec"}`. Installation state, tool versions, and local agent choice are
@@ -297,8 +295,8 @@ Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). For questions
 
 ## Roadmap and scope
 
-The current scope is guided setup, workspace creation from an empty, linked, or cloned source, optional workflow
-bootstrap, validation, local status, source linking, opt-in product discovery for Codex and Claude,
+The current scope is guided setup, workspace creation from an empty, linked, or cloned repository, optional workflow
+bootstrap, validation, local status, repository linking, opt-in product discovery for Codex and Claude,
 and opt-in triage of requests made in Claude Code or Codex, with each stage delegated to a local
 agent. Future work may add broader auditable agent coordination for documentation, implementation,
 validation, and maintenance while remaining independent of specific AI models, agents, and

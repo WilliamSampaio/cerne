@@ -34,7 +34,7 @@ na mensagem ao arquivo de inicialização do shell, abra um terminal novo e exec
 workspace que contenha `knowledge/cerne.json`. Entre no workspace antes de executar `status`,
 `context`, `link` ou `workflow setup`. Se você ainda não tem um, a correção mostra como obtê-lo:
 crie com `cerne init <nome-do-projeto>` ou restaure nesta máquina com
-`cerne restore <origem-knowledge> --clone <origem-source>`.
+`cerne restore <origem-knowledge>`.
 
 O `cerne doctor` é diferente: execute-o na raiz do workspace.
 
@@ -58,7 +58,7 @@ Uma aplicação local existente deve ser vinculada em vez de usada como destino:
 cerne init meu-projeto --source ../aplicacao-existente
 ```
 
-## Um source local é recusado
+## Um repositório local é recusado
 
 O caminho usado em `--source` ou `link` deve ser a raiz de um repositório Git existente, não-bare e
 com working tree. Ele deve ser independente de `knowledge` e não pode sobrepor caminhos protegidos
@@ -66,11 +66,12 @@ do workspace.
 
 ```sh
 git -C ../aplicacao-existente status
-cerne link ../aplicacao-existente --replace
+cerne link ../aplicacao-existente
 ```
 
-Use `--replace` somente quando outro source já estiver configurado. Ele substitui a referência no
-manifesto, não os repositórios.
+Dentro do workspace, a pasta precisa estar na raiz e ter o nome do repositório. Use `--replace` somente
+quando outra pasta já estiver registrada com o mesmo nome. Ele substitui a entrada no manifesto, não os
+repositórios.
 
 ## O setup do workflow está pendente ou falha
 
@@ -85,7 +86,7 @@ Para `estrutura do workflow inválida ou parcial`, não repita o setup indefinid
 corrija o diretório parcial pertencente ao provider e execute `cerne doctor` antes de tentar outra
 vez.
 
-## Um clone de source deixa o workspace incompleto
+## Um clone deixa o workspace incompleto
 
 Uma falha depois do início do clone pode preservar `knowledge` e sua auditoria sanitizada, deixando
 o workspace incompleto. Primeiro inspecione o registro:
@@ -94,7 +95,7 @@ o workspace incompleto. Primeiro inspecione o registro:
 knowledge/runs/source-clone.json
 ```
 
-Depois, associe um source local válido ou remova manualmente o workspace incompleto após confirmar
+Depois, vincule um repositório local válido com `cerne link` ou remova manualmente o workspace incompleto após confirmar
 que ele não contém nada necessário. O `init` não possui modo de retomada.
 
 ## Atualizar projetos de uma versão anterior
@@ -105,38 +106,45 @@ Instale a versão nova e execute na raiz de cada projeto:
 cerne setup
 ```
 
-Ele mostra o que está desatualizado e atualiza depois que você confirma. Se o manifesto foi convertido, revise e
-faça commit do `cerne.json` no repositório knowledge. A partir daí, todos naquele workspace precisam do Cerne
-0.16.0 ou mais novo.
+Ele mostra o que está desatualizado e atualiza depois que você confirma. Se o manifesto ainda usa um formato antigo, o
+`cerne setup` avisa e aponta para a seção abaixo; ele não o converte.
 
-## O manifesto usa o formato anterior
+## O manifesto usa um formato antigo
 
-Comandos que informam `manifesto usa o formato anterior` exigem que o manifesto seja convertido uma
-vez. Execute dentro do workspace e depois revise e faça commit de `cerne.json` no repositório knowledge:
+Comandos que informam `manifesto usa um formato anterior ao 3` exigem que `knowledge/cerne.json` seja
+reescrito à mão, uma vez. O Cerne 0.23.0 não o converte mais. O formato 3 lista cada repositório de
+código em `repositories`, com `version` igual a `3`:
 
-```sh
-cerne migrate
+```json
+{
+  "name": "meu-projeto",
+  "version": 3,
+  "repositories": [
+    { "name": "api", "origin": "git@host:org/api.git" },
+    { "name": "docs", "path": "../../compartilhado/docs" }
+  ]
+}
 ```
 
-O `cerne restore` também recusa um knowledge nesse formato. Converta-o em um clone temporário, que deve
-ficar em um diretório chamado `knowledge`, e restaure de novo após o push:
+- `name` é a pasta `<raiz>/<nome>`. Mova ou renomeie a pasta do antigo `source` para combinar, ou
+  deixe-a onde está e declare `path`.
+- `path` só existe para pastas fora da raiz do workspace.
+- `origin` é opcional; `cerne link <pasta>` o grava a partir do remoto `origin`.
+- Remova `primary` e o campo `source` do topo; o Cerne recusa campos desconhecidos e nomeia o que encontrou.
 
-```sh
-git clone git@host:org/knowledge.git knowledge
-cd knowledge
-cerne migrate
-git add cerne.json
-git commit -m "chore: convert Cerne manifest to format 2"
-git push
-```
+Depois rode `cerne doctor`, revise e faça commit do `cerne.json` no repositório knowledge. A partir daí,
+todos naquele workspace precisam do Cerne 0.23.0 ou mais novo.
+
+O `cerne restore` também recusa um knowledge em formato antigo. Reescreva-o em um clone temporário e
+restaure de novo após o push.
 
 ## O `restore` falha
 
 O destino derivado do manifesto restaurado não pode existir. Autenticação e acesso remoto são
 responsabilidade do Git; confirme que as origens funcionam com sua configuração normal do Git.
 
-Se o manifesto não declara a origem do source, informe `--clone` ou `--source`. Sem um terminal, como em
-um script, informe também um deles ou `--use-declared-origins`.
+Só os repositórios com `origin` e sem `path` são clonados; os outros aparecem no fim com o comando
+`cerne link` que os registra de novo. Sem um terminal, como em um script, informe `--use-declared-origins`.
 
 O restore não possui modo de retomada. Leia a correção exibida e o registro privado em
 `~/.cerne/audit`, corrija a causa e tente novamente. O Cerne não substitui um destino existente
@@ -203,12 +211,12 @@ cada repositório:
 ```sh
 git -C knowledge status
 git -C knowledge diff
-git -C source status
-git -C source diff
+git -C minha-app status
+git -C minha-app diff
 ```
 
-Para `commit-created`, use também `git log`. Se o `source` é vinculado de outro diretório, ou se há
-repositórios adicionais, use os caminhos mostrados por `cerne context`. A verificação não cobre arquivos
+Para `commit-created`, use também `git log`. Para repositórios vinculados de outro diretório, use os
+caminhos mostrados por `cerne context`. A verificação não cobre arquivos
 ignorados pelo Git nem arquivos fora dos repositórios registrados.
 
 ## Seus fluxos ou papéis próprios são ignorados

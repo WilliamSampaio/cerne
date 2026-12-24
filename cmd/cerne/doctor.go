@@ -20,7 +20,7 @@ Raiz:
   O diretório atual é tratado como raiz do workspace.
 
 Verificações:
-  Manifesto; repositório de conhecimento; repositório de código-fonte;
+  Manifesto; repositório de conhecimento; cada repositório registrado;
   independência Git; isolamento de versionamento; caminhos do manifesto;
   diretórios obrigatórios; Git; permissões; versão do manifesto.
   Quando declarado: provider, materialização e disponibilidade do workflow.
@@ -44,9 +44,10 @@ Efeitos:
   credenciais ou agentes de IA. Permissões inconclusivas aparecem como aviso.
 
 Manifesto:
-  Somente o formato 2 é aceito. Um manifesto sem version ou com version 1 usa o
-  formato anterior: execute cerne migrate. name válido diferente da raiz gera
-  aviso.
+  Somente o formato 3 é aceito. Um manifesto sem version ou com version 1 ou 2
+  usa um formato anterior: reescreva-o no formato 3 (veja o guia de solução de
+  problemas). Campos desconhecidos e primary são recusados pelo nome. name
+  válido diferente da raiz gera aviso, assim como um path absoluto.
 
 Exemplo:
   cerne doctor

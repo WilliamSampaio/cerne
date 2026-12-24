@@ -40,7 +40,7 @@ func executeSetupPlan(plan setupPlan, out io.Writer, messages localizer, home, c
 		icon := "✓"
 		if status != 0 {
 			icon, failed = "✗", true
-			workspaceFailed = workspaceFailed || step.args[0] == "init" || step.args[0] == "migrate"
+			workspaceFailed = workspaceFailed || step.args[0] == "init"
 		} else if output != "" {
 			icon = "!"
 		}

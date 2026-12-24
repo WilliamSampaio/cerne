@@ -34,7 +34,7 @@ type delegationFixture struct {
 func newDelegationFixture(t *testing.T) delegationFixture {
 	t.Helper()
 	binary := buildCLI(t)
-	fixture := delegationFixture{binary: binary, root: initWorkspaceWithCLI(t, binary, t.TempDir(), "example"), home: t.TempDir()}
+	fixture := delegationFixture{binary: binary, root: initWorkspaceWithRepositoryCLI(t, binary, t.TempDir(), "example"), home: t.TempDir()}
 	agent := filepath.Join(filepath.Dir(binary), "codex")
 	if runtime.GOOS == "windows" {
 		agent += ".exe"
@@ -464,5 +464,32 @@ func TestCLIDelegateInterruptionReportsAndRecords(t *testing.T) {
 	files, _ := filepath.Glob(filepath.Join(audit, "delegation-*.json"))
 	if len(files) != 1 || !strings.Contains(readTestFile(t, files[0]), `"status": "interrupted"`) || !strings.Contains(readTestFile(t, files[0]), `"usage"`) {
 		t.Fatalf("registro = %v", files)
+	}
+}
+
+func TestCLIDelegateDefaultRepository(t *testing.T) {
+	fixture := newDelegationFixture(t)
+	fixture.mustRun(t, "runtime", "set", "analyst", "codex", "--model", "m1")
+	read := []string{"delegate", "read", "--pipeline", "question", "--stage", "analyze", "--task", "x"}
+
+	api := filepath.Join(fixture.root, "api")
+	if err := os.Mkdir(api, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	gitOutput(t, api, "init", "--quiet")
+	fixture.mustRun(t, "link", "api")
+	status, stdout, stderr := fixture.run(t, fixture.root, nil, read...)
+	if status != 2 || stdout != "" || !strings.Contains(stderr, "repository-required") || !strings.Contains(stderr, "source, api") && !strings.Contains(stderr, "api, source") || !strings.Contains(stderr, "--repo") {
+		t.Fatalf("dois repositórios: %d %q %q", status, stdout, stderr)
+	}
+	if status, stdout, stderr := fixture.run(t, fixture.root, nil, append(read, "--repo", "api")...); status != 0 {
+		t.Fatalf("--repo api: %d %q %q", status, stdout, stderr)
+	}
+
+	fixture.mustRun(t, "unlink", "api")
+	fixture.mustRun(t, "unlink", "source")
+	status, stdout, stderr = fixture.run(t, fixture.root, nil, read...)
+	if status != 1 || stdout != "" || !strings.Contains(stderr, "repository-none") || !strings.Contains(stderr, "cerne link") {
+		t.Fatalf("sem repositórios: %d %q %q", status, stdout, stderr)
 	}
 }

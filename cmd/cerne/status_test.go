@@ -39,7 +39,7 @@ func TestRenderStatusColorOnTTY(t *testing.T) {
 		ansiGreen + "✓" + ansiReset,
 		ansiYellow + "!" + ansiReset,
 		ansiBold + "Knowledge" + ansiReset,
-		ansiBold + "Source" + ansiReset,
+		ansiBold + "source" + ansiReset,
 		ansiDim + "Path" + ansiReset,
 		longPath, // FR-010: long paths are never truncated
 	} {
@@ -98,7 +98,7 @@ func TestCLIStatusCleanWorkspace(t *testing.T) {
 		t.Skip("Git não está disponível")
 	}
 	binary := buildCLI(t)
-	root := initWorkspaceWithCLI(t, binary, t.TempDir(), "example")
+	root := initWorkspaceWithRepositoryCLI(t, binary, t.TempDir(), "example")
 	knowledge := filepath.Join(root, "knowledge")
 	source := filepath.Join(root, "source")
 	gitOutput(t, knowledge, "config", "core.autocrlf", "false")
@@ -116,7 +116,7 @@ func TestCLIStatusCleanWorkspace(t *testing.T) {
 	sourceCommit := gitOutput(t, source, "rev-parse", "--short=7", "HEAD")
 	expected := expectedStatus(root, "example",
 		repositoryExpectation{"Knowledge", knowledge, knowledgeBranch, knowledgeCommit, "✓ limpo", 0, 0, 0},
-		repositoryExpectation{"Source", source, sourceBranch, sourceCommit, "✓ limpo", 0, 0, 0},
+		repositoryExpectation{"source", source, sourceBranch, sourceCommit, "✓ limpo", 0, 0, 0},
 	)
 
 	status, stdout, stderr := executeCLI(t, binary, root, nil, "status")
@@ -139,7 +139,7 @@ func TestCLIStatusPendingDetachedAndNoCommits(t *testing.T) {
 		t.Skip("Git não está disponível")
 	}
 	binary := buildCLI(t)
-	root := initWorkspaceWithCLI(t, binary, t.TempDir(), "example")
+	root := initWorkspaceWithRepositoryCLI(t, binary, t.TempDir(), "example")
 	source := filepath.Join(root, "source")
 	gitOutput(t, source, "config", "core.autocrlf", "false")
 	gitOutput(t, source, "config", "user.email", "test@example.com")
@@ -169,7 +169,7 @@ func TestCLIStatusPendingDetachedAndNoCommits(t *testing.T) {
 	for _, want := range []string{
 		"Knowledge\n",
 		"  Commit: sem commits\n",
-		"Source\n",
+		"source\n",
 		"  Branch: detached HEAD\n",
 		"  Commit: " + commit + "\n",
 		"  Estado: ! alterações pendentes\n",
@@ -227,15 +227,15 @@ func TestCLIStatusFailuresHelpUsageAndReadOnly(t *testing.T) {
 		}
 	})
 
-	t.Run("not git repository", func(t *testing.T) {
+	t.Run("knowledge is not a git repository", func(t *testing.T) {
 		root := initWorkspaceWithCLI(t, binary, t.TempDir(), "example")
-		source := filepath.Join(root, "source")
-		if err := os.RemoveAll(filepath.Join(source, ".git")); err != nil {
+		knowledge := filepath.Join(root, "knowledge")
+		if err := os.RemoveAll(filepath.Join(knowledge, ".git")); err != nil {
 			t.Fatal(err)
 		}
 		status, stdout, stderr := executeCLI(t, binary, root, nil, "status")
 		if status != 1 || stdout != "" || !strings.Contains(stderr, "repositório Git") ||
-			!containsPathAlias(stderr, source) {
+			!containsPathAlias(stderr, knowledge) {
 			t.Fatalf("status = %d\nstdout = %q\nstderr = %q", status, stdout, stderr)
 		}
 	})
@@ -252,6 +252,43 @@ func TestCLIStatusFailuresHelpUsageAndReadOnly(t *testing.T) {
 			t.Fatalf("status alterou o workspace\nantes=%#v\ndepois=%#v", before, after)
 		}
 	})
+}
+
+func TestCLIStatusWarnsAboutOriginsWithoutWriting(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("Git não está disponível")
+	}
+	binary := buildCLI(t)
+	root := initWorkspaceWithRepositoryCLI(t, binary, t.TempDir(), "example")
+	source := filepath.Join(root, "source")
+	gitOutput(t, source, "remote", "add", "origin", "https://example.invalid/org/app.git")
+	manifest := filepath.Join(root, "knowledge", "cerne.json")
+	before := readFile(t, manifest)
+	status, stdout, stderr := executeCLI(t, binary, root, nil, "--lang", "en", "status")
+	if status != 0 || stdout == "" || stderr != "warning: repository source: origin not recorded in the manifest\ncorrection: run cerne link "+displayPath(canonicalCLIPath(t, source))+"\n" {
+		t.Fatalf("status = %d\nstdout = %q\nstderr = %q", status, stdout, stderr)
+	}
+	if readFile(t, manifest) != before {
+		t.Fatal("status gravou o manifesto")
+	}
+
+	if status, _, stderr := executeCLI(t, binary, root, nil, "--lang", "en", "link", "source"); status != 0 || stderr != "" {
+		t.Fatalf("link: %d %q", status, stderr)
+	}
+	gitOutput(t, source, "remote", "set-url", "origin", "https://example.invalid/org/app-v2.git")
+	_, _, stderr = executeCLI(t, binary, root, nil, "--lang", "en", "status")
+	if !strings.Contains(stderr, "recorded origin differs from the current remote") || strings.Contains(stderr, "example.invalid") {
+		t.Fatalf("stderr = %q", stderr)
+	}
+	if status, _, stderr := executeCLI(t, binary, root, nil, "link", "source"); status != 0 || stderr != "" {
+		t.Fatalf("relink: %d %q", status, stderr)
+	}
+	if !strings.Contains(readFile(t, manifest), "app-v2.git") {
+		t.Fatalf("revincular não atualizou a origem:\n%s", readFile(t, manifest))
+	}
+	if _, _, stderr = executeCLI(t, binary, root, nil, "status"); stderr != "" {
+		t.Fatalf("aviso após revincular: %q", stderr)
+	}
 }
 
 func TestCLIStatusPreReportFailure(t *testing.T) {
@@ -344,8 +381,8 @@ func TestCLIStatusNextCommand(t *testing.T) {
 }
 
 const (
-	workspaceNotFoundCorrectionPT = "correção: crie um workspace com cerne init <nome-do-projeto> ou restaure um com cerne restore <origem-knowledge> --clone <origem-source>\n"
-	workspaceNotFoundCorrectionEN = "correction: create a workspace with cerne init <project-name> or restore one with cerne restore <knowledge-origin> --clone <source-origin>\n"
+	workspaceNotFoundCorrectionPT = "correção: crie um workspace com cerne init <nome-do-projeto> ou restaure um com cerne restore <origem-knowledge>\n"
+	workspaceNotFoundCorrectionEN = "correction: create a workspace with cerne init <project-name> or restore one with cerne restore <knowledge-origin>\n"
 )
 
 func TestCLIWorkspaceNotFoundCorrectionCitesCommands(t *testing.T) {

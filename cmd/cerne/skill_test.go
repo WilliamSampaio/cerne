@@ -48,7 +48,7 @@ func TestSkillInstallCommand(t *testing.T) {
 				}
 				continue
 			}
-			if !strings.Contains(stdout, "Agent: "+agent+"\n") || !strings.Contains(stdout, "Version: 0.6.0\n") {
+			if !strings.Contains(stdout, "Agent: "+agent+"\n") || !strings.Contains(stdout, "Version: 0.6.1\n") {
 				t.Fatalf("%s: stdout=%q", agent, stdout)
 			}
 			root := map[string]string{"codex": ".codex", "claude": ".claude"}[agent]
@@ -243,13 +243,12 @@ func TestWorkspaceCommandsDoNotInstallGlobalSkills(t *testing.T) {
 	t.Run("restore", func(t *testing.T) {
 		parent, home := t.TempDir(), t.TempDir()
 		knowledge := createRestoreGitRepository(t, map[string]string{
-			"cerne.json":       `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true}]}`,
+			"cerne.json":       `{"name":"example","version":3,"repositories":[]}`,
 			"product/.gitkeep": "", "specs/.gitkeep": "", "decisions/.gitkeep": "",
 			"policies/.gitkeep": "", "runs/.gitkeep": "",
 		})
-		source := createRestoreGitRepository(t, map[string]string{"README.md": "source\n"})
-		status, stdout, stderr := executeCLI(t, binary, parent, skillHomeEnvironment(home), "restore", knowledge, "--source", source)
-		if status != 0 || stderr != "" || !strings.Contains(stdout, "Linked source:") {
+		status, stdout, stderr := executeCLI(t, binary, parent, skillHomeEnvironment(home), "restore", knowledge, "--use-declared-origins")
+		if status != 0 || stderr != "" || stdout == "" {
 			t.Fatalf("restore: status=%d stdout=%q stderr=%q", status, stdout, stderr)
 		}
 		assertNoGlobalSkills(t, home)

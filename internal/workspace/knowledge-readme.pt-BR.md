@@ -1,7 +1,7 @@
 # Conhecimento de {{PROJECT_NAME}}
 
 Este repositório armazena o contexto durável necessário para entender e evoluir o projeto. O código
-da aplicação pertence ao repositório source separado.
+da aplicação pertence aos repositórios de código separados.
 
 ## 1. Valide o workspace
 
@@ -14,8 +14,8 @@ cerne context
 ```
 
 - `doctor` informa problemas estruturais e suas correções.
-- `status` mostra o estado Git local de knowledge e source sem acessar remotos.
-- `context` mostra os caminhos canônicos de Source, Specs, Product, Decisions, Policies e Workflow.
+- `status` mostra o estado Git local de knowledge e de cada repositório de código sem acessar remotos.
+- `context` mostra os caminhos canônicos dos repositórios, Specs, Product, Decisions, Policies e Workflow.
 
 Resolva os problemas bloqueantes informados por `doctor` antes de adicionar conteúdo ao projeto.
 
@@ -23,7 +23,8 @@ Resolva os problemas bloqueantes informados por `doctor` antes de adicionar cont
 
 Use `cerne context` como mapa deste workspace:
 
-- **Source** é onde fica o código da aplicação. Ele pode estar dentro ou fora do workspace.
+- **Repositório** é onde fica o código da aplicação, uma entrada por repositório registrado. Cada um
+  pode estar na raiz do workspace ou fora dele.
 - **Specs** é o local canônico dos requisitos de features; não presuma que seja sempre `specs/`.
 - **Workflow pronto** significa que o provider selecionado já pode ser usado.
 - **Workflow pendente** significa que a preferência foi registrada, mas o setup está incompleto;
@@ -44,9 +45,9 @@ apresentar suposições como fatos.
 
 ### Continue ou inicie a implementação
 
-Abra o caminho Source informado por `cerne context`. Se este workspace apontar para o source local
-errado, leia `cerne link --help` antes de substituir a referência; o Cerne não move nem copia o
-conteúdo do source.
+Abra o caminho do repositório informado por `cerne context`. Se este workspace apontar para a pasta
+local errada, leia `cerne link --help` antes de substituir a referência; o Cerne não move nem copia
+código.
 
 ### Defina uma mudança
 
@@ -70,8 +71,8 @@ Prefira poucos documentos atuais a uma estrutura especulativa.
 
 ## 5. Versione cada repositório de forma independente
 
-Knowledge e source são repositórios Git independentes, com históricos, branches, remotos e políticas
-de acesso separados. Revise ambos com `cerne status`; depois faça commit ou configure remotos
+Knowledge e cada repositório de código são repositórios Git independentes, com históricos, branches, remotos e políticas
+de acesso separados. Revise-os com `cerne status`; depois faça commit ou configure remotos
 explicitamente no repositório que pretende alterar. O Cerne não cria commits, pushes, merges ou
 remotos para você.
 
@@ -81,4 +82,4 @@ remotos para você.
 - [Referência de comandos](https://github.com/WilliamSampaio/cerne/blob/master/docs/pt-BR/commands.md)
 - [Solução de problemas](https://github.com/WilliamSampaio/cerne/blob/master/docs/pt-BR/troubleshooting.md)
 
-Não armazene segredos ou credenciais em knowledge ou source.
+Não armazene segredos ou credenciais em knowledge nem nos repositórios de código.

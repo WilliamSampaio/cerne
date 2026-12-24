@@ -36,7 +36,7 @@ your shell startup file, open a new terminal, and run `cerne setup` again.
 contains `knowledge/cerne.json`. Enter the workspace before running `status`, `context`, `link`, or
 `workflow setup`. If you do not have one yet, the correction shows how to get it: create it with
 `cerne init <project-name>` or restore it on this machine with
-`cerne restore <knowledge-origin> --clone <source-origin>`.
+`cerne restore <knowledge-origin>`.
 
 `cerne doctor` is different: run it from the workspace root.
 
@@ -60,7 +60,7 @@ An existing local application should be linked instead of used as the destinatio
 cerne init my-project --source ../existing-application
 ```
 
-## A local source is rejected
+## A local repository is rejected
 
 The path passed to `--source` or `link` must be the root of an existing, non-bare Git repository
 with a working tree. It must be independent from `knowledge` and must not overlap protected
@@ -68,10 +68,11 @@ workspace paths.
 
 ```sh
 git -C ../existing-application status
-cerne link ../existing-application --replace
+cerne link ../existing-application
 ```
 
-Use `--replace` only when another source is already configured. It replaces the manifest reference,
+Inside the workspace, the folder must sit at the root and carry the repository's name. Use `--replace`
+only when another folder is already registered under the same name. It replaces the manifest entry,
 not either repository.
 
 ## Workflow setup is pending or fails
@@ -86,7 +87,7 @@ cerne workflow setup
 For `invalid or partial workflow layout`, do not rerun setup repeatedly. Inspect and repair
 the partial provider-owned directory, then run `cerne doctor` before trying again.
 
-## A source clone leaves an incomplete workspace
+## A clone leaves an incomplete workspace
 
 A failure after cloning starts may preserve `knowledge` and its redacted audit while leaving the
 workspace incomplete. Inspect the record first:
@@ -95,7 +96,7 @@ workspace incomplete. Inspect the record first:
 knowledge/runs/source-clone.json
 ```
 
-Then either associate a valid local source or remove the incomplete workspace manually after
+Then either link a valid local repository with `cerne link` or remove the incomplete workspace manually after
 confirming it contains nothing you need. `init` has no resume mode.
 
 ## Updating projects from an older version
@@ -106,37 +107,46 @@ Install the new version, then run this at the root of each project:
 cerne setup
 ```
 
-It shows what is outdated and updates it after you confirm. If the manifest was converted, review and commit
-`cerne.json` in the knowledge repository. From then on, everyone in that workspace needs Cerne 0.16.0 or newer.
+It shows what is outdated and updates it after you confirm. If the manifest still uses an old format, `cerne setup`
+says so and points to the section below; it does not convert it.
 
-## The manifest uses the previous format
+## The manifest uses an old format
 
-Commands that report `manifest uses the previous format` need the manifest to be converted once. Run
-this inside the workspace, then review and commit `cerne.json` in the knowledge repository:
+Commands that report `manifest uses a format older than 3` need `knowledge/cerne.json` rewritten by
+hand, once. Cerne 0.23.0 no longer converts it. Format 3 lists every code repository in
+`repositories`, with `version` set to `3`:
 
-```sh
-cerne migrate
+```json
+{
+  "name": "my-project",
+  "version": 3,
+  "repositories": [
+    { "name": "api", "origin": "git@host:org/api.git" },
+    { "name": "docs", "path": "../../shared/docs" }
+  ]
+}
 ```
 
-`cerne restore` refuses knowledge in that format too. Convert it in a temporary clone, which must be in
-a directory named `knowledge`, and restore again after the push:
+- `name` is the folder `<root>/<name>`. Move or rename the folder of the former `source` to match, or
+  keep it where it is and declare `path`.
+- `path` exists only for folders outside the workspace root.
+- `origin` is optional; `cerne link <folder>` records it from the `origin` remote.
+- Remove `primary` and the top-level `source` field; Cerne refuses unknown fields and names the one it found.
 
-```sh
-git clone git@host:org/knowledge.git knowledge
-cd knowledge
-cerne migrate
-git add cerne.json
-git commit -m "chore: convert Cerne manifest to format 2"
-git push
-```
+Then run `cerne doctor`, and review and commit `cerne.json` in the knowledge repository. Everyone in
+that workspace needs Cerne 0.23.0 or newer from then on.
+
+`cerne restore` refuses knowledge in an old format too. Rewrite it in a temporary clone and restore
+again after the push.
 
 ## `restore` fails
 
 The destination derived from the restored manifest must not already exist. Authentication and
 remote access are handled by Git, so verify that the origins work with your normal Git setup.
 
-If the manifest does not declare the source origin, provide `--clone` or `--source`. Without a terminal,
-such as in a script, also provide one of them or `--use-declared-origins`.
+Only repositories with an `origin` and no `path` are cloned; the others are listed at the end with the
+`cerne link` command that registers them again. Without a terminal, such as in a script, provide
+`--use-declared-origins`.
 
 Restore has no resume mode. Read the displayed correction and the private record under
 `~/.cerne/audit`, fix the cause, and retry. Cerne does not overwrite an existing destination during
@@ -203,12 +213,12 @@ each repository:
 ```sh
 git -C knowledge status
 git -C knowledge diff
-git -C source status
-git -C source diff
+git -C my-app status
+git -C my-app diff
 ```
 
-For `commit-created`, also use `git log`. If `source` is linked from another directory, or there are
-additional repositories, use the paths shown by `cerne context`. The check does not cover files ignored by
+For `commit-created`, also use `git log`. For repositories linked from another directory, use the
+paths shown by `cerne context`. The check does not cover files ignored by
 Git or files outside the registered repositories.
 
 ## Your own flows or roles are ignored

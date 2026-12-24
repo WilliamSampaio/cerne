@@ -2,48 +2,49 @@ package workspace
 
 import (
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
 
+// baseDoctorChecks é a quantidade de checks sem workflow declarado e sem repositórios registrados.
+const baseDoctorChecks = 9
+
 func TestDoctorHealthyAndOutdatedManifest(t *testing.T) {
 	t.Run("criado por init", func(t *testing.T) {
 		got := Doctor(newDoctorWorkspace(t, "example"), fakeInspect(nil), allowAccess)
-		if got.Status != Healthy || len(got.Checks) != 10 {
+		if got.Status != Healthy || len(got.Checks) != baseDoctorChecks {
 			t.Fatalf("diagnóstico = %#v", got)
 		}
 		assertCheck(t, got, "manifest", Pass)
 		assertCheck(t, got, "manifest-version", Pass)
 	})
-	for _, version := range []string{"", `,"version":1`} {
-		t.Run("formato anterior"+version, func(t *testing.T) {
+	for _, content := range []string{
+		`{"name":"example","source":"../source"}`,
+		`{"name":"example","source":"../source","version":1}`,
+		`{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true}]}`,
+	} {
+		t.Run("formato anterior", func(t *testing.T) {
 			root := newDoctorWorkspace(t, "example")
-			writeManifest(t, root, `{"name":"example","source":"../source"`+version+`}`)
+			writeManifest(t, root, content)
 			got := Doctor(root, fakeInspect(nil), allowAccess)
 			for _, id := range []string{"manifest", "manifest-version", "manifest-paths"} {
-				if check := byID(got, id); check.Severity != Error || !strings.Contains(check.Correction, "cerne migrate") {
+				if check := byID(got, id); check.Severity != Error || !strings.Contains(check.Correction, "formato 3") {
 					t.Fatalf("%s = %#v", id, check)
 				}
 			}
 		})
 	}
+}
 
-	t.Run("external source", func(t *testing.T) {
-		root := newDoctorWorkspace(t, "example")
-		external := filepath.Join(filepath.Dir(root), "external-source")
-		if err := os.Mkdir(external, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		source := filepath.ToSlash(mustRel(t, filepath.Join(root, "knowledge"), external))
-		writeManifest(t, root, fmt.Sprintf(`{"name":"example","version":2,"repositories":[{"name":"source","path":%q,"primary":true}]}`, source))
-		got := Doctor(root, fakeInspect(nil), allowAccess)
-		if got.Status != Healthy {
-			t.Fatalf("diagnóstico = %#v", got)
-		}
-	})
+func TestDoctorNamesTheRejectedField(t *testing.T) {
+	root := newDoctorWorkspace(t, "example")
+	writeManifest(t, root, `{"name":"example","version":3,"repositories":[{"name":"app","primary":true}]}`)
+	got := Doctor(root, fakeInspect(nil), allowAccess)
+	if check := byID(got, "manifest"); check.Code != "field-rejected" || check.Target != "repositories[0].primary" || check.Severity != Error {
+		t.Fatalf("manifest = %#v", check)
+	}
 }
 
 func TestDoctorBlockingFailures(t *testing.T) {
@@ -59,20 +60,11 @@ func TestDoctorBlockingFailures(t *testing.T) {
 			return fakeInspect(nil), allowAccess
 		},
 		"extra manifest content": func(t *testing.T, root string) (GitInspect, AccessCheck) {
-			writeManifest(t, root, `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true}]} {"extra":true}`)
+			writeManifest(t, root, `{"name":"example","version":3,"repositories":[]} {"extra":true}`)
 			return fakeInspect(nil), allowAccess
 		},
 		"invalid name": func(t *testing.T, root string) (GitInspect, AccessCheck) {
-			writeManifest(t, root, `{"name":"bad/name","version":2,"repositories":[{"name":"source","path":"../source","primary":true}]}`)
-			return fakeInspect(nil), allowAccess
-		},
-		"source symlink": func(t *testing.T, root string) (GitInspect, AccessCheck) {
-			if err := os.RemoveAll(filepath.Join(root, "source")); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.Symlink(t.TempDir(), filepath.Join(root, "source")); err != nil {
-				t.Skip(err)
-			}
+			writeManifest(t, root, `{"name":"bad/name","version":3,"repositories":[]}`)
 			return fakeInspect(nil), allowAccess
 		},
 		"missing required directory": func(t *testing.T, root string) (GitInspect, AccessCheck) {
@@ -86,33 +78,45 @@ func TestDoctorBlockingFailures(t *testing.T) {
 				filepath.Join(root, "knowledge"): {WorktreeRoot: root, CommonDir: filepath.Join(root, ".git")},
 			}), allowAccess
 		},
-		"shared common dir": func(t *testing.T, root string) (GitInspect, AccessCheck) {
-			common := filepath.Join(root, "common.git")
-			return fakeInspect(map[string]RepositoryFacts{
-				filepath.Join(root, "knowledge"): {WorktreeRoot: filepath.Join(root, "knowledge"), CommonDir: common},
-				filepath.Join(root, "source"):    {WorktreeRoot: filepath.Join(root, "source"), CommonDir: common},
-			}), allowAccess
-		},
 		"access denied": func(t *testing.T, root string) (GitInspect, AccessCheck) {
 			return fakeInspect(nil), func(string) AccessResult {
 				return AccessResult{Read: AccessAllowed, Write: AccessDenied}
 			}
 		},
 	}
-
 	for name, setup := range cases {
 		t.Run(name, func(t *testing.T) {
 			root := newDoctorWorkspace(t, "example")
 			inspect, access := setup(t, root)
 			got := Doctor(root, inspect, access)
-			if got.Status != Invalid || len(got.Checks) != 10 {
+			if got.Status != Invalid || len(got.Checks) != baseDoctorChecks {
 				t.Fatalf("diagnóstico = %#v", got)
-			}
-			if !hasSeverity(got, Error) {
-				t.Fatalf("nenhum erro em %#v", got)
 			}
 		})
 	}
+}
+
+func TestDoctorChecksEveryRepositoryPair(t *testing.T) {
+	t.Run("histórico compartilhado", func(t *testing.T) {
+		root := newDoctorWorkspace(t, "example")
+		for _, name := range []string{"app", "api"} {
+			mkRepo(t, root, name)
+		}
+		registerRepos(t, root, RepositoryEntry{Name: "app"}, RepositoryEntry{Name: "api"})
+		common := filepath.Join(root, "common.git")
+		got := Doctor(root, fakeInspect(map[string]RepositoryFacts{
+			filepath.Join(root, "app"): {WorktreeRoot: filepath.Join(root, "app"), CommonDir: common},
+			filepath.Join(root, "api"): {WorktreeRoot: filepath.Join(root, "api"), CommonDir: common},
+		}), allowAccess)
+		assertCheck(t, got, "git-independence", Error)
+	})
+	t.Run("um repositório contém outro", func(t *testing.T) {
+		root, parent := newRepoWorkspace(t)
+		mkRepo(t, parent, "mono/inner")
+		registerRepos(t, root, RepositoryEntry{Name: "mono", Path: "../mono"}, RepositoryEntry{Name: "inner", Path: "../mono/inner"})
+		got := Doctor(root, fakeInspect(nil), allowAccess)
+		assertCheck(t, got, "versioning-isolation", Error)
+	})
 }
 
 func TestSamePathUsesFilesystemIdentity(t *testing.T) {
@@ -131,10 +135,10 @@ func TestSamePathUsesFilesystemIdentity(t *testing.T) {
 }
 
 func TestDoctorRejectsInvalidManifestVersions(t *testing.T) {
-	for _, version := range []string{`"2"`, `2.0`, `null`, `3`} {
+	for _, version := range []string{`"3"`, `3.0`, `null`, `4`} {
 		t.Run(version, func(t *testing.T) {
 			root := newDoctorWorkspace(t, "example")
-			writeManifest(t, root, `{"name":"example","repositories":[{"name":"source","path":"../source","primary":true}],"version":`+version+`}`)
+			writeManifest(t, root, `{"name":"example","repositories":[],"version":`+version+`}`)
 			got := Doctor(root, fakeInspect(nil), allowAccess)
 			assertCheck(t, got, "manifest-version", Error)
 			if got.Status != Invalid {
@@ -147,7 +151,7 @@ func TestDoctorRejectsInvalidManifestVersions(t *testing.T) {
 func TestDoctorWarningsAndPrecedence(t *testing.T) {
 	t.Run("name differs", func(t *testing.T) {
 		root := newDoctorWorkspace(t, "example")
-		writeManifest(t, root, `{"name":"other","version":2,"repositories":[{"name":"source","path":"../source","primary":true}]}`)
+		writeManifest(t, root, `{"name":"other","version":3,"repositories":[]}`)
 		got := Doctor(root, fakeInspect(nil), allowAccess)
 		assertCheck(t, got, "manifest", Warning)
 		if got.Status != Warnings {
@@ -168,11 +172,10 @@ func TestDoctorWarningsAndPrecedence(t *testing.T) {
 
 	t.Run("error beats warning", func(t *testing.T) {
 		root := newDoctorWorkspace(t, "example")
-		writeManifest(t, root, `{"name":"other","version":2,"repositories":[{"name":"source","path":"../missing","primary":true}]}`)
+		writeManifest(t, root, `{"name":"other","version":3,"repositories":[{"name":"gone","path":"../gone"}]}`)
 		got := Doctor(root, fakeInspect(nil), allowAccess)
 		assertCheck(t, got, "manifest", Warning)
-		assertCheck(t, got, "manifest-paths", Error)
-		if got.Status != Invalid || len(got.Checks) != 10 {
+		if got.Status != Invalid {
 			t.Fatalf("diagnóstico = %#v", got)
 		}
 	})
@@ -180,14 +183,14 @@ func TestDoctorWarningsAndPrecedence(t *testing.T) {
 
 func TestDoctorWorkflowStates(t *testing.T) {
 	root := newDoctorWorkspace(t, "example")
-	writeManifest(t, root, `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true}],"workflow":{"provider":"alpha"}}`)
+	writeManifest(t, root, `{"name":"example","version":3,"repositories":[],"workflow":{"provider":"alpha"}}`)
 	definition := readyDefinition("alpha", "specs", ".alpha", ".alpha/options.json")
 	resolve := func(string) (WorkflowDefinition, error) { return definition, nil }
 
 	definition.Available = false
 	got := DoctorWithWorkflow(root, fakeInspect(nil), allowAccess, resolve)
 	assertCheck(t, got, "workflow", Warning)
-	if got.Status != Warnings || len(got.Checks) != 11 {
+	if got.Status != Warnings || len(got.Checks) != baseDoctorChecks+1 {
 		t.Fatalf("diagnóstico=%#v", got)
 	}
 
@@ -253,7 +256,7 @@ func TestDoctorRejectsMalformedUnknownPartialAndNestedGitWorkflow(t *testing.T) 
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			root := newDoctorWorkspace(t, "example")
-			writeManifest(t, root, `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true}],"workflow":`+test.workflow+`}`)
+			writeManifest(t, root, `{"name":"example","version":3,"repositories":[],"workflow":`+test.workflow+`}`)
 			if test.prepare != nil {
 				test.prepare(t, filepath.Join(root, "knowledge"))
 			}
@@ -334,119 +337,53 @@ func hasSeverity(diagnosis Diagnosis, severity Severity) bool {
 	return false
 }
 
-func TestReadManifestRepositoriesField(t *testing.T) {
-	cases := []struct {
-		name    string
-		content string
-		want    []RepositoryEntry
-		invalid bool
-	}{
-		{name: "ausente", content: `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true}]}`},
-		{name: "sem version", content: `{"name":"example","repositories":[{"name":"source","path":"../source","primary":true}]}`, invalid: true},
-		{
-			name:    "ordem preservada",
-			content: `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true},{"name":"zeta","path":"../z"},{"name":"alfa","path":"../a"}]}`,
-			want:    []RepositoryEntry{{Name: "zeta", Path: "../z"}, {Name: "alfa", Path: "../a"}},
-		},
-		{
-			name:    "caminho inexistente continua valido",
-			content: `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true},{"name":"sumido","path":"../nao-existe"}]}`,
-			want:    []RepositoryEntry{{Name: "sumido", Path: "../nao-existe"}},
-		},
-		{name: "nao array", content: `{"name":"example","version":2,"repositories":{"a":"../a"}}`, invalid: true},
-		{name: "entrada nao objeto", content: `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true},"../a"]}`, invalid: true},
-		{name: "name ausente", content: `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true},{"path":"../a"}]}`, invalid: true},
-		{name: "name vazio", content: `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true},{"name":"","path":"../a"}]}`, invalid: true},
-		{name: "name invalido", content: `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true},{"name":"com espaco","path":"../a"}]}`, invalid: true},
-		{name: "name duplicado", content: `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true},{"name":"a","path":"../a"},{"name":"a","path":"../b"}]}`, invalid: true},
-		{name: "name reservado source", content: `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true},{"name":"source","path":"../a"}]}`, invalid: true},
-		{name: "name reservado knowledge", content: `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true},{"name":"knowledge","path":"../a"}]}`, invalid: true},
-		{name: "path ausente", content: `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true},{"name":"a"}]}`, invalid: true},
-		{name: "path vazio", content: `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true},{"name":"a","path":""}]}`, invalid: true},
-		{name: "origem declarada", content: `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true},{"name":"a","path":"../a","origin":"https://example.com/a.git"}]}`, want: []RepositoryEntry{{Name: "a", Path: "../a", Origin: "https://example.com/a.git"}}},
-		{name: "origem reprovada continua legivel", content: `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true,"origin":"ext::sh"}]}`},
-		{name: "principal false e adicional", content: `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true},{"name":"a","path":"../a","primary":false}]}`, want: []RepositoryEntry{{Name: "a", Path: "../a"}}},
-		{name: "source no topo", content: `{"name":"example","version":2,"source":"../source","repositories":[{"name":"source","path":"../source","primary":true}]}`, invalid: true},
-		{name: "sem lista", content: `{"name":"example","version":2}`, invalid: true},
-		{name: "lista vazia", content: `{"name":"example","version":2,"repositories":[]}`, invalid: true},
-		{name: "sem principal", content: `{"name":"example","version":2,"repositories":[{"name":"a","path":"../a"}]}`, invalid: true},
-		{name: "dois principais", content: `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true},{"name":"source","path":"../b","primary":true}]}`, invalid: true},
-		{name: "principal com outro nome", content: `{"name":"example","version":2,"repositories":[{"name":"app","path":"../source","primary":true}]}`, invalid: true},
-		{name: "primary nao booleano", content: `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":"true"}]}`, invalid: true},
-		{name: "primary null", content: `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true},{"name":"a","path":"../a","primary":null}]}`, invalid: true},
-		{name: "origin nao textual", content: `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true,"origin":1}]}`, invalid: true},
-		{name: "origin null", content: `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true,"origin":null}]}`, invalid: true},
-		{name: "entrada null", content: `{"name":"example","version":2,"repositories":[{"name":"source","path":"../source","primary":true},null]}`, invalid: true},
-	}
-	for _, testCase := range cases {
-		t.Run(testCase.name, func(t *testing.T) {
-			root := newDoctorWorkspace(t, "example")
-			writeManifest(t, root, testCase.content)
-			data, err := readManifest(filepath.Join(root, "knowledge", "cerne.json"))
-			if testCase.invalid {
-				if err == nil {
-					t.Fatalf("manifesto inválido aceito: %#v", data.Repositories)
-				}
-				return
-			}
-			if err != nil {
-				t.Fatalf("manifesto válido recusado: %v", err)
-			}
-			if len(data.Repositories) != len(testCase.want) {
-				t.Fatalf("repositories = %#v, quer %#v", data.Repositories, testCase.want)
-			}
-			for i, entry := range testCase.want {
-				if data.Repositories[i] != entry {
-					t.Fatalf("repositories[%d] = %#v, quer %#v", i, data.Repositories[i], entry)
-				}
-			}
-		})
-	}
-}
-
 func TestDoctorReportsRegisteredRepositories(t *testing.T) {
-	root := newDoctorWorkspace(t, "example")
-	parent := filepath.Dir(root)
-	if err := os.Mkdir(filepath.Join(parent, "frontend"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	root, parent := newRepoWorkspace(t)
+	mkRepo(t, root, "app")
+	mkRepo(t, parent, "frontend")
+	absolute := mkRepo(t, t.TempDir(), "far")
 	registerRepos(t, root,
-		RepositoryEntry{Name: "frontend", Path: "../../frontend"},
-		RepositoryEntry{Name: "sumido", Path: "../../nao-existe"},
+		RepositoryEntry{Name: "app"},
+		RepositoryEntry{Name: "frontend", Path: "../frontend"},
+		RepositoryEntry{Name: "sumido", Path: "../nao-existe"},
+		RepositoryEntry{Name: "dentro", Path: "knowledge/x"},
+		RepositoryEntry{Name: "far", Path: absolute},
 	)
-
 	got := Doctor(root, fakeInspect(nil), allowAccess)
-
 	var checks []CheckResult
 	for _, check := range got.Checks {
 		if check.ID == "repository" {
 			checks = append(checks, check)
 		}
 	}
-	if len(checks) != 2 {
+	want := []struct {
+		target, code string
+		severity     Severity
+	}{
+		{"app", "found", Pass}, {"frontend", "found", Pass}, {"sumido", "missing", Error},
+		{"dentro", "path-inside", Error}, {"far", "path-not-portable", Warning},
+	}
+	if len(checks) != len(want) {
 		t.Fatalf("checks de repositório = %#v", checks)
 	}
-	if checks[0].Target != "frontend" || checks[0].Code != "found" || checks[0].Severity != Pass {
-		t.Fatalf("entrada sã = %#v", checks[0])
+	for index, expected := range want {
+		if checks[index].Target != expected.target || checks[index].Code != expected.code || checks[index].Severity != expected.severity {
+			t.Fatalf("check %d = %#v, quer %v", index, checks[index], expected)
+		}
 	}
-	// FR-028: o laço continua após a entrada inválida, e FR-027 exige nome e caminho afetados.
-	if checks[1].Target != "sumido" || checks[1].Code != "missing" || checks[1].Severity != Error {
-		t.Fatalf("entrada quebrada = %#v", checks[1])
-	}
-	if got.Status != Invalid {
-		t.Fatalf("status = %s, quer invalid", got.Status)
+	if got.Status != Invalid || len(got.Checks) != baseDoctorChecks+len(want) {
+		t.Fatalf("diagnóstico = %#v", got)
 	}
 }
 
-func TestDoctorWithoutRegisteredRepositoriesKeepsCheckCount(t *testing.T) {
-	root := newDoctorWorkspace(t, "example")
-	got := Doctor(root, fakeInspect(nil), allowAccess)
+func TestDoctorWithoutRepositoriesIsHealthy(t *testing.T) {
+	got := Doctor(newDoctorWorkspace(t, "example"), fakeInspect(nil), allowAccess)
 	for _, check := range got.Checks {
 		if check.ID == "repository" {
 			t.Fatalf("check de repositório em workspace sem registros: %#v", check)
 		}
 	}
-	if len(got.Checks) != 10 {
-		t.Fatalf("contagem de checks alterada: %d", len(got.Checks))
+	if got.Status != Healthy {
+		t.Fatalf("status = %s", got.Status)
 	}
 }

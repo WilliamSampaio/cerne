@@ -36,7 +36,7 @@ func currentDelegationWorkspace() (delegation.Workspace, error) {
 	}
 	found := delegation.Workspace{
 		Name: report.Workspace.Name, Root: report.Workspace.Root, Knowledge: report.Knowledge.Path,
-		Repositories: map[string]string{"source": report.Source.Path},
+		Repositories: map[string]string{},
 	}
 	for _, repository := range report.Repositories {
 		found.Repositories[repository.Name] = repository.Path

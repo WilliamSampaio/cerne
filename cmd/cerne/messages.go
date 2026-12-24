@@ -20,8 +20,6 @@ const (
 	messageStatusHelp          messageID = "help.status"
 	messageLinkHelp            messageID = "help.link"
 	messageUnlinkHelp          messageID = "help.unlink"
-	messageMigrateHelp         messageID = "help.migrate"
-	messageOriginHelp          messageID = "help.origin"
 	messageTriageHelp          messageID = "help.triage"
 	messagePipelineHelp        messageID = "help.pipeline"
 	messageRuntimeHelp         messageID = "help.runtime"

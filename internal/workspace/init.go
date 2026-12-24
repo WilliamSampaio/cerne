@@ -28,10 +28,14 @@ var knowledgeReadmePTBR string
 var openKnowledgeReadme = os.OpenFile
 
 type Result struct {
-	Name              string
-	KnowledgePath     string
-	SourcePath        string
+	Name          string
+	KnowledgePath string
+	// RepositoryName e RepositoryPath descrevem o repositório de código criado com --source ou
+	// --clone; ficam vazios sem eles.
+	RepositoryName    string
+	RepositoryPath    string
 	SourceMode        SourceMode
+	Origin            OriginOutcome
 	AuditPath         string
 	rootIdentity      ownedPath
 	knowledgeIdentity ownedPath
@@ -50,6 +54,8 @@ type SourceInitRequest struct {
 	Input             string
 	OriginTransport   string
 	OriginFingerprint string
+	ReadOrigin        ReadOrigin
+	ValidateOrigin    ValidateOrigin
 }
 
 type CloneSource func(string, string) error
@@ -106,7 +112,7 @@ func InitWithSourceAndWorkflowAndRuntimeInLanguage(parent, name string, request 
 func initWithSource(parent, name string, request SourceInitRequest, definition WorkflowDefinition, language localization.Language, initRepository func(string) error, inspect LinkGitInspect, clone CloneSource) (Result, error) {
 	switch request.Mode {
 	case SourceLocal:
-		return initWithLocalSource(parent, name, request.Input, definition, language, initRepository, inspect)
+		return initWithLocalSource(parent, name, request, definition, language, initRepository, inspect)
 	case SourceClone:
 		return initWithClonedSource(parent, name, request, definition, language, initRepository, inspect, clone)
 	default:
@@ -143,10 +149,11 @@ func InitWithWorkflowAndRuntimeInLanguage(parent, name string, definition Workfl
 }
 
 func initWorkspace(parent, name string, definition WorkflowDefinition, language localization.Language, initRepository func(string) error) (result Result, err error) {
-	return initWorkspaceMode(parent, name, definition, language, "../source", true, initRepository)
+	return initWorkspaceMode(parent, name, definition, language, nil, initRepository)
 }
 
-func initWorkspaceMode(parent, name string, definition WorkflowDefinition, language localization.Language, manifestSource string, createSource bool, initRepository func(string) error) (result Result, err error) {
+// initWorkspaceMode cria a raiz e o knowledge, com o manifesto 3 listando repositories.
+func initWorkspaceMode(parent, name string, definition WorkflowDefinition, language localization.Language, repositories []RepositoryEntry, initRepository func(string) error) (result Result, err error) {
 	if err := ValidateName(name); err != nil {
 		return Result{}, err
 	}
@@ -194,15 +201,11 @@ func initWorkspaceMode(parent, name string, definition WorkflowDefinition, langu
 	}
 
 	knowledge := filepath.Join(root, "knowledge")
-	source := filepath.Join(root, "source")
 	knowledgeDirs := commonKnowledgeDirectories(knowledge)
 	if definition.Provider == "" || filepath.Clean(filepath.FromSlash(definition.CanonicalSpecs)) == "specs" {
 		knowledgeDirs = append(knowledgeDirs, filepath.Join(knowledge, "specs"))
 	}
 	directories := append([]string{knowledge}, knowledgeDirs...)
-	if createSource {
-		directories = append([]string{knowledge, source}, knowledgeDirs...)
-	}
 	for _, directory := range directories {
 		if err := os.Mkdir(directory, 0o755); err != nil {
 			return Result{}, fmt.Errorf("não foi possível criar %q: %w", directory, err)
@@ -220,37 +223,27 @@ func initWorkspaceMode(parent, name string, definition WorkflowDefinition, langu
 	}
 
 	manifestPath := filepath.Join(knowledge, "cerne.json")
-	manifest, err := os.OpenFile(manifestPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	manifestFile, err := os.OpenFile(manifestPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if err != nil {
 		return Result{}, fmt.Errorf("não foi possível criar o manifesto: %w", err)
 	}
 	ownedManifest, err := recordOwnedPath(manifestPath)
 	if err != nil {
-		manifest.Close()
+		manifestFile.Close()
 		return Result{}, fmt.Errorf("não foi possível confirmar ownership de %q: %w", manifestPath, err)
 	}
 	created = append(created, ownedManifest)
-	encoder := json.NewEncoder(manifest)
-	encoder.SetIndent("", "  ")
-	type primaryEntry struct {
-		Name    string `json:"name"`
-		Path    string `json:"path"`
-		Primary bool   `json:"primary"`
-	}
-	type workflowEntry struct {
-		Provider string `json:"provider"`
-	}
-	manifestData := struct {
-		Name         string         `json:"name"`
-		Repositories []primaryEntry `json:"repositories"`
-		Version      int            `json:"version"`
-		Workflow     *workflowEntry `json:"workflow,omitempty"`
-	}{Name: name, Repositories: []primaryEntry{{Name: primaryRepositoryName, Path: manifestSource, Primary: true}}, Version: 2}
+	data := manifest{Name: name, Repositories: repositories}
 	if definition.Provider != "" {
-		manifestData.Workflow = &workflowEntry{Provider: definition.Provider}
+		data.WorkflowDeclared, data.WorkflowProvider = true, definition.Provider
 	}
-	writeErr := encoder.Encode(manifestData)
-	closeErr := manifest.Close()
+	content, encodeErr := encodeManifest(data)
+	if encodeErr != nil {
+		manifestFile.Close()
+		return Result{}, fmt.Errorf("não foi possível gravar o manifesto: %w", encodeErr)
+	}
+	_, writeErr := manifestFile.Write(content)
+	closeErr := manifestFile.Close()
 	if writeErr != nil {
 		return Result{}, fmt.Errorf("não foi possível gravar o manifesto: %w", writeErr)
 	}
@@ -277,14 +270,8 @@ func initWorkspaceMode(parent, name string, definition WorkflowDefinition, langu
 		return Result{}, fmt.Errorf("não foi possível concluir o README do knowledge: %w", closeErr)
 	}
 
-	repositories := []string{knowledge}
-	if createSource {
-		repositories = append(repositories, source)
-	}
-	for _, repository := range repositories {
-		if err := initRepository(repository); err != nil {
-			return Result{}, err
-		}
+	if err := initRepository(knowledge); err != nil {
+		return Result{}, err
 	}
 
 	knowledgeIdentity, err := recordOwnedPath(knowledge)
@@ -292,12 +279,13 @@ func initWorkspaceMode(parent, name string, definition WorkflowDefinition, langu
 		return Result{}, fmt.Errorf("não foi possível confirmar ownership de %q: %w", knowledge, err)
 	}
 	return Result{
-		Name: name, KnowledgePath: knowledge, SourcePath: source, SourceMode: SourceEmpty,
+		Name: name, KnowledgePath: knowledge, SourceMode: SourceEmpty,
 		rootIdentity: rootIdentity, knowledgeIdentity: knowledgeIdentity,
 	}, nil
 }
 
-func initWithLocalSource(parent, name, input string, definition WorkflowDefinition, language localization.Language, initRepository func(string) error, inspect LinkGitInspect) (Result, error) {
+func initWithLocalSource(parent, name string, request SourceInitRequest, definition WorkflowDefinition, language localization.Language, initRepository func(string) error, inspect LinkGitInspect) (Result, error) {
+	input := request.Input
 	if inspect == nil {
 		return Result{}, sourceInitFailure("git-unavailable", "Git indisponível", "instale o Git e disponibilize-o no PATH", false)
 	}
@@ -310,13 +298,17 @@ func initWithLocalSource(parent, name, input string, definition WorkflowDefiniti
 		return Result{}, err
 	}
 	root := filepath.Join(canonical(parent), name)
-	knowledge := filepath.Join(root, "knowledge")
-	if samePath(candidate, knowledge) || containsPath(candidate, knowledge) || containsPath(knowledge, candidate) {
-		return Result{}, linkFailure("repositories-overlap", "sobreposição perigosa entre knowledge e source", candidate, "mantenha os repositórios em diretórios separados")
+	if samePath(candidate, root) || containsPath(root, candidate) || containsPath(candidate, root) {
+		return Result{}, linkFailure("repositories-overlap", "sobreposição perigosa entre o workspace e o repositório", candidate, "mantenha os repositórios em diretórios separados")
 	}
+	entry := RepositoryEntry{Name: filepath.Base(candidate), Path: manifestPathFor(root, candidate)}
+	if err := linkNameFailure(entry.Name, nil, -1); err != nil {
+		return Result{}, err
+	}
+	origin, outcome := recordedOrigin(candidate, request.ReadOrigin, request.ValidateOrigin)
+	entry.Origin = origin
 	rootExisted := pathExists(root)
-	manifestSource := manifestLinkSource(knowledge, candidate)
-	result, err := initWorkspaceMode(parent, name, definition, language, manifestSource, false, initRepository)
+	result, err := initWorkspaceMode(parent, name, definition, language, []RepositoryEntry{entry}, initRepository)
 	if err != nil {
 		return Result{}, err
 	}
@@ -337,8 +329,8 @@ func initWithLocalSource(parent, name, input string, definition WorkflowDefiniti
 	if err := validateLinkSeparation(result.KnowledgePath, candidate, knowledgeFacts, after); err != nil {
 		return rollback(err)
 	}
-	result.SourcePath = candidate
-	result.SourceMode = SourceLocal
+	result.RepositoryName, result.RepositoryPath = entry.Name, candidate
+	result.SourceMode, result.Origin = SourceLocal, outcome
 	return result, nil
 }
 
@@ -351,14 +343,28 @@ func initWithClonedSource(parent, name string, request SourceInitRequest, defini
 	if inspect == nil || clone == nil || request.Input == "" || request.OriginTransport == "" || request.OriginFingerprint == "" {
 		return Result{}, sourceInitFailure("source-clone-unavailable", "clone do source indisponível", "instale o Git e tente novamente", false)
 	}
+	repositoryName := RepositoryNameFromOrigin(request.Input)
+	if err := linkNameFailure(repositoryName, nil, -1); err != nil {
+		return Result{}, err
+	}
+	entry := RepositoryEntry{Name: repositoryName}
+	outcome := OriginUnchecked
+	if request.ValidateOrigin != nil {
+		// git clone grava a entrada como remote.origin.url, então a origem é a própria entrada.
+		outcome = OriginNone
+		if request.ValidateOrigin(request.Input) == nil {
+			entry.Origin, outcome = request.Input, OriginRecorded
+		}
+	}
 	root := filepath.Join(canonical(parent), name)
 	rootExisted := pathExists(root)
-	result, err := initWorkspaceMode(parent, name, definition, language, "../source", false, initRepository)
+	result, err := initWorkspaceMode(parent, name, definition, language, []RepositoryEntry{entry}, initRepository)
 	if err != nil {
 		return Result{}, err
 	}
-	result.SourceMode = SourceClone
-	auditPath, attempt, err := startCloneAudit(result.KnowledgePath, name, request)
+	result.SourceMode, result.Origin = SourceClone, outcome
+	result.RepositoryName, result.RepositoryPath = repositoryName, filepath.Join(root, repositoryName)
+	auditPath, attempt, err := startCloneAudit(result.KnowledgePath, name, repositoryName, request)
 	if err != nil {
 		if rollbackErr := rollbackInitializedWorkspace(result, rootExisted); rollbackErr != nil {
 			err = fmt.Errorf("%w; falha no rollback: %v", err, rollbackErr)
@@ -396,7 +402,7 @@ func initWithClonedSource(parent, name string, request SourceInitRequest, defini
 	if err != nil || validateLinkSeparation(result.KnowledgePath, staging, knowledgeFacts, cloneFacts) != nil {
 		return fail("invalid-result")
 	}
-	if err := promoteDirectoryNoReplace(staging, result.SourcePath); err != nil {
+	if err := promoteDirectoryNoReplace(staging, result.RepositoryPath); err != nil {
 		return fail("promotion-failed")
 	}
 	staging = ""
@@ -424,10 +430,10 @@ type cloneAttempt struct {
 var openCloneAudit = os.OpenFile
 var removeCloneStaging = os.RemoveAll
 
-func startCloneAudit(knowledge, project string, request SourceInitRequest) (string, cloneAttempt, error) {
+func startCloneAudit(knowledge, project, repository string, request SourceInitRequest) (string, cloneAttempt, error) {
 	attempt := cloneAttempt{
 		Kind: "source-clone", Executor: "git", Operation: "clone", Project: project,
-		Destination: "../source", OriginTransport: request.OriginTransport,
+		Destination: repository, OriginTransport: request.OriginTransport,
 		OriginFingerprint: request.OriginFingerprint, Authorization: "--clone",
 		Status: "started", StartedAt: time.Now().UTC().Format(time.RFC3339Nano),
 	}
@@ -498,7 +504,17 @@ func sourceInitFailure(code, cause, correction string, incomplete bool) SourceIn
 }
 
 func incompleteCloneFailure() SourceInitFailure {
-	return sourceInitFailure("source-clone-incomplete", "não foi possível concluir o clone do source", "inspecione knowledge/runs/source-clone.json e associe um source válido ou remova o workspace incompleto antes de repetir o init", true)
+	return sourceInitFailure("source-clone-incomplete", "não foi possível concluir o clone do source", "inspecione knowledge/runs/source-clone.json e vincule o repositório com cerne link ou remova o workspace incompleto antes de repetir o init", true)
+}
+
+// RepositoryNameFromOrigin deriva o nome de um repositório clonado: o último segmento da origem, sem
+// .git. Aceita URLs, a forma scp (git@host:org/repo.git) e caminhos locais.
+func RepositoryNameFromOrigin(origin string) string {
+	trimmed := strings.TrimRight(strings.ReplaceAll(origin, `\`, "/"), "/")
+	if index := strings.LastIndexAny(trimmed, "/:"); index >= 0 {
+		trimmed = trimmed[index+1:]
+	}
+	return strings.TrimSuffix(trimmed, ".git")
 }
 
 func ValidateName(name string) error {

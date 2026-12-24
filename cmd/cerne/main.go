@@ -94,10 +94,10 @@ func runLocalized(args []string, stdout, stderr io.Writer, messages localizer, h
 		return runLink(args[1:], stdout, stderr, messages)
 	case "unlink":
 		return runUnlink(args[1:], stdout, stderr, messages)
-	case "origin":
-		return runOrigin(args[1:], stdout, stderr, messages)
-	case "migrate":
-		return runMigrate(args[1:], stdout, stderr, messages)
+	case "origin", "migrate":
+		// Removidos na 0.23.0; a mensagem diz o que fazer no lugar.
+		fmt.Fprint(stderr, messages.text(messageID("command.removed."+args[0])))
+		return 2
 	case "workflow":
 		return runWorkflow(args[1:], stdout, stderr, messages)
 	case "context":

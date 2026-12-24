@@ -3,8 +3,10 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/signal"
 	"slices"
@@ -47,6 +49,9 @@ func runDelegate(args []string, stdout, stderr io.Writer, messages localizer, ho
 	if err != nil || result.Status != delegation.StatusCompleted {
 		fmt.Fprint(stderr, "\n"+delegation.ConductOnFailure)
 	}
+	if failure := (delegation.Failure{}); errors.As(err, &failure) && failure.Code == "repository-required" {
+		return 2
+	}
 	if result.ID == "" {
 		return 1
 	}
@@ -63,6 +68,17 @@ func delegateStage(request delegation.Request, stderr io.Writer, messages locali
 	var err error
 	if request.Workspace, err = currentDelegationWorkspace(); err != nil {
 		return delegation.StepResult{}, err
+	}
+	if request.Repository == "" {
+		names := slices.Sorted(maps.Keys(request.Workspace.Repositories))
+		switch len(names) {
+		case 0:
+			return delegation.StepResult{}, delegation.Failure{Code: "repository-none"}
+		case 1:
+			request.Repository = names[0]
+		default:
+			return delegation.StepResult{}, delegation.Failure{Code: "repository-required", Detail: strings.Join(names, ", ")}
+		}
 	}
 	settings, err := delegation.LoadSettings(request.Home)
 	if err != nil {
@@ -134,9 +150,6 @@ func parseDelegateArgs(args []string) (request delegation.Request, taskFile stri
 	}
 	if write := request.Access == delegation.Write; write != (request.Authorization != "") || write && !delegation.ValidAuthorization(request.Authorization) {
 		return request, "", false
-	}
-	if request.Repository == "" {
-		request.Repository = "source"
 	}
 	if value := *single["--timeout"]; value != "" {
 		minutes, err := strconv.Atoi(value)

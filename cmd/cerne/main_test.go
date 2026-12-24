@@ -130,8 +130,6 @@ func TestCLIEnglishHelpForEveryCommand(t *testing.T) {
 		{"doctor", "--help"},
 		{"status", "--help"},
 		{"link", "--help"},
-		{"origin", "--help"},
-		{"migrate", "--help"},
 		{"unlink", "--help"},
 		{"workflow", "--help"},
 		{"context", "--help"},
@@ -154,6 +152,19 @@ func TestCLIEnglishHelpForEveryCommand(t *testing.T) {
 	}
 }
 
+func TestCLIRemovedCommandsExitWithUsageStatus(t *testing.T) {
+	binary := buildCLI(t)
+	for _, test := range []struct{ language, want string }{{"pt-BR", "foi removido"}, {"en", "was removed"}} {
+		for _, args := range [][]string{{"origin", "set", "x"}, {"origin", "unset", "x"}, {"migrate"}, {"origin", "--help"}} {
+			arguments := append([]string{"--lang", test.language}, args...)
+			status, stdout, stderr := executeCLI(t, binary, t.TempDir(), nil, arguments...)
+			if status != 2 || stdout != "" || !strings.Contains(stderr, test.want) {
+				t.Fatalf("%s %v: status=%d stdout=%q stderr=%q", test.language, args, status, stdout, stderr)
+			}
+		}
+	}
+}
+
 func TestCLIEnglishReportsAndJSONInvariance(t *testing.T) {
 	binary := buildCLI(t)
 	parent := t.TempDir()
@@ -165,6 +176,10 @@ func TestCLIEnglishReportsAndJSONInvariance(t *testing.T) {
 		t.Fatalf("init: status=%d stdout=%q stderr=%q", status, stdout, stderr)
 	}
 	root := filepath.Join(parent, "example")
+	if err := os.Mkdir(filepath.Join(root, "source"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	gitOutput(t, filepath.Join(root, "source"), "init", "--quiet")
 
 	for _, test := range []struct {
 		args []string
@@ -173,6 +188,7 @@ func TestCLIEnglishReportsAndJSONInvariance(t *testing.T) {
 		{args: []string{"doctor"}, want: "Healthy workspace\n"},
 		{args: []string{"status"}, want: "Project: example\n"},
 		{args: []string{"context"}, want: "Status: healthy\n"},
+		{args: []string{"link", "source"}, want: "Manifest updated.\n"},
 		{args: []string{"link", "source"}, want: "No changes required.\n"},
 	} {
 		arguments := append([]string{"--lang", "en"}, test.args...)
@@ -320,7 +336,7 @@ func TestCLIDoctorAndStatusNoANSIOutsideTTY(t *testing.T) {
 		t.Skip("Git não está disponível")
 	}
 	binary := buildCLI(t)
-	root := initWorkspaceWithCLI(t, binary, t.TempDir(), "example")
+	root := initWorkspaceWithRepositoryCLI(t, binary, t.TempDir(), "example")
 
 	for _, args := range [][]string{{"doctor"}, {"status"}} {
 		status, stdout, stderr := executeCLI(t, binary, root, nil, args...)
@@ -383,6 +399,22 @@ func initWorkspaceWithCLI(t *testing.T, binary, parent, name string) string {
 		t.Fatalf("init status = %d\nstdout = %q\nstderr = %q", status, stdout, stderr)
 	}
 	return filepath.Join(parent, name)
+}
+
+// initWorkspaceWithRepositoryCLI cria o workspace e um repositório Git vazio em <raiz>/source,
+// vinculado pelo link: o layout que o init criava antes do manifesto 3.
+func initWorkspaceWithRepositoryCLI(t *testing.T, binary, parent, name string) string {
+	t.Helper()
+	root := initWorkspaceWithCLI(t, binary, parent, name)
+	source := filepath.Join(root, "source")
+	if err := os.Mkdir(source, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	gitOutput(t, source, "init", "--quiet")
+	if status, stdout, stderr := executeCLI(t, binary, root, nil, "link", "source"); status != 0 {
+		t.Fatalf("link status = %d\nstdout = %q\nstderr = %q", status, stdout, stderr)
+	}
+	return root
 }
 
 func skillHomeEnvironment(home string) []string {
@@ -724,7 +756,7 @@ func TestCLIReportsRegisteredRepositoriesAcrossCommands(t *testing.T) {
 		if status != 0 || stderr != "" {
 			t.Fatalf("status = %d stderr = %q", status, stderr)
 		}
-		for _, name := range []string{"Knowledge", "Source", "frontend", "infra"} {
+		for _, name := range []string{"Knowledge", "frontend", "infra"} {
 			if !strings.Contains(stdout, name) {
 				t.Fatalf("status não lista %q:\n%s", name, stdout)
 			}

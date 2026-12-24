@@ -3,6 +3,46 @@
 All notable changes to Cerne are documented in this file. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## 0.23.0 - Unreleased
+
+### Changed
+
+- **Manifest format 3.** `knowledge/cerne.json` lists every code repository in `repositories` as
+  `{name, origin?, path?}`. `name` is the folder `<root>/<name>`, unique ignoring case and different from
+  `knowledge`; `source` is no longer special. `path` is only for folders outside the workspace root.
+  `primary` and unknown fields are refused, and the error names the field.
+- **The origin is recorded automatically.** `cerne link`, `cerne init --source`, and `cerne init --clone`
+  record the `origin` remote when it is a single `https` or `ssh` URL without credentials. The output says
+  the origin was recorded and never shows it. A remote with credentials prints a warning and records
+  nothing. Linking the same repository again updates the origin.
+- `cerne status`, `cerne`, and `cerne setup` warn when a repository's origin is missing from the manifest or
+  differs from it, and `cerne setup` offers the `cerne link` step that records it. Nothing is written
+  without that step.
+- `cerne init` without `--source` or `--clone` creates only `knowledge`. `--clone` clones into
+  `<root>/<name>`, with the name taken from the origin; an invalid name, or `knowledge`, returns status 2
+  before anything is created.
+- `cerne restore` has a single mode: it clones every repository with an origin and no `path`, after
+  confirmation in a terminal or with `--use-declared-origins` outside one. The others are listed at the end
+  with the `cerne link` command that registers them.
+- `cerne link` inside the workspace requires the folder to sit at the root and carry the repository's name.
+  `cerne unlink` accepts any registered repository.
+- `cerne delegate` without `--repo` uses the only repository of the workspace; with two or more it returns
+  status 2 and lists their names.
+- `cerne context --json` lists every repository in `repositories`. `source` is deprecated: it is filled only
+  when the workspace has exactly one repository, and is `null` otherwise. The `cerne-context` skill reads
+  `repositories`; the official skills package is now 0.6.1.
+- `cerne doctor` runs one check per registered repository instead of separate source checks.
+
+### Removed
+
+- **`cerne origin` and `cerne migrate`.** Both return status 2 and point to the replacement.
+- **`cerne restore --source` and `--clone`.** They return status 2 with an explanation.
+- This change ships without the usual notice in an earlier MINOR release. The maintainer waived it
+  because Cerne has no known users besides the maintainer.
+- **Migration:** every command refuses manifests in formats 1 and 2. Rewrite `knowledge/cerne.json` by hand
+  in format 3, as the troubleshooting guide shows, run `cerne doctor`, and commit it in the knowledge
+  repository.
+
 ## 0.22.0 - 2026-12-23
 
 ### Removed

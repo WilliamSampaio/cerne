@@ -10,16 +10,15 @@ import (
 	"github.com/WilliamSampaio/cerne-cli/internal/workspace"
 )
 
-const unlinkHelp = `Desvincula um repositório adicional do workspace Cerne atual.
+const unlinkHelp = `Desvincula um repositório do workspace Cerne atual.
 
 Uso:
   cerne unlink <nome>
   cerne unlink --help
 
 Nome:
-  Nome de um repositório adicional registrado, como listado por cerne status,
-  cerne doctor e cerne context. source e knowledge não são aceitos: são
-  repositórios próprios do workspace.
+  Nome de um repositório registrado, como listado por cerne status, cerne doctor
+  e cerne context.
 
 Efeitos:
   Altera somente knowledge/cerne.json. Não apaga, move nem modifica o
@@ -34,37 +33,36 @@ Exemplo:
   cerne unlink frontend
 `
 
-const linkHelp = `Vincula o workspace Cerne atual a um repositório Git local existente como source.
+const linkHelp = `Vincula um repositório Git local ao workspace Cerne atual.
 
 Uso:
-  cerne link <caminho>
-  cerne link <caminho> --replace
-  cerne link <caminho> --as <nome>
-  cerne link <caminho> --as <nome> --replace
+  cerne link <pasta>
+  cerne link <pasta> --as <nome>
+  cerne link <pasta> [--as <nome>] --replace
   cerne link --help
 
-Caminho:
-  Pode ser relativo ao diretório atual ou absoluto. Deve apontar para a raiz
-  de um repositório Git local com árvore de trabalho. Worktrees válidos são
-  aceitos desde que não compartilhem histórico com outro repositório do
-  workspace; repositórios bare não são aceitos.
+Pasta:
+  Relativa ao diretório atual ou absoluta. Deve ser a raiz de um repositório Git
+  local com árvore de trabalho; repositórios bare não são aceitos.
 
-Repositórios adicionais:
-  Com --as <nome>, o repositório é registrado como um repositório adicional do
-  workspace, ao lado do source, e não substitui o source. O nome é único no
-  workspace, não pode ser source nem knowledge, e é usado por status, doctor,
-  context e cerne unlink.
+Nome:
+  O nome da pasta, ou o valor de --as. Único no workspace, sem diferenciar
+  maiúsculas, e diferente de knowledge. É usado por status, doctor, context,
+  delegate --repo e cerne unlink.
+
+Lugar:
+  Dentro do workspace, a pasta precisa estar na raiz e ter o nome do
+  repositório. Fora dele, o caminho é gravado em path, relativo à raiz do
+  workspace quando possível.
+
+Origem:
+  Se o remoto origin for https ou ssh sem credenciais, ele é gravado no
+  manifesto para cerne restore. A saída nunca mostra o endereço. Vincular de
+  novo o mesmo repositório atualiza a origem.
 
 Substituição:
-  Se outro source já estiver configurado, a troca exige --replace. Mesmo com
-  --replace, o Cerne atualiza somente knowledge/cerne.json e não altera o
-  source anterior nem o novo. Trocar por outro repositório remove a origem
-  declarada do anterior.
-
-Validações:
-  Workspace, manifesto, versão, caminho informado, Git local, repositório
-  non-bare, nome do repositório, independência entre todos os repositórios do
-  workspace e sobreposição perigosa.
+  Se outro repositório já usa o nome, a troca exige --replace. O Cerne altera
+  somente knowledge/cerne.json e não toca nenhuma das pastas.
 
 Saídas:
   Sucesso e ajuda usam stdout. Uso inválido e falhas usam stderr.
@@ -73,12 +71,11 @@ Saídas:
 
 Efeitos:
   Lê o workspace e metadados Git locais. Não copia, move, apaga, faz checkout,
-  reset, add, commit, clean, fetch, pull, push, acessa remotos, credenciais ou
-  agentes de IA.
+  commit, fetch, pull, push nem acessa remotos ou credenciais.
 
 Exemplos:
-  cerne link ../aplicacao-existente --replace
-  cerne link ../app-frontend --as frontend
+  cerne link app
+  cerne link ../../clientes/api --as cliente-api
 `
 
 func runLink(args []string, stdout, stderr io.Writer, messages localizer) int {
@@ -102,38 +99,27 @@ func runLink(args []string, stdout, stderr io.Writer, messages localizer) int {
 		fmt.Fprint(stderr, messages.text("common.git"))
 		return 1
 	}
-	if name != "" {
-		return runLinkRepository(current, name, source, replace, stdout, stderr, messages, adaptLink(inspect))
-	}
-	result, err := workspace.Link(current, workspace.LinkRequest{SourceInput: source, Replace: replace}, adaptLink(inspect))
-	if err != nil {
-		return renderLinkFailure(stderr, messages, err)
-	}
-	renderLink(stdout, result, messages)
-	return 0
-}
-
-func runLinkRepository(current, name, source string, replace bool, stdout, stderr io.Writer, messages localizer, inspect workspace.LinkGitInspect) int {
-	result, err := workspace.AddRepository(current, workspace.AddRepositoryRequest{
-		Name: name, PathInput: source, Replace: replace,
-	}, inspect)
+	read, validate := originReaders()
+	result, err := workspace.Link(current, workspace.LinkRequest{
+		PathInput: source, Name: name, Replace: replace, ReadOrigin: read, ValidateOrigin: validate,
+	}, adaptLink(inspect))
 	if err != nil {
 		return renderLinkFailure(stderr, messages, err)
 	}
 	fmt.Fprint(stdout, messages.text("link.project", result.ProjectName))
-	if !result.Changed {
-		fmt.Fprint(stdout, messages.text("repository.current", result.Name, result.NewPath))
-		fmt.Fprint(stdout, messages.text("link.unchanged"))
-		return 0
+	if result.PreviousFolder != "" {
+		fmt.Fprint(stdout, messages.text("repository.previous", result.PreviousFolder))
 	}
-	if result.PreviousPath != "" {
-		fmt.Fprint(stdout, messages.text("repository.previous", result.PreviousPath))
-	}
-	fmt.Fprint(stdout, messages.text("repository.new", result.Name, result.NewPath))
+	fmt.Fprint(stdout, messages.text("repository.current", result.Name, result.Folder))
+	renderOriginOutcome(stdout, stderr, messages, result.Name, result.Origin)
 	if result.OriginRemoved {
 		fmt.Fprint(stdout, messages.text("link.origin-removed"))
 	}
-	fmt.Fprint(stdout, messages.text("link.updated"))
+	if result.Changed {
+		fmt.Fprint(stdout, messages.text("link.updated"))
+	} else {
+		fmt.Fprint(stdout, messages.text("link.unchanged"))
+	}
 	return 0
 }
 
@@ -177,9 +163,8 @@ func renderLinkFailure(stderr io.Writer, messages localizer, err error) int {
 	return 1
 }
 
-// parseLinkArgs aceita `cerne link <caminho> [--as <nome>] [--replace]`. Sem `--as`, o comando
-// mantém o contrato anterior de configurar o source. As flags podem vir em qualquer ordem depois
-// do caminho, mas nenhuma pode ser repetida nem vir sem o caminho.
+// parseLinkArgs aceita `cerne link <pasta> [--as <nome>] [--replace]`. As flags podem vir em
+// qualquer ordem depois da pasta, mas nenhuma pode ser repetida nem vir sem a pasta.
 func parseLinkArgs(args []string) (source string, name string, replace bool, ok bool) {
 	for index := 0; index < len(args); index++ {
 		switch args[index] {
@@ -205,21 +190,4 @@ func parseLinkArgs(args []string) (source string, name string, replace bool, ok 
 		return "", "", false, false
 	}
 	return source, name, replace, true
-}
-
-func renderLink(stdout io.Writer, result workspace.LinkResult, messages localizer) {
-	fmt.Fprint(stdout, messages.text("link.project", result.ProjectName))
-	if !result.Changed {
-		fmt.Fprint(stdout, messages.text("link.current", result.NewSource))
-		fmt.Fprint(stdout, messages.text("link.unchanged"))
-		return
-	}
-	if result.PreviousSource != "" {
-		fmt.Fprint(stdout, messages.text("link.previous", result.PreviousSource))
-	}
-	fmt.Fprint(stdout, messages.text("link.new", result.NewSource))
-	if result.OriginRemoved {
-		fmt.Fprint(stdout, messages.text("link.origin-removed"))
-	}
-	fmt.Fprint(stdout, messages.text("link.updated"))
 }

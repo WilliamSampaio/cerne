@@ -9,17 +9,17 @@ import (
 
 func TestRestoreAuditIsPrivateUniqueAndRejectsSymlink(t *testing.T) {
 	home := t.TempDir()
-	first, attempt, err := startRestoreAudit(home, SourceClone, nil)
+	first, attempt, err := startRestoreAudit(home, &DeclaredOrigins{Preauthorized: true})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer first.root.Close()
-	second, _, err := startRestoreAudit(home, SourceClone, nil)
+	second, _, err := startRestoreAudit(home, &DeclaredOrigins{Preauthorized: true})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer second.root.Close()
-	if first.path == second.path || attempt.Authorization != "restore --clone" {
+	if first.path == second.path || attempt.Authorization != "restore --use-declared-origins" {
 		t.Fatalf("audits não exclusivos: %q %q", first.path, second.path)
 	}
 	if runtime.GOOS != "windows" {
@@ -42,7 +42,7 @@ func TestRestoreAuditIsPrivateUniqueAndRejectsSymlink(t *testing.T) {
 	if err := os.Symlink(t.TempDir(), filepath.Join(unsafeHome, ".cerne")); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := startRestoreAudit(unsafeHome, SourceClone, nil); err == nil {
+	if _, _, err := startRestoreAudit(unsafeHome, nil); err == nil {
 		t.Fatal("audit deveria recusar .cerne symlink")
 	}
 }

@@ -1,7 +1,7 @@
 # {{PROJECT_NAME}} knowledge
 
 This repository stores the durable context needed to understand and evolve the project. Application
-code belongs in the separate source repository.
+code belongs in the separate code repositories.
 
 ## 1. Validate the workspace
 
@@ -14,8 +14,8 @@ cerne context
 ```
 
 - `doctor` reports structural problems and their corrections.
-- `status` shows the local Git state of knowledge and source without contacting remotes.
-- `context` shows the canonical Source, Specs, Product, Decisions, Policies, and Workflow paths.
+- `status` shows the local Git state of knowledge and each code repository without contacting remotes.
+- `context` shows the canonical repository, Specs, Product, Decisions, Policies, and Workflow paths.
 
 Resolve blocking `doctor` findings before adding project content.
 
@@ -23,7 +23,8 @@ Resolve blocking `doctor` findings before adding project content.
 
 Use `cerne context` as the map for this workspace:
 
-- **Source** is where application code lives. It may be inside or outside the workspace.
+- **Repository** entries are where application code lives, one per registered repository. Each may be
+  at the workspace root or outside the workspace.
 - **Specs** is the canonical location for feature requirements; do not assume it is always `specs/`.
 - **Workflow ready** means the selected provider can be used now.
 - **Workflow pending** means its preference is recorded but setup is incomplete; when the provider
@@ -42,8 +43,8 @@ explicit non-goals. Add evidence and open questions instead of presenting assump
 
 ### Continue or start implementation
 
-Open the Source path reported by `cerne context`. If this workspace points to the wrong local source,
-read `cerne link --help` before replacing the reference; Cerne does not move or copy source content.
+Open the repository path reported by `cerne context`. If this workspace points to the wrong local
+folder, read `cerne link --help` before replacing the reference; Cerne does not move or copy code.
 
 ### Define a change
 
@@ -67,8 +68,8 @@ Prefer a few current documents over speculative scaffolding.
 
 ## 5. Version each repository independently
 
-Knowledge and source are independent Git repositories with separate histories, branches, remotes,
-and access policies. Review both with `cerne status`, then commit or configure remotes explicitly in
+Knowledge and each code repository are independent Git repositories with separate histories, branches, remotes,
+and access policies. Review them with `cerne status`, then commit or configure remotes explicitly in
 the repository you intend to change. Cerne does not create commits, pushes, merges, or remotes for you.
 
 ## Documentation on GitHub
@@ -77,4 +78,4 @@ the repository you intend to change. Cerne does not create commits, pushes, merg
 - [Command reference](https://github.com/WilliamSampaio/cerne/blob/master/docs/en/commands.md)
 - [Troubleshooting](https://github.com/WilliamSampaio/cerne/blob/master/docs/en/troubleshooting.md)
 
-Do not store secrets or credentials in knowledge or source.
+Do not store secrets or credentials in knowledge or in the code repositories.

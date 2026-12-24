@@ -31,8 +31,8 @@ func runSetup(args []string, stdout, stderr io.Writer, messages localizer, home 
 	}
 	if !setupInputIsTerminal() || !setupIsTerminal(stdout) {
 		fmt.Fprint(stderr, setupText(pt,
-			"error: cerne setup needs a terminal\ncorrection: run cerne init, cerne migrate, cerne workflow setup, cerne skill install, cerne triage install, and cerne runtime set separately\n",
-			"erro: cerne setup precisa de um terminal\ncorreção: execute cerne init, cerne migrate, cerne workflow setup, cerne skill install, cerne triage install e cerne runtime set separadamente\n"))
+			"error: cerne setup needs a terminal\ncorrection: run cerne init, cerne link, cerne workflow setup, cerne skill install, cerne triage install, and cerne runtime set separately\n",
+			"erro: cerne setup precisa de um terminal\ncorreção: execute cerne init, cerne link, cerne workflow setup, cerne skill install, cerne triage install e cerne runtime set separadamente\n"))
 		return 1
 	}
 	current, err := currentDirectory()

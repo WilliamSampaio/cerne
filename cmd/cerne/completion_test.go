@@ -118,7 +118,6 @@ func TestBashCompletionSuggestsSecondLevelActions(t *testing.T) {
 		"cerne config":   {"get", "set", "unset"},
 		"cerne skill":    {"install"},
 		"cerne workflow": {"setup"},
-		"cerne origin":   {"set", "unset"},
 		"cerne triage":   {"install", "uninstall", "on", "off", "accept", "status"},
 		"cerne pipeline": {"list", "show", "role", "validate"},
 		"cerne runtime":  {"list", "models", "set", "unset", "add", "remove", "block", "unblock"},
@@ -154,8 +153,6 @@ func TestBashCompletionSuggestsThirdAndFourthLevelValues(t *testing.T) {
 		{"cerne config set", 3, []string{"language"}},
 		{"cerne config get", 3, []string{"language"}},
 		{"cerne config unset", 3, []string{"language"}},
-		{"cerne origin set", 3, []string{"source"}},
-		{"cerne origin unset", 3, []string{"source"}},
 		{"cerne skill install", 3, []string{"claude", "codex", "antigravity", "--global"}},
 		{"cerne skill install codex", 4, []string{"cerne-context", "repo-polish", "ponytail", "--global"}},
 		{"cerne skill install claude", 4, []string{"cerne-context", "repo-polish", "ponytail", "--global"}},
@@ -206,23 +203,6 @@ func TestBashCompletionSuggestsThirdAndFourthLevelValues(t *testing.T) {
 				t.Fatalf("%s <TAB> = %v, want no suggestions", c.compWords, got)
 			}
 		})
-	}
-}
-
-func TestZshCompletionSuggestsOriginSource(t *testing.T) {
-	for language, description := range map[localization.Language]string{
-		localization.English:          "Main repository",
-		localization.PortugueseBrazil: "Repositório principal",
-	} {
-		script := zshCompletionScriptText(localizer{language: language})
-		_, third, _ := strings.Cut(script, "CURRENT == 4")
-		third, _, _ = strings.Cut(third, "CURRENT == 5")
-		want := `"origin set"|"origin unset") values=(
-      'source:` + description + `'
-      ) ;;`
-		if !strings.Contains(third, want) {
-			t.Errorf("%s: missing third-level completion %q", language, want)
-		}
 	}
 }
 
@@ -353,8 +333,11 @@ func TestZshCompletionContainsSubcommandsAndIsValidSyntax(t *testing.T) {
 
 // Não depende de zsh instalado: um apóstrofo sem escape na descrição fecha a string do script.
 func TestZshDescriptionsEscapeApostrophes(t *testing.T) {
-	got := zshDescribeEntry(completionItem{"origin", "completion.desc.origin"}, localizer{language: localization.English})
-	want := `      'origin:Declares or removes a repository'\''s Git origin'`
+	catalog := messageCatalogs[localization.English]
+	catalog["completion.desc.test-apostrophe"] = "Shows a repository's state"
+	t.Cleanup(func() { delete(catalog, "completion.desc.test-apostrophe") })
+	got := zshDescribeEntry(completionItem{"state", "completion.desc.test-apostrophe"}, localizer{language: localization.English})
+	want := `      'state:Shows a repository'\''s state'`
 	if got != want {
 		t.Fatalf("zshDescribeEntry = %q, want %q", got, want)
 	}
