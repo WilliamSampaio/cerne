@@ -62,10 +62,10 @@ func TestParseManifestNamesTheRefusedField(t *testing.T) {
 
 func TestRepositoryPathResolution(t *testing.T) {
 	root, parent := newRepoWorkspace(t)
-	if got, err := repositoryPath(root, RepositoryEntry{Name: "app"}); err != nil || got != filepath.Join(canonical(root), "app") {
+	if got, err := repositoryPath(root, RepositoryEntry{Name: "app"}); err != nil || got != filepath.Join(root, "app") {
 		t.Fatalf("sem path = %q, %v", got, err)
 	}
-	if got, err := repositoryPath(root, RepositoryEntry{Name: "api", Path: "../api"}); err != nil || got != filepath.Join(canonical(parent), "api") {
+	if got, err := repositoryPath(root, RepositoryEntry{Name: "api", Path: "../api"}); err != nil || got != filepath.Join(parent, "api") {
 		t.Fatalf("path relativo = %q, %v", got, err)
 	}
 	absolute := filepath.Join(canonical(parent), "elsewhere")
