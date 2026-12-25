@@ -17,10 +17,11 @@ import (
 )
 
 var agentLogin = func(ctx context.Context, home string, browser func(string) error) (openai.Credential, error) {
-	return openai.Login(ctx, openai.LoginConfig{Home: home, Browser: browser})
+	return openai.Login(ctx, openai.LoginConfig{Home: home, Browser: browser, OnURL: func(address string) { fmt.Fprintln(agentLoginURLWriter, "Open this URL in a browser:", address) }})
 }
 var agentBrowser = openai.OpenBrowser
 var agentDiscover = openai.Discover
+var agentLoginURLWriter io.Writer = os.Stderr
 
 const agentHelpEN = `Experimental: cerne agent may change in a minor release.
 
@@ -81,6 +82,9 @@ func runAgentLogin(args []string, stdout, stderr io.Writer, home string) int {
 		return 2
 	}
 	fmt.Fprintln(stderr, "Continue with ChatGPT")
+	oldURLWriter := agentLoginURLWriter
+	agentLoginURLWriter = stderr
+	defer func() { agentLoginURLWriter = oldURLWriter }()
 	credential, err := agentLogin(context.Background(), home, agentBrowser)
 	if err != nil {
 		fmt.Fprintln(stderr, "error: login failed:", safeAgentError(err))

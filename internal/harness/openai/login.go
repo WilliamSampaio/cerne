@@ -17,6 +17,7 @@ type LoginConfig struct {
 	HTTP           *http.Client
 	Browser        func(string) error
 	AppName        string
+	OnURL          func(string)
 }
 
 func Login(ctx context.Context, config LoginConfig) (Credential, error) {
@@ -72,6 +73,9 @@ func Login(ctx context.Context, config LoginConfig) (Credential, error) {
 	go server.Serve(listener)
 	defer server.Shutdown(context.Background())
 	address := oauth.AuthorizeURL(state, nonce, verifier)
+	if config.OnURL != nil {
+		config.OnURL(address)
+	}
 	browser := config.Browser
 	if browser == nil {
 		browser = OpenBrowser
