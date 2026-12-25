@@ -16,6 +16,11 @@ All notable changes to Cerne are documented in this file. This project follows
 - `cerne agent` teams: YAML teams in `leader`, `single` or `script` mode from `.cerne/teams`,
   `~/.cerne/agent/teams` or the built-in `implement-review`; `cerne agent teams`; `--team` with `--criteria`
   and `--input`; a `deliver` tool whose delivery is checked against the criteria; `delegate` with `team`.
+- `cerne agent` flows: YAML flows of steps bound to team capabilities from `.cerne/flows`,
+  `~/.cerne/agent/flows` or the built-in `generic`; `cerne agent flows`; `cerne agent bind`; `--flow` with a
+  live board, `/board`, `/task` and `/stop`, returns to earlier steps, pauses answered in the terminal or with
+  `--approve` and `--retry-interrupted` on resume, and a token `--budget`. New built-in `planner` role and
+  `explore`, `plan` and `review` teams.
 - `cerne agent` started inside a registered repository works in that repository, as with `--repo`; from the
   workspace root it keeps using the only repository, or the root when there are several.
 

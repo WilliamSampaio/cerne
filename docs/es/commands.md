@@ -647,7 +647,7 @@ reanudada mantiene su rol y sus límites y marca los subagentes interrumpidos si
 miembros: `leader` (un rol `leader` que delega solo en los `roles` del equipo), `single` (un rol en `roles`)
 o `script` (`steps`, cada uno con `role` e `instruction`, ejecutados en orden, cada uno con el resultado
 anterior). La lista opcional `skills` añade skills a todos los miembros. Los equipos vienen de
-`.cerne/teams`, luego de `~/.cerne/agent/teams`, luego del integrado `implement-review`;
+`.cerne/teams`, luego de `~/.cerne/agent/teams`, luego de los integrados `explore`, `plan`, `implement-review` y `review`;
 `cerne agent teams [--json]` los lista y explica los archivos inválidos. `cerne agent --team NOMBRE --prompt
 OBJETIVO` ejecuta un equipo, con `--criteria` (hasta 20) e `--input` (hasta 20) repetibles. El equipo no
 puede cambiar la tarea. El agente que cierra el equipo llama a `deliver` una vez, con estado (`completed`,
@@ -656,6 +656,26 @@ inválida se devuelve hasta dos veces; después, el equipo falla. `completed`, `
 0; `failed` sale con 1. Un agente también puede llamar a un equipo con `delegate`, usando `team` en lugar de
 `role`. Reanudar una sesión de equipo muestra su entrega, o `failed` si fue interrumpida, y no vuelve a
 ejecutar el equipo.
+
+Los flujos encadenan equipos en etapas. Un flujo es YAML (`name`, `version`, `description`, `when_to_use`,
+`limits` opcional con `returns` y `budget` en tokens, y hasta 30 `steps`). Cada etapa tiene `requires` con
+una capacidad, un `deliverable` y, si hace falta, `depends_on`, `returns_to` con `max_returns` y
+`approval: user`. Los flujos vienen de `.cerne/flows`, luego de `~/.cerne/agent/flows`, luego del integrado
+`generic` (entender, planificar, ejecutar, verificar); `cerne agent flows [--json]` los lista y explica los
+archivos inválidos. Una capacidad usa el equipo asociado con `cerne agent bind CAPACIDAD EQUIPO` o, sin
+asociación, el único equipo que la declara; con varios candidatos, el terminal pregunta y guarda la elección,
+y sin terminal el comando sale con 2 e indica el `bind`. `bind --unset CAPACIDAD` quita una elección y
+`bind --list [--json]` las muestra; se guardan en `~/.cerne/agent/bindings.json`.
+
+`cerne agent --flow NOMBRE --prompt OBJETIVO` ejecuta el flujo: las etapas empiezan cuando terminan sus
+dependencias, una etapa puede devolver el trabajo a una anterior y el tablero se redibuja en stderr (una
+línea por cambio sin terminal). Mientras corre, `/board` muestra el tablero, `/task ETAPA` muestra la tarea
+más reciente de la etapa y `/stop` detiene el flujo. El flujo se pausa cuando las devoluciones llegan al
+límite, una etapa falla dos veces, un equipo queda bloqueado, se acaba el presupuesto o una etapa espera
+aprobación; el terminal pregunta con opciones numeradas. Sin terminal, el flujo termina `paused` y sale con
+2; `--resume ID` lo continúa, y `--approve ETAPA` y `--retry-interrupted` responden por adelantado a
+aprobaciones y a etapas de escritura interrumpidas. `--budget N` fija el presupuesto en tokens; el flujo
+avisa al 80%. Códigos: 0 `completed` o detenido, 1 `failed`, 2 `paused`, 130 interrumpido.
 
 `cerne agent models --set SLUG --class small|default|large` asocia un modelo a una clase; sin `--class`, asocia
 `default`. Los roles usan el modelo de su clase, una clase sin asociar usa `default` y `--model` cambia solo

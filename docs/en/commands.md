@@ -636,7 +636,7 @@ interrupted subagents without running them again.
 `leader` (a `leader` role that delegates only to the team's `roles`), `single` (one role in `roles`) or
 `script` (`steps`, each a `role` and an `instruction`, run in order, each seeing the previous result). An
 optional `skills` list adds skills to every member. Teams come from `.cerne/teams`, then
-`~/.cerne/agent/teams`, then the built-in `implement-review`; `cerne agent teams [--json]` lists them and explains
+`~/.cerne/agent/teams`, then the built-in `explore`, `plan`, `implement-review` and `review`; `cerne agent teams [--json]` lists them and explains
 invalid files. `cerne agent --team NAME --prompt GOAL` runs a team with repeatable `--criteria` (up to 20) and
 `--input` (up to 20). The team cannot change the task. The agent that closes the team calls `deliver` once
 with a status (`completed`, `returned`, `blocked` or `failed`), a summary, artifacts, one piece of evidence
@@ -644,6 +644,26 @@ per criterion and open items. An invalid delivery is sent back up to two times, 
 `completed`, `returned` and `blocked` exit 0, `failed` exits 1. An agent can also call a team with
 `delegate` and `team` in place of `role`. Resuming a team session shows its delivery, or `failed` if it was
 interrupted, and does not run the team again.
+
+Flows chain teams through steps. A flow is YAML (`name`, `version`, `description`, `when_to_use`, optional
+`limits` with `returns` and `budget` in tokens, and up to 30 `steps`). Each step `requires` a capability,
+names a `deliverable`, and may have `depends_on`, `returns_to` with `max_returns`, and `approval: user`.
+Flows come from `.cerne/flows`, then `~/.cerne/agent/flows`, then the built-in `generic` (understand, plan,
+execute, verify); `cerne agent flows [--json]` lists them and explains invalid files. A capability uses the
+team bound with `cerne agent bind CAPABILITY TEAM`, else the only team that declares it; with several
+candidates the terminal asks and saves the choice, and without a terminal the command exits 2 and names the
+`bind` command. `bind --unset CAPABILITY` removes a choice and `bind --list [--json]` shows them; they are
+kept in `~/.cerne/agent/bindings.json`.
+
+`cerne agent --flow NAME --prompt GOAL` runs the flow: steps start when their dependencies are done, a step
+may send work back to an earlier one, and the board is redrawn on stderr (one line per change without a
+terminal). While it runs, `/board` shows the board, `/task STEP` shows a step's latest task, and `/stop`
+stops the flow. The flow pauses when returns reach the limit, a step fails twice, a team is blocked, the
+budget runs out, or a step waits for approval; the terminal asks with numbered options. Without a terminal
+the flow ends `paused` and exits 2; `--resume ID` continues it, and `--approve STEP` and
+`--retry-interrupted` answer approvals and interrupted writing steps ahead of time. `--budget N` sets the
+token budget; the flow warns at 80%. Exit codes: 0 `completed` or stopped, 1 `failed`, 2 `paused`, 130
+interrupted.
 
 `cerne agent models --set SLUG --class small|default|large` binds a model to a class; without `--class` it
 binds `default`. Roles use their class's model, an unbound class uses `default`, and `--model` changes only
