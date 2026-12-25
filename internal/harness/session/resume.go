@@ -1,0 +1,117 @@
+package session
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+)
+
+type Summary struct {
+	ID           string `json:"id"`
+	CWD          string `json:"cwd"`
+	Model        string `json:"model"`
+	CreatedAt    string `json:"created_at"`
+	LastEventAt  string `json:"last_event_at"`
+	FirstMessage string `json:"first_message"`
+}
+
+func Resume(path string) (*Log, Projection, error) {
+	events, warning, err := Read(path)
+	if err != nil {
+		return nil, Projection{}, err
+	}
+	if warning != "" {
+		return nil, Projection{}, fmt.Errorf("agent-session-invalid: %s", warning)
+	}
+	if len(events) == 0 || events[0].Type != "session_started" {
+		return nil, Projection{}, errors.New("agent-session-invalid")
+	}
+	var started struct {
+		CWD string `json:"cwd"`
+	}
+	if err := json.Unmarshal(events[0].Data, &started); err != nil {
+		return nil, Projection{}, err
+	}
+	if info, err := os.Stat(started.CWD); err != nil || !info.IsDir() {
+		return nil, Projection{}, errors.New("agent-session-cwd-missing")
+	}
+	file, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		return nil, Projection{}, err
+	}
+	log := &Log{ID: strings.TrimSuffix(filepath.Base(path), ".jsonl"), Path: path, file: file, next: len(events) + 1}
+	pending := map[string]bool{}
+	for _, event := range events {
+		var data struct {
+			CallID string `json:"call_id"`
+		}
+		_ = json.Unmarshal(event.Data, &data)
+		switch event.Type {
+		case "tool_call_started":
+			pending[data.CallID] = true
+		case "tool_call_finished", "tool_call_interrupted":
+			delete(pending, data.CallID)
+		}
+	}
+	for id := range pending {
+		if err := log.Append("tool_call_interrupted", 0, map[string]string{"call_id": id}); err != nil {
+			log.Close()
+			return nil, Projection{}, err
+		}
+		events = append(events, Event{V: 1, Seq: log.next - 1, Type: "tool_call_interrupted", Data: json.RawMessage(fmt.Sprintf(`{"call_id":%q}`, id))})
+	}
+	if err := log.Append("session_resumed", 0, map[string]any{"pid": os.Getpid()}); err != nil {
+		log.Close()
+		return nil, Projection{}, err
+	}
+	return log, Project(events), nil
+}
+
+func List(directory string) ([]Summary, error) {
+	entries, err := os.ReadDir(directory)
+	if errors.Is(err, os.ErrNotExist) {
+		return []Summary{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var sessions []Summary
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".jsonl") {
+			continue
+		}
+		events, _, err := Read(filepath.Join(directory, entry.Name()))
+		if err != nil || len(events) == 0 {
+			continue
+		}
+		item := Summary{ID: strings.TrimSuffix(entry.Name(), ".jsonl"), CreatedAt: events[0].Time, LastEventAt: events[len(events)-1].Time}
+		var meta struct {
+			CWD   string `json:"cwd"`
+			Model string `json:"model"`
+		}
+		_ = json.Unmarshal(events[0].Data, &meta)
+		item.CWD, item.Model = meta.CWD, meta.Model
+		for _, event := range events {
+			if event.Type != "user_message" {
+				continue
+			}
+			var message struct {
+				Text string `json:"text"`
+			}
+			_ = json.Unmarshal(event.Data, &message)
+			text := []rune(message.Text)
+			if len(text) > 80 {
+				text = text[:80]
+			}
+			item.FirstMessage = string(text)
+			break
+		}
+		sessions = append(sessions, item)
+	}
+	sort.Slice(sessions, func(i, j int) bool { return sessions[i].LastEventAt > sessions[j].LastEventAt })
+	return sessions, nil
+}

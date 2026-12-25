@@ -21,6 +21,7 @@ type Loop struct {
 	MaxSteps            int
 	Execute             func(string, []byte) (string, error)
 	OnText              func(string) error
+	History             []conn.Item
 	Log                 *session.Log
 	Turn                int
 }
@@ -29,7 +30,7 @@ func (l Loop) Run(ctx context.Context, user string) (Result, error) {
 	if l.MaxSteps <= 0 {
 		l.MaxSteps = 50
 	}
-	items := []conn.Item{{Type: conn.UserText, Text: user}}
+	items := append(append([]conn.Item(nil), l.History...), conn.Item{Type: conn.UserText, Text: user})
 	if l.Log != nil {
 		if err := l.Log.Append("user_message", l.Turn, map[string]any{"text": user}); err != nil {
 			return Result{}, fmt.Errorf("agent-session-write-failed: %w", err)
@@ -58,7 +59,14 @@ func (l Loop) Run(ctx context.Context, user string) (Result, error) {
 			return result, err
 		}
 		if l.Log != nil {
-			if err := l.Log.Append("model_response", l.Turn, map[string]any{"status": final.Status, "items": calls}); err != nil {
+			responseItems := make([]map[string]any, 0, len(calls)+1)
+			if deltas.Len() > 0 {
+				responseItems = append(responseItems, map[string]any{"type": "message", "text": deltas.String()})
+			}
+			for _, call := range calls {
+				responseItems = append(responseItems, map[string]any{"type": "tool_call", "call_id": call.CallID, "name": call.Name, "arguments": call.Arguments})
+			}
+			if err := l.Log.Append("model_response", l.Turn, map[string]any{"status": final.Status, "items": responseItems}); err != nil {
 				return result, fmt.Errorf("agent-session-write-failed: %w", err)
 			}
 		}

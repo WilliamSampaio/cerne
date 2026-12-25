@@ -60,6 +60,8 @@ func runAgent(args []string, stdout, stderr io.Writer, messages localizer, home 
 		return runAgentLogout(args[1:], stdout, stderr, home)
 	case "models":
 		return runAgentModels(args[1:], stdout, stderr, home)
+	case "sessions":
+		return runAgentSessions(args[1:], stdout, stderr, home)
 	default:
 		return runAgentPrompt(args, stdout, stderr, home)
 	}
@@ -177,7 +179,7 @@ func runAgentModels(args []string, stdout, stderr io.Writer, home string) int {
 }
 
 func runAgentPrompt(args []string, stdout, stderr io.Writer, home string) int {
-	var prompt, model string
+	var prompt, model, resumeID string
 	maxSteps := 50
 	allow := map[string]bool{}
 	jsonOutput := false
@@ -196,6 +198,12 @@ func runAgentPrompt(args []string, stdout, stderr io.Writer, home string) int {
 			}
 			i++
 			model = args[i]
+		case "--resume":
+			if i+1 >= len(args) {
+				return 2
+			}
+			i++
+			resumeID = args[i]
 		case "--max-steps":
 			if i+1 >= len(args) {
 				return 2
@@ -231,6 +239,34 @@ func runAgentPrompt(args []string, stdout, stderr io.Writer, home string) int {
 		fmt.Fprintln(stderr, "error: --prompt is required without a terminal")
 		return 2
 	}
+	if resumeID != "" && model != "" {
+		fmt.Fprintln(stderr, "error: --resume cannot be combined with --model")
+		return 2
+	}
+	if resumeID != "" {
+		for _, c := range resumeID {
+			if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-') {
+				fmt.Fprintln(stderr, "error: invalid session ID")
+				return 2
+			}
+		}
+	}
+	var resumed *session.Log
+	var previous session.Projection
+	if resumeID != "" {
+		path := filepath.Join(home, ".cerne", "agent", "sessions", resumeID+".jsonl")
+		if _, err := os.Stat(path); os.IsNotExist(err) {
+			fmt.Fprintln(stderr, "error: agent-session-not-found")
+			return 3
+		}
+		var err error
+		resumed, previous, err = session.Resume(path)
+		if err != nil {
+			fmt.Fprintln(stderr, "error:", err)
+			return 1
+		}
+		defer resumed.Close()
+	}
 	store := openai.NewStore(home)
 	credentials, err := store.List()
 	if err != nil || len(credentials) == 0 {
@@ -240,21 +276,52 @@ func runAgentPrompt(args []string, stdout, stderr io.Writer, home string) int {
 	if model == "" {
 		model = modelSetOrDefault(store)
 	}
+	if resumed != nil {
+		events, _, _ := session.Read(resumed.Path)
+		if len(events) > 0 {
+			var meta struct {
+				Model string `json:"model"`
+			}
+			_ = json.Unmarshal(events[0].Data, &meta)
+			model = meta.Model
+		}
+	}
 	if model == "" {
 		fmt.Fprintln(stderr, "error: choose a model with --model or agent models --set")
 		return 2
 	}
 	client := openai.New(openai.ClientConfig{APIBase: "https://api.openai.com/v1", Token: credentials[0].AccessToken})
 	registry := harnesstools.Registry{Root: mustCWD(), Policy: harnesstools.Policy{Allow: allow}}
-	log, logErr := session.Create(filepath.Join(store.Root, "sessions"))
+	if resumed != nil {
+		events, _, _ := session.Read(resumed.Path)
+		var meta struct {
+			CWD string `json:"cwd"`
+		}
+		if len(events) > 0 {
+			_ = json.Unmarshal(events[0].Data, &meta)
+			registry.Root = meta.CWD
+		}
+	}
+	log, logErr := resumed, error(nil)
+	if log == nil {
+		log, logErr = session.Create(filepath.Join(store.Root, "sessions"))
+	}
 	if logErr != nil {
 		fmt.Fprintln(stderr, "error: cannot create agent session")
 		return 1
 	}
 	defer log.Close()
 	instructions := harnessagent.Instructions(registry.Root)
-	_ = log.Append("session_started", 0, map[string]any{"cwd": registry.Root, "mode": "generic", "provider": "openai", "model": model, "instructions": instructions, "tools": registry.Definitions()})
+	if resumed == nil {
+		_ = log.Append("session_started", 0, map[string]any{"cwd": registry.Root, "mode": "generic", "provider": "openai", "model": model, "instructions": instructions, "tools": registry.Definitions()})
+	} else {
+		instructions = previous.Instructions
+	}
 	loop := harnessagent.Loop{Connection: client, Model: model, Instructions: instructions, Tools: registry.Definitions(), MaxSteps: maxSteps, Execute: registry.Execute}
+	if resumed != nil {
+		loop.History = previous.Items
+		loop.Tools = previous.Tools
+	}
 	loop.Log = log
 	if !jsonOutput {
 		loop.OnText = func(delta string) error { _, err := io.WriteString(stdout, delta); return err }
