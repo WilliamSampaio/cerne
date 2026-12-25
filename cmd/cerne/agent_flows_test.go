@@ -127,7 +127,7 @@ func TestAgentFlowPausesWithoutATerminalAndResumesWithApprove(t *testing.T) {
 	if err := json.Unmarshal(stdout.Bytes(), &paused); err != nil || paused.Pause.Reason != "approval" || paused.Bindings["y"] != "checker" || paused.Budget.Limit != 1000 || paused.Budget.Used != 12 {
 		t.Fatalf("%s %v", stdout.String(), err)
 	}
-	if !strings.Contains(stderr.String(), "look.1 (looker): completed") {
+	if !strings.Contains(stderr.String(), "look.1 (looker): completed") || strings.Contains(stderr.String(), "80%") {
 		t.Errorf("progress lines=%s", stderr.String())
 	}
 	stdout.Reset()
@@ -205,5 +205,16 @@ func TestFlowConsoleRedrawsInPlaceButNotOverAQuestion(t *testing.T) {
 	console.draw(b)
 	if out.Len() != 0 {
 		t.Fatalf("drew over a question: %q", out.String())
+	}
+}
+
+func TestFlowConsoleWarnsOnceAtTheBudgetMark(t *testing.T) {
+	var out bytes.Buffer
+	console := newFlowConsole(&out)
+	b := board.Board{Warned: true}
+	console.draw(b)
+	console.draw(b)
+	if strings.Count(out.String(), "80%") != 1 {
+		t.Fatalf("out=%q", out.String())
 	}
 }

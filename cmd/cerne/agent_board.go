@@ -241,6 +241,8 @@ func shortTokens(n int) string {
 	return strconv.Itoa(n)
 }
 
+const budgetWarning = "Warning: 80% of the token budget is used."
+
 var pauseReasons = map[string]string{
 	"returns_limit":     "was returned as many times as the flow allows",
 	"failed_twice":      "failed twice",
@@ -286,6 +288,9 @@ func renderBoard(b board.Board) []string {
 		lines = append(lines, fmt.Sprintf("  %-16s %-18s %-22s %s", task.ID, task.Team, state, shortTokens(task.Tokens)))
 	}
 	lines = append(lines, tokenLine(b))
+	if b.Warned && b.Pause == nil {
+		lines = append(lines, budgetWarning)
+	}
 	if b.Pause != nil {
 		lines = append(lines, strings.SplitN(pauseText(b), "\n", 2)[0])
 	}
@@ -307,6 +312,7 @@ type flowConsole struct {
 	drawn   int // lines of the board on screen below the cursor's line; 0 after anything else is written
 	states  map[string]string
 	paused  string
+	warned  bool
 	pending chan string
 	closed  bool
 }
@@ -398,6 +404,10 @@ func (c *flowConsole) draw(b board.Board) {
 			c.states[task.ID] = task.State
 			fmt.Fprintf(c.out, "%s (%s): %s\n", task.ID, task.Team, task.State)
 		}
+	}
+	if b.Warned && !c.warned {
+		c.warned = true
+		fmt.Fprintln(c.out, budgetWarning)
 	}
 	if paused := pauseText(b); paused != c.paused {
 		c.paused = paused
