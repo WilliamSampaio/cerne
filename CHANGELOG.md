@@ -13,6 +13,9 @@ All notable changes to Cerne are documented in this file. This project follows
   built-in `assistant`, `explorer` and `reviewer`; `cerne agent roles`; `--role`; a `delegate` tool with
   parallel subagents limited by depth, concurrency, steps and time; per-agent access and approvals; skills
   loaded on demand; model classes with `cerne agent models --set SLUG --class small|default|large`.
+- `cerne agent` teams: YAML teams in `leader`, `single` or `script` mode from `.cerne/teams`,
+  `~/.cerne/agent/teams` or the built-in `implement-review`; `cerne agent teams`; `--team` with `--criteria`
+  and `--input`; a `deliver` tool whose delivery is checked against the criteria; `delegate` with `team`.
 
 ### Changed
 

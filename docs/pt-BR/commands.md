@@ -635,6 +635,19 @@ agentes. Limites por sessão: `--max-depth` (1–3, padrão 2), `--max-agents` t
 padrão 4) e `--subagent-timeout` (1m–2h, padrão 15m). Uma sessão retomada mantém o papel e os limites e marca
 os subagentes interrompidos, sem executá-los de novo.
 
+**Equipes.** Uma equipe é um arquivo YAML com `description`, `capabilities`, `coordination` e os membros:
+`leader` (um papel `leader` que delega só aos `roles` da equipe), `single` (um papel em `roles`) ou `script`
+(`steps`, cada uma com `role` e `instruction`, rodadas em ordem, cada uma vendo o resultado anterior). A
+lista opcional `skills` acrescenta skills a todos os membros. As equipes vêm de `.cerne/teams`, depois de
+`~/.cerne/agent/teams`, depois da embutida `implement-review`; `cerne agent teams [--json]` lista as equipes e
+explica os arquivos inválidos. `cerne agent --team NOME --prompt OBJETIVO` roda uma equipe, com `--criteria`
+(até 20) e `--input` (até 20) repetíveis. A equipe não pode mudar a tarefa. O agente que fecha a equipe
+chama `deliver` uma vez, com status (`completed`, `returned`, `blocked` ou `failed`), resumo, artefatos, uma
+evidência por critério e pendências. Uma entrega inválida volta até duas vezes; depois disso, a equipe
+falha. `completed`, `returned` e `blocked` saem com 0; `failed` sai com 1. Um agente também chama uma equipe
+pelo `delegate`, com `team` no lugar de `role`. Retomar uma sessão de equipe mostra a entrega, ou `failed`
+se ela foi interrompida, e não roda a equipe de novo.
+
 `cerne agent models --set SLUG --class small|default|large` liga um modelo a uma classe; sem `--class`, liga
 `default`. Os papéis usam o modelo da sua classe, uma classe sem ligação usa `default`, e `--model` muda só o
 agente principal.

@@ -632,6 +632,19 @@ agent. Limits per session: `--max-depth` (1–3, default 2), `--max-agents` work
 and `--subagent-timeout` (1m–2h, default 15m). A resumed session keeps its role and limits and marks
 interrupted subagents without running them again.
 
+**Teams.** A team is a YAML file with `description`, `capabilities`, `coordination` and its members:
+`leader` (a `leader` role that delegates only to the team's `roles`), `single` (one role in `roles`) or
+`script` (`steps`, each a `role` and an `instruction`, run in order, each seeing the previous result). An
+optional `skills` list adds skills to every member. Teams come from `.cerne/teams`, then
+`~/.cerne/agent/teams`, then the built-in `implement-review`; `cerne agent teams [--json]` lists them and explains
+invalid files. `cerne agent --team NAME --prompt GOAL` runs a team with repeatable `--criteria` (up to 20) and
+`--input` (up to 20). The team cannot change the task. The agent that closes the team calls `deliver` once
+with a status (`completed`, `returned`, `blocked` or `failed`), a summary, artifacts, one piece of evidence
+per criterion and open items. An invalid delivery is sent back up to two times, then the team fails.
+`completed`, `returned` and `blocked` exit 0, `failed` exits 1. An agent can also call a team with
+`delegate` and `team` in place of `role`. Resuming a team session shows its delivery, or `failed` if it was
+interrupted, and does not run the team again.
+
 `cerne agent models --set SLUG --class small|default|large` binds a model to a class; without `--class` it
 binds `default`. Roles use their class's model, an unbound class uses `default`, and `--model` changes only
 the main agent.

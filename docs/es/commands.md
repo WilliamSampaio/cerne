@@ -643,6 +643,20 @@ Ctrl-C detiene a todos los agentes. Límites por sesión: `--max-depth` (1–3, 
 trabajando a la vez (1–16, predeterminado 4) y `--subagent-timeout` (1m–2h, predeterminado 15m). Una sesión
 reanudada mantiene su rol y sus límites y marca los subagentes interrumpidos sin ejecutarlos de nuevo.
 
+**Equipos.** Un equipo es un archivo YAML con `description`, `capabilities`, `coordination` y sus
+miembros: `leader` (un rol `leader` que delega solo en los `roles` del equipo), `single` (un rol en `roles`)
+o `script` (`steps`, cada uno con `role` e `instruction`, ejecutados en orden, cada uno con el resultado
+anterior). La lista opcional `skills` añade skills a todos los miembros. Los equipos vienen de
+`.cerne/teams`, luego de `~/.cerne/agent/teams`, luego del integrado `implement-review`;
+`cerne agent teams [--json]` los lista y explica los archivos inválidos. `cerne agent --team NOMBRE --prompt
+OBJETIVO` ejecuta un equipo, con `--criteria` (hasta 20) e `--input` (hasta 20) repetibles. El equipo no
+puede cambiar la tarea. El agente que cierra el equipo llama a `deliver` una vez, con estado (`completed`,
+`returned`, `blocked` o `failed`), resumen, artefactos, una evidencia por criterio y pendientes. Una entrega
+inválida se devuelve hasta dos veces; después, el equipo falla. `completed`, `returned` y `blocked` salen con
+0; `failed` sale con 1. Un agente también puede llamar a un equipo con `delegate`, usando `team` en lugar de
+`role`. Reanudar una sesión de equipo muestra su entrega, o `failed` si fue interrumpida, y no vuelve a
+ejecutar el equipo.
+
 `cerne agent models --set SLUG --class small|default|large` asocia un modelo a una clase; sin `--class`, asocia
 `default`. Los roles usan el modelo de su clase, una clase sin asociar usa `default` y `--model` cambia solo
 el agente principal.
