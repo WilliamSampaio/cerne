@@ -49,7 +49,7 @@ func TestAgentInteractiveAsksBeforeShellAndKeepsSessionApproval(t *testing.T) {
 		t.Fatalf("sessions=%#v err=%v", sessions, err)
 	}
 	log, err := os.ReadFile(filepath.Join(home, ".cerne", "agent", "sessions", sessions[0].ID+".jsonl"))
-	if err != nil || !bytes.Contains(log, []byte(`"source":"user"`)) || bytes.Contains(log, []byte(`"decision":"refused"`)) {
+	if err != nil || !bytes.Contains(log, []byte(`"source":"user"`)) || bytes.Contains(log, []byte(`"decision":"refused"`)) || bytes.Count(log, []byte(`"status":"succeeded"`)) != 2 {
 		t.Fatalf("log=%s err=%v", log, err)
 	}
 }

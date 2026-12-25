@@ -539,9 +539,18 @@ func runAgentInteractive(stdout, stderr io.Writer, home string, args []string) i
 	if code != 0 {
 		return code
 	}
-	scanner := bufio.NewScanner(setupInput())
 	signals, stopSignals := processSignals()
 	defer stopSignals()
+	// One reader for the whole conversation, so a question can stop waiting when Ctrl-C cancels the turn.
+	lines := make(chan string)
+	go func() {
+		scanner := bufio.NewScanner(setupInput())
+		for scanner.Scan() {
+			lines <- scanner.Text()
+		}
+		close(lines)
+	}()
+	turn := context.Background()
 	approve := func(agent harnessagent.Agent, name string, arguments []byte, cwd string) (string, string) {
 		var input map[string]any
 		_ = json.Unmarshal(arguments, &input)
@@ -552,10 +561,18 @@ func runAgentInteractive(stdout, stderr io.Writer, home string, args []string) i
 			fmt.Fprintf(stderr, "\n--- %v\n+++ %v\n@@\n-%v\n+%v\n", input["path"], input["path"], input["old_text"], input["new_text"])
 		}
 		fmt.Fprint(stderr, "Approve? [y] yes, [a] allow for this session, [n] no: ")
-		if !scanner.Scan() || signals.Operation().Err() != nil {
-			return "refused", "user"
+		var answer string
+		select {
+		case line, ok := <-lines:
+			if !ok {
+				return "refused", "user"
+			}
+			answer = line
+		case <-turn.Done():
+			fmt.Fprintln(stderr)
+			return "refused", "user" // Ctrl-C at the question refuses and the turn stops
 		}
-		switch strings.ToLower(strings.TrimSpace(scanner.Text())) {
+		switch strings.ToLower(strings.TrimSpace(answer)) {
 		case "y":
 			return "approved", "user"
 		case "a":
@@ -575,10 +592,11 @@ func runAgentInteractive(stdout, stderr io.Writer, home string, args []string) i
 			return code
 		}
 		fmt.Fprint(stderr, "> ")
-		if !scanner.Scan() {
+		line, ok := <-lines
+		if !ok {
 			return 0
 		}
-		line := strings.TrimSpace(scanner.Text())
+		line = strings.TrimSpace(line)
 		if line == "/exit" {
 			return 0
 		}
@@ -592,7 +610,8 @@ func runAgentInteractive(stdout, stderr io.Writer, home string, args []string) i
 			}
 		}
 		options.prompt = line
-		if code := runAgentTurn(signals.Operation(), run, options, stdout, stderr); code != 0 {
+		turn = signals.Operation()
+		if code := runAgentTurn(turn, run, options, stdout, stderr); code != 0 {
 			if code == 130 && signals.ExitCode() == 0 {
 				fmt.Fprintln(stderr, "Interrupted turn")
 				continue
