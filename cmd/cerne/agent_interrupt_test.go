@@ -24,8 +24,16 @@ type syncBuffer struct {
 	buf bytes.Buffer
 }
 
-func (b *syncBuffer) Write(p []byte) (int, error) { b.mu <- struct{}{}; defer func() { <-b.mu }(); return b.buf.Write(p) }
-func (b *syncBuffer) String() string               { b.mu <- struct{}{}; defer func() { <-b.mu }(); return b.buf.String() }
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu <- struct{}{}
+	defer func() { <-b.mu }()
+	return b.buf.Write(p)
+}
+func (b *syncBuffer) String() string {
+	b.mu <- struct{}{}
+	defer func() { <-b.mu }()
+	return b.buf.String()
+}
 
 func TestAgentCtrlCAtApprovalRefusesAndStopsTheTurn(t *testing.T) {
 	home := promptTestSetup(t, []fake.Step{
