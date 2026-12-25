@@ -118,3 +118,28 @@ func TestRefreshWithoutNewRefreshTokenKeepsTheCurrentOne(t *testing.T) {
 		t.Fatalf("saved refresh=%q access=%q", saved.RefreshToken, saved.AccessToken)
 	}
 }
+
+func TestModelClassesReadTheOldDefaultAndBindEachClass(t *testing.T) {
+	store := NewStore(t.TempDir())
+	if err := os.MkdirAll(store.Root, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(store.Root, "default-model"), []byte("old-default\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if classes := store.Classes(); classes["default"] != "old-default" || classes["small"] != "" {
+		t.Fatalf("classes=%v", classes)
+	}
+	if err := store.SetClass("small", "tiny"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetClass("default", "new-default"); err != nil {
+		t.Fatal(err)
+	}
+	if classes := store.Classes(); classes["default"] != "new-default" || classes["small"] != "tiny" || classes["large"] != "" {
+		t.Fatalf("classes=%v", classes)
+	}
+	if err := store.SetClass("huge", "x"); err == nil {
+		t.Fatal("unknown class accepted")
+	}
+}

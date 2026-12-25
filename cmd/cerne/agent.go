@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	harnessagent "github.com/WilliamSampaio/cerne-cli/internal/harness/agent"
@@ -153,22 +154,34 @@ func runAgentLogout(args []string, stdout, stderr io.Writer, home string) int {
 }
 
 func runAgentModels(args []string, stdout, stderr io.Writer, home string) int {
-	jsonOutput, modelSet := false, ""
+	jsonOutput, modelSet, class := false, "", "default"
 	for i := 0; i < len(args); i++ {
 		switch args[i] {
 		case "--json":
 			jsonOutput = true
-		case "--set":
-			if i+1 >= len(args) {
-				fmt.Fprintln(stderr, "error: --set needs a model")
+		case "--set", "--class":
+			if i+1 >= len(args) || args[i+1] == "" {
+				fmt.Fprintln(stderr, "error:", args[i], "needs a value")
 				return 2
 			}
+			if args[i] == "--set" {
+				modelSet = args[i+1]
+			} else {
+				class = args[i+1]
+			}
 			i++
-			modelSet = args[i]
 		default:
 			fmt.Fprintln(stderr, "error: unknown agent models option", args[i])
 			return 2
 		}
+	}
+	if !slices.Contains(openai.ModelClasses, class) {
+		fmt.Fprintln(stderr, "error: --class must be small, default or large")
+		return 2
+	}
+	if class != "default" && modelSet == "" {
+		fmt.Fprintln(stderr, "error: --class needs --set")
+		return 2
 	}
 	store := openai.NewStore(home)
 	credentials, err := store.List()
@@ -188,27 +201,39 @@ func runAgentModels(args []string, stdout, stderr io.Writer, home string) int {
 		return 4
 	}
 	if modelSet != "" {
-		found := false
-		for _, model := range models {
-			if model.Slug == modelSet {
-				found = true
-				break
-			}
-		}
-		if !found {
+		if !slices.ContainsFunc(models, func(model conn.Model) bool { return model.Slug == modelSet }) {
 			fmt.Fprintln(stderr, "error: model unavailable")
 			return 3
 		}
-		if err := os.WriteFile(filepath.Join(store.Root, "default-model"), []byte(modelSet), 0o600); err != nil {
+		if err := store.SetClass(class, modelSet); err != nil {
+			fmt.Fprintln(stderr, "error:", err)
 			return 1
 		}
 	}
+	classes := store.Classes()
 	if jsonOutput {
-		_ = json.NewEncoder(stdout).Encode(map[string]any{"schema_version": 1, "default": modelSetOrDefault(store), "models": models})
+		bound := map[string]any{}
+		for name, slug := range classes {
+			bound[name] = nil
+			if slug != "" {
+				bound[name] = slug
+			}
+		}
+		_ = json.NewEncoder(stdout).Encode(map[string]any{"schema_version": 1, "default": classes["default"], "classes": bound, "models": models})
 		return 0
 	}
 	for _, model := range models {
-		fmt.Fprintln(stdout, model.Slug)
+		var tags []string
+		for _, name := range openai.ModelClasses {
+			if classes[name] == model.Slug {
+				tags = append(tags, name)
+			}
+		}
+		if len(tags) > 0 {
+			fmt.Fprintf(stdout, "%s (%s)\n", model.Slug, strings.Join(tags, ", "))
+		} else {
+			fmt.Fprintln(stdout, model.Slug)
+		}
 	}
 	return 0
 }
@@ -357,15 +382,35 @@ func openAgentSession(home string, options agentOptions, stdout, stderr io.Write
 	if err != nil || len(credentials) == 0 {
 		return fail(4, "error: no ChatGPT connection")
 	}
-	classModel := func(string) string { return modelSetOrDefault(store) }
 	token, err := agentToken(context.Background(), store, credentials[0])
 	if err != nil {
 		return fail(4, "error:", safeAgentError(err))
 	}
 	client := &agentRetryConnection{store: store, credential: credentials[0], token: token, connection: agentConnection(token)}
+	warn := func(message string) { fmt.Fprintln(stderr, "warning:", message) }
+	windows, listed := agentModelWindows(client)
+	classes := store.Classes()
+	if options.model == "" && listed && classes["default"] != "" {
+		if _, ok := windows[classes["default"]]; !ok {
+			return fail(3, "error: agent-model-unavailable: the default model "+classes["default"]+" left your account; run cerne agent models --set")
+		}
+	}
+	var warned sync.Map
+	classModel := func(class string) string {
+		slug := classes[class]
+		if slug == "" {
+			return classes["default"]
+		}
+		if _, ok := windows[slug]; listed && !ok {
+			if _, done := warned.LoadOrStore(class, true); !done {
+				warn("model " + slug + " for class " + class + " is unavailable; using the default model")
+			}
+			return classes["default"]
+		}
+		return slug
+	}
 	runtime := &harnessagent.Runtime{Connection: client, Home: home, Allow: options.allow, Approve: approve, Model: classModel,
-		ContextWindow: func(model string) int { return agentContextWindow(client, model) },
-		Warn:          func(message string) { fmt.Fprintln(stderr, "warning:", message) }}
+		ContextWindow: func(model string) int { return windows[model] }, Warn: warn}
 	var role roles.Role
 	model := options.model
 	if log != nil {
@@ -563,26 +608,19 @@ var mustCWD = func() string {
 	return cwd
 }
 
-// agentContextWindow reads the model's window from the listing; 0 makes compaction use its conservative default.
-func agentContextWindow(client conn.Connection, model string) int {
+// agentModelWindows lists the account's models once: their context windows, and whether the listing worked.
+// A missing window makes compaction use its conservative default.
+func agentModelWindows(client conn.Connection) (map[string]int, bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	models, err := client.Models(ctx)
-	if err != nil {
-		return 0
+	windows := map[string]int{}
+	for _, model := range models {
+		windows[model.Slug] = model.ContextWindow
 	}
-	for _, item := range models {
-		if item.Slug == model {
-			return item.ContextWindow
-		}
-	}
-	return 0
+	return windows, err == nil && len(models) > 0 // an empty listing proves nothing about availability
 }
 
-func modelSetOrDefault(store openai.Store) string {
-	data, _ := os.ReadFile(filepath.Join(store.Root, "default-model"))
-	return strings.TrimSpace(string(data))
-}
 func displayAccount(credential openai.Credential) string {
 	if credential.Email != "" {
 		return credential.Email
