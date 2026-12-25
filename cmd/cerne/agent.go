@@ -47,9 +47,13 @@ Usage:
   cerne agent [--prompt TEXT] [--resume ID] [--model SLUG] [--role NAME] [--json]
               [--max-depth N] [--max-agents N] [--subagent-timeout DURATION] [--max-steps N]
   cerne agent --team NAME --prompt GOAL [--criteria TEXT]... [--input TEXT]... [--json]
+  cerne agent flows [--json]
+  cerne agent bind CAPABILITY TEAM | --unset CAPABILITY | --list [--json]
+  cerne agent --flow NAME --prompt GOAL [--approve STEP]... [--budget N] [--retry-interrupted] [--json]
 
 Roles come from .cerne/roles, ~/.cerne/agent/roles or the built-in assistant, explorer and reviewer.
-Teams come from .cerne/teams, ~/.cerne/agent/teams or the built-in implement-review.
+Teams come from .cerne/teams, ~/.cerne/agent/teams or the built-in explore, plan, implement-review and review.
+Flows come from .cerne/flows, ~/.cerne/agent/flows or the built-in generic.
 Limits: --max-depth 1-3 (default 2), --max-agents 1-16 (default 4), --subagent-timeout 1m-2h (default 15m),
 --max-steps 1-200 per agent (default 50).
 
@@ -67,9 +71,13 @@ Uso:
   cerne agent [--prompt TEXTO] [--resume ID] [--model SLUG] [--role NOME] [--json]
               [--max-depth N] [--max-agents N] [--subagent-timeout DURAÇÃO] [--max-steps N]
   cerne agent --team NOME --prompt OBJETIVO [--criteria TEXTO]... [--input TEXTO]... [--json]
+  cerne agent flows [--json]
+  cerne agent bind CAPACIDADE EQUIPE | --unset CAPACIDADE | --list [--json]
+  cerne agent --flow NOME --prompt OBJETIVO [--approve ETAPA]... [--budget N] [--retry-interrupted] [--json]
 
 Papéis vêm de .cerne/roles, ~/.cerne/agent/roles ou dos embutidos assistant, explorer e reviewer.
-Equipes vêm de .cerne/teams, ~/.cerne/agent/teams ou da embutida implement-review.
+Equipes vêm de .cerne/teams, ~/.cerne/agent/teams ou das embutidas explore, plan, implement-review e review.
+Fluxos vêm de .cerne/flows, ~/.cerne/agent/flows ou do embutido generic.
 Limites: --max-depth 1-3 (padrão 2), --max-agents 1-16 (padrão 4), --subagent-timeout 1m-2h (padrão 15m),
 --max-steps 1-200 por agente (padrão 50).
 
@@ -102,6 +110,10 @@ func runAgent(args []string, stdout, stderr io.Writer, messages localizer, home 
 		return runAgentRoles(args[1:], stdout, stderr, home)
 	case "teams":
 		return runAgentTeams(args[1:], stdout, stderr, home)
+	case "flows":
+		return runAgentFlows(args[1:], stdout, stderr, home)
+	case "bind":
+		return runAgentBind(args[1:], stdout, stderr, home)
 	default:
 		return runAgentPrompt(args, stdout, stderr, home)
 	}
@@ -257,6 +269,9 @@ func runAgentPrompt(args []string, stdout, stderr io.Writer, home string) int {
 			return code
 		}
 	}
+	if options.flow != "" || options.resumeID != "" && agentFlowSession(home, options.resumeID) {
+		return runAgentFlow(home, options, stdout, stderr)
+	}
 	if options.prompt == "" {
 		fmt.Fprintln(stderr, "error: --prompt is required without a terminal")
 		return 2
@@ -274,8 +289,10 @@ func runAgentPrompt(args []string, stdout, stderr io.Writer, home string) int {
 
 type agentOptions struct {
 	prompt, model, resumeID, repo, role string
-	team                                string
-	criteria, inputs                    []string
+	team, flow                          string
+	criteria, inputs, approve           []string
+	budget                              int
+	retryInterrupted                    bool
 	allow                               map[string]bool
 	json                                bool
 	limits                              harnessagent.Limits
@@ -298,8 +315,12 @@ func parseAgentOptions(args []string, stderr io.Writer) (agentOptions, int) {
 			options.json = true
 			continue
 		}
-		target := map[string]*string{"--prompt": &options.prompt, "--model": &options.model, "--resume": &options.resumeID, "--repo": &options.repo, "--role": &options.role, "--team": &options.team}[flag]
-		if target == nil && !slices.Contains([]string{"--max-steps", "--allow", "--max-depth", "--max-agents", "--subagent-timeout", "--criteria", "--input"}, flag) {
+		if flag == "--retry-interrupted" {
+			options.retryInterrupted = true
+			continue
+		}
+		target := map[string]*string{"--prompt": &options.prompt, "--model": &options.model, "--resume": &options.resumeID, "--repo": &options.repo, "--role": &options.role, "--team": &options.team, "--flow": &options.flow}[flag]
+		if target == nil && !slices.Contains([]string{"--max-steps", "--allow", "--max-depth", "--max-agents", "--subagent-timeout", "--criteria", "--input", "--approve", "--budget"}, flag) {
 			return usage("unknown agent option %s", flag)
 		}
 		if i+1 >= len(args) || args[i+1] == "" {
@@ -331,6 +352,12 @@ func parseAgentOptions(args []string, stderr io.Writer) (agentOptions, int) {
 			}
 			options.limits.SubagentTimeoutS = int(timeout.Seconds())
 			options.limitFlags = true
+		case "--approve":
+			options.approve = append(options.approve, value)
+		case "--budget":
+			if options.budget, ok = number(value, 1, 1<<40); !ok {
+				return usage("--budget must be a positive number of tokens")
+			}
 		case "--criteria", "--input":
 			list, most, size := &options.criteria, 20, 1000
 			if flag == "--input" {
@@ -358,6 +385,15 @@ func parseAgentOptions(args []string, stderr io.Writer) (agentOptions, int) {
 	}
 	if options.resumeID != "" && (options.model != "" || options.repo != "" || options.role != "" || options.limitFlags) {
 		return usage("--resume cannot be combined with --model, --repo, --role or limit options; the session keeps its own")
+	}
+	if options.flow != "" && (options.prompt == "" || options.team != "" || options.role != "" || options.resumeID != "") {
+		return usage("--flow needs --prompt and cannot be combined with --team, --role or --resume")
+	}
+	if options.flow == "" && options.resumeID == "" && (options.approve != nil || options.budget != 0 || options.retryInterrupted) {
+		return usage("--approve, --budget and --retry-interrupted need --flow or --resume")
+	}
+	if options.resumeID != "" && options.budget != 0 {
+		return usage("--budget cannot change on --resume; answer the budget pause to raise it")
 	}
 	if options.team == "" && (options.criteria != nil || options.inputs != nil) {
 		return usage("--criteria and --input need --team")
@@ -463,13 +499,7 @@ func openAgentSession(home string, options agentOptions, stdout, stderr io.Write
 	} else {
 		contextResult, err := agentContext(context.Background(), mustCWD(), options.repo)
 		if err != nil {
-			code := 1
-			if err == wsctx.ErrRepoUnknown {
-				code = 3
-			} else if err == wsctx.ErrNoWorkspace {
-				code = 2
-			}
-			return fail(code, "error:", err)
+			return fail(agentContextExit(err), "error:", err)
 		}
 		if contextResult.Warning != "" {
 			fmt.Fprintln(stderr, "warning:", contextResult.Warning)
@@ -533,6 +563,39 @@ func openAgentSession(home string, options agentOptions, stdout, stderr io.Write
 }
 
 // agentWorkRoot is where .cerne/roles and .agents/skills live: the workspace root inside a Cerne workspace (FR-003).
+// approvalQuestion shows what a tool wants to do and asks whether it may.
+func approvalQuestion(agent harnessagent.Agent, name string, arguments []byte, cwd string) string {
+	var input map[string]any
+	_ = json.Unmarshal(arguments, &input)
+	text := fmt.Sprintf("[%s · level %d] ", agent.Role, agent.Depth)
+	if name == "shell" {
+		text += fmt.Sprintf("Shell in %s: %v (timeout: %v seconds)\n", cwd, input["command"], input["timeout_seconds"])
+	} else if name == "edit_file" {
+		text += fmt.Sprintf("\n--- %v\n+++ %v\n@@\n-%v\n+%v\n", input["path"], input["path"], input["old_text"], input["new_text"])
+	}
+	return text + "Approve? [y] yes, [a] allow for this session, [n] no: "
+}
+
+func approvalAnswer(answer string) (string, string) {
+	switch strings.ToLower(strings.TrimSpace(answer)) {
+	case "y":
+		return "approved", "user"
+	case "a":
+		return "approved_for_session", "user"
+	}
+	return "refused", "user"
+}
+
+func agentContextExit(err error) int {
+	switch err {
+	case wsctx.ErrRepoUnknown:
+		return 3
+	case wsctx.ErrNoWorkspace:
+		return 2
+	}
+	return 1
+}
+
 func agentWorkRoot(context wsctx.Result) string {
 	if context.Mode == "workspace" && context.Root != "" {
 		return context.Root
@@ -596,6 +659,9 @@ func runAgentInteractive(stdout, stderr io.Writer, home string, args []string) i
 			return code
 		}
 	}
+	if options.flow != "" || options.resumeID != "" && agentFlowSession(home, options.resumeID) {
+		return runAgentFlow(home, options, stdout, stderr)
+	}
 	signals, stopSignals := processSignals()
 	defer stopSignals()
 	// One reader for the whole conversation, so a question can stop waiting when Ctrl-C cancels the turn.
@@ -609,15 +675,7 @@ func runAgentInteractive(stdout, stderr io.Writer, home string, args []string) i
 	}()
 	turn := context.Background()
 	approve := func(agent harnessagent.Agent, name string, arguments []byte, cwd string) (string, string) {
-		var input map[string]any
-		_ = json.Unmarshal(arguments, &input)
-		fmt.Fprintf(stderr, "[%s · level %d] ", agent.Role, agent.Depth)
-		if name == "shell" {
-			fmt.Fprintf(stderr, "Shell in %s: %v (timeout: %v seconds)\n", cwd, input["command"], input["timeout_seconds"])
-		} else if name == "edit_file" {
-			fmt.Fprintf(stderr, "\n--- %v\n+++ %v\n@@\n-%v\n+%v\n", input["path"], input["path"], input["old_text"], input["new_text"])
-		}
-		fmt.Fprint(stderr, "Approve? [y] yes, [a] allow for this session, [n] no: ")
+		fmt.Fprint(stderr, approvalQuestion(agent, name, arguments, cwd))
 		var answer string
 		select {
 		case line, ok := <-lines:
@@ -629,14 +687,7 @@ func runAgentInteractive(stdout, stderr io.Writer, home string, args []string) i
 			fmt.Fprintln(stderr)
 			return "refused", "user" // Ctrl-C at the question refuses and the turn stops
 		}
-		switch strings.ToLower(strings.TrimSpace(answer)) {
-		case "y":
-			return "approved", "user"
-		case "a":
-			return "approved_for_session", "user"
-		default:
-			return "refused", "user"
-		}
+		return approvalAnswer(answer)
 	}
 	var run *agentRun
 	defer func() {

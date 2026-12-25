@@ -54,7 +54,10 @@ type Board struct {
 	Decisions []Decision
 	Warned    bool
 	Finished  string
-	Used      int // tokens of every model response since the flow started
+	Used      int      // tokens of every model response since the flow started
+	Final     []string // task ids whose deliveries are the flow's result
+	Input     int      // the input part of Used
+	Output    int      // the output part of Used
 }
 
 // TaskID names attempt n of a step.
@@ -149,6 +152,13 @@ func Project(events []session.Event) Board {
 			b.Warned = true
 		case "flow_finished":
 			b.Finished = text("status")
+			var final []struct {
+				TaskID string `json:"task_id"`
+			}
+			_ = json.Unmarshal(data["final"], &final)
+			for _, task := range final {
+				b.Final = append(b.Final, task.TaskID)
+			}
 		case "subagent_started":
 			if b.Task(text("call_id")) != nil {
 				taskOf[event.Agent] = text("call_id")
@@ -165,6 +175,8 @@ func Project(events []session.Event) Board {
 			}
 			_ = json.Unmarshal(data["usage"], &usage)
 			b.Used += usage.In + usage.Out
+			b.Input += usage.In
+			b.Output += usage.Out
 			if task := b.Task(taskOf[event.Agent]); task != nil {
 				task.Tokens += usage.In + usage.Out
 			}

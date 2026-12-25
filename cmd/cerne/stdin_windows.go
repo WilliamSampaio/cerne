@@ -11,3 +11,13 @@ func terminalInput(file *os.File) bool {
 	var mode uint32
 	return windows.GetConsoleMode(windows.Handle(file.Fd()), &mode) == nil
 }
+
+// ansiOutput turns on escape sequences in a console (virtual terminal processing) and says whether it worked.
+func ansiOutput(file *os.File) bool {
+	handle := windows.Handle(file.Fd())
+	var mode uint32
+	if windows.GetConsoleMode(handle, &mode) != nil {
+		return false
+	}
+	return windows.SetConsoleMode(handle, mode|windows.ENABLE_VIRTUAL_TERMINAL_PROCESSING) == nil
+}
