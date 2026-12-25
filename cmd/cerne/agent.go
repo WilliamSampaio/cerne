@@ -15,6 +15,7 @@ import (
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/openai"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/session"
 	harnesstools "github.com/WilliamSampaio/cerne-cli/internal/harness/tools"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/wsctx"
 )
 
 var agentLogin = func(ctx context.Context, home string, browser func(string) error) (openai.Credential, error) {
@@ -26,6 +27,7 @@ var agentLoginURLWriter io.Writer = os.Stderr
 var agentConnection = func(token string) conn.Connection {
 	return openai.New(openai.ClientConfig{APIBase: "https://api.openai.com/v1", Token: token})
 }
+var agentContext = wsctx.Load
 
 const agentHelpEN = `Experimental: cerne agent may change in a minor release.
 
@@ -227,6 +229,9 @@ func runAgentPromptSession(args []string, stdout, stderr io.Writer, home string,
 			}
 			i++
 			repo = args[i]
+			if repo == "" {
+				return 2
+			}
 		case "--max-steps":
 			if i+1 >= len(args) {
 				return 2
@@ -317,7 +322,24 @@ func runAgentPromptSession(args []string, stdout, stderr io.Writer, home string,
 		return 2
 	}
 	client := agentConnection(credentials[0].AccessToken)
-	registry := harnesstools.Registry{Root: mustCWD(), Policy: harnesstools.Policy{Allow: allow}}
+	contextResult := wsctx.Result{Mode: "generic", CWD: mustCWD()}
+	if resumed == nil {
+		contextResult, err = agentContext(context.Background(), contextResult.CWD, repo)
+		if err != nil {
+			fmt.Fprintln(stderr, "error:", err)
+			if err == wsctx.ErrRepoUnknown {
+				return 3
+			}
+			if err == wsctx.ErrNoWorkspace {
+				return 2
+			}
+			return 1
+		}
+		if contextResult.Warning != "" {
+			fmt.Fprintln(stderr, "warning:", contextResult.Warning)
+		}
+	}
+	registry := harnesstools.Registry{Root: contextResult.CWD, Policy: harnesstools.Policy{Allow: allow}}
 	if resumed != nil {
 		events, _, _ := session.Read(resumed.Path)
 		var meta struct {
@@ -340,9 +362,16 @@ func runAgentPromptSession(args []string, stdout, stderr io.Writer, home string,
 	if sessionID != nil {
 		*sessionID = log.ID
 	}
-	instructions := harnessagent.Instructions(registry.Root)
+	instructions := harnessagent.Instructions(registry.Root, contextResult)
 	if resumed == nil {
-		_ = log.Append("session_started", 0, map[string]any{"cwd": registry.Root, "mode": "generic", "provider": "openai", "model": model, "instructions": instructions, "tools": registry.Definitions()})
+		if err := log.Append("session_started", 0, map[string]any{"cwd": registry.Root, "mode": contextResult.Mode, "workspace": contextResult.WorkspaceName, "repo": repo, "provider": "openai", "model": model, "instructions": instructions, "tools": registry.Definitions()}); err != nil {
+			fmt.Fprintln(stderr, "error: agent-session-write-failed")
+			return 1
+		}
+		if err := log.Append("context_loaded", 0, contextResult); err != nil {
+			fmt.Fprintln(stderr, "error: agent-session-write-failed")
+			return 1
+		}
 	} else {
 		instructions = previous.Instructions
 	}
@@ -393,7 +422,8 @@ func runAgentInteractive(stdout, stderr io.Writer, home, resumeID string) int {
 		}
 	}
 }
-func mustCWD() string {
+
+var mustCWD = func() string {
 	cwd, err := os.Getwd()
 	if err != nil {
 		return "."
