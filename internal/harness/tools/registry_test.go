@@ -5,8 +5,11 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn"
 )
 
 func TestRegistryEditRequiresLastReadAndDetectsChanges(t *testing.T) {
@@ -68,5 +71,26 @@ func TestExecuteApprovedRunsWithoutChangingThePolicy(t *testing.T) {
 	}
 	if registry.Policy.Allow != nil {
 		t.Fatalf("policy changed: %v", registry.Policy.Allow)
+	}
+}
+
+func TestLoadSkillReadsOnlyListedSkills(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, ".agents", "skills", "review")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte("---\ndescription: d\n---\nReview body"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if names := (Registry{Access: "read"}).Definitions(); slices.ContainsFunc(names, func(tool conn.Tool) bool { return tool.Name == "load_skill" }) {
+		t.Fatal("load_skill offered to a role without skills")
+	}
+	registry := &Registry{Root: root, Access: "read", Skills: []string{"review"}, SkillDirs: []string{filepath.Join(root, ".agents", "skills")}}
+	if out, err := registry.ExecuteApproved(t.Context(), "load_skill", []byte(`{"name":"review"}`)); err != nil || !strings.Contains(out, "Review body") {
+		t.Fatalf("%q %v", out, err)
+	}
+	if _, err := registry.ExecuteApproved(t.Context(), "load_skill", []byte(`{"name":"other"}`)); err == nil {
+		t.Fatal("unlisted skill loaded")
 	}
 }

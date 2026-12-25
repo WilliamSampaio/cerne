@@ -58,3 +58,18 @@ func (c *Connection) Requests() []conn.Request {
 	defer c.mu.Unlock()
 	return append([]conn.Request(nil), c.requests...)
 }
+
+// Func answers each request with a function, for agents that call the model in parallel.
+type Func func(context.Context, conn.Request) ([]conn.Event, error)
+
+func (f Func) Models(context.Context) ([]conn.Model, error) { return nil, nil }
+
+func (f Func) Stream(ctx context.Context, r conn.Request, emit func(conn.Event) error) error {
+	events, err := f(ctx, r)
+	for _, event := range events {
+		if err := emit(event); err != nil {
+			return err
+		}
+	}
+	return err
+}

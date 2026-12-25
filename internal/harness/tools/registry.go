@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/skills"
 	"os"
+	"slices"
 	"time"
 )
 
@@ -15,6 +17,9 @@ type Registry struct {
 	ReadHashes map[string]string
 	// Access limits the tools offered and run: read, run or write. Empty means write (spec 035).
 	Access string
+	// Skills are the skill names the role lists; load_skill is offered only when there are some.
+	Skills    []string
+	SkillDirs []string
 }
 
 // MinimumAccess is the access level a tool needs (spec 036, FR-008).
@@ -37,7 +42,7 @@ func allows(access, tool string) bool {
 func (r Registry) Definitions() []conn.Tool {
 	var offered []conn.Tool
 	for _, tool := range allDefinitions() {
-		if allows(r.Access, tool.Name) {
+		if allows(r.Access, tool.Name) && (tool.Name != "load_skill" || len(r.Skills) > 0) {
 			offered = append(offered, tool)
 		}
 	}
@@ -45,7 +50,7 @@ func (r Registry) Definitions() []conn.Tool {
 }
 
 func allDefinitions() []conn.Tool {
-	return []conn.Tool{{Name: "read_file", Description: "Read a text file inside the working directory", Schema: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"},"offset":{"type":"integer"},"limit":{"type":"integer"}},"required":["path"]}`)}, {Name: "list_files", Description: "List files inside the working directory", Schema: json.RawMessage(`{"type":"object","properties":{"glob":{"type":"string"}},"required":["glob"]}`)}, {Name: "search", Description: "Search text with a regular expression", Schema: json.RawMessage(`{"type":"object","properties":{"query":{"type":"string"},"glob":{"type":"string"}},"required":["query"]}`)}, {Name: "edit_file", Description: "Replace one exact text occurrence in a file after reading it; an empty old_text creates a new file", Schema: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"},"old_text":{"type":"string"},"new_text":{"type":"string"}},"required":["path","old_text","new_text"]}`)}, {Name: "shell", Description: "Run a shell command in the working directory", Schema: json.RawMessage(`{"type":"object","properties":{"command":{"type":"string"},"timeout_seconds":{"type":"integer"}},"required":["command"]}`)}}
+	return []conn.Tool{{Name: "read_file", Description: "Read a text file inside the working directory", Schema: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"},"offset":{"type":"integer"},"limit":{"type":"integer"}},"required":["path"]}`)}, {Name: "list_files", Description: "List files inside the working directory", Schema: json.RawMessage(`{"type":"object","properties":{"glob":{"type":"string"}},"required":["glob"]}`)}, {Name: "search", Description: "Search text with a regular expression", Schema: json.RawMessage(`{"type":"object","properties":{"query":{"type":"string"},"glob":{"type":"string"}},"required":["query"]}`)}, {Name: "edit_file", Description: "Replace one exact text occurrence in a file after reading it; an empty old_text creates a new file", Schema: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"},"old_text":{"type":"string"},"new_text":{"type":"string"}},"required":["path","old_text","new_text"]}`)}, {Name: "shell", Description: "Run a shell command in the working directory", Schema: json.RawMessage(`{"type":"object","properties":{"command":{"type":"string"},"timeout_seconds":{"type":"integer"}},"required":["command"]}`)}, {Name: "load_skill", Description: "Load the full instructions of a skill listed in your instructions", Schema: json.RawMessage(`{"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}`)}}
 }
 func (r *Registry) Execute(name string, args []byte) (string, error) {
 	return r.ExecuteContext(context.Background(), name, args)
@@ -118,6 +123,12 @@ func (r *Registry) ExecuteApproved(ctx context.Context, name string, args []byte
 			return "created " + stringValue(input, "path"), nil
 		}
 		return "edited " + stringValue(input, "path"), nil
+	case "load_skill":
+		name := stringValue(input, "name")
+		if !slices.Contains(r.Skills, name) {
+			return "", fmt.Errorf("skill %s is not listed for this role", name)
+		}
+		return skills.Read(name, r.SkillDirs)
 	case "shell":
 		timeout := time.Duration(intValue(input, "timeout_seconds")) * time.Second
 		out, err := RunShell(ctx, r.Root, stringValue(input, "command"), timeout)

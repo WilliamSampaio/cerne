@@ -3,19 +3,32 @@ package agent
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/WilliamSampaio/cerne-cli/internal/harness/wsctx"
 	"runtime"
+	"strings"
+
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/roles"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/skills"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/wsctx"
 )
 
-func Instructions(cwd string, context ...wsctx.Result) string {
+// Instructions joins the role's instructions, the environment, the skills the role may load and the workspace metadata.
+func Instructions(cwd string, role roles.Role, skillList []skills.Skill, context wsctx.Result) string {
 	shell := "/bin/sh"
 	if runtime.GOOS == "windows" {
 		shell = "PowerShell"
 	}
-	instructions := fmt.Sprintf("You are Cerne, an experimental coding agent. Work only inside the working directory.\nWorking directory: %s\nOperating system: %s\nShell: %s", cwd, runtime.GOOS, shell)
-	if len(context) > 0 && context[0].Mode == "workspace" {
-		metadata, _ := json.Marshal(context[0])
-		instructions += "\nCerne workspace context (metadata and paths only): " + string(metadata)
+	var b strings.Builder
+	b.WriteString(role.Instructions)
+	fmt.Fprintf(&b, "\n\nYou run in Cerne, an experimental agent harness, as the %s role. Work only inside the working directory.\nWorking directory: %s\nOperating system: %s\nShell: %s", role.Name, cwd, runtime.GOOS, shell)
+	if len(skillList) > 0 {
+		b.WriteString("\nSkills you can load with load_skill:")
+		for _, skill := range skillList {
+			fmt.Fprintf(&b, "\n- %s: %s", skill.Name, skill.Description)
+		}
 	}
-	return instructions
+	if context.Mode == "workspace" {
+		metadata, _ := json.Marshal(context)
+		b.WriteString("\nCerne workspace context (metadata and paths only): " + string(metadata))
+	}
+	return b.String()
 }

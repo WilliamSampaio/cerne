@@ -9,6 +9,7 @@ import (
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/session"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 type Result struct {
@@ -39,6 +40,16 @@ type Loop struct {
 	History             []conn.Item
 	Log                 *session.Log
 	Turn                int
+	// Scheduler, when set, limits how many agents of the session work at once.
+	Scheduler *Scheduler
+}
+
+type callIDKey struct{}
+
+// callID is the id of the tool call being executed, for tools that record it (delegate).
+func callID(ctx context.Context) string {
+	id, _ := ctx.Value(callIDKey{}).(string)
+	return id
 }
 
 func (l Loop) Run(ctx context.Context, user string) (Result, error) {
@@ -50,6 +61,18 @@ func (l Loop) Run(ctx context.Context, user string) (Result, error) {
 		if err := l.Log.Append("user_message", l.Turn, map[string]any{"text": user}); err != nil {
 			return Result{}, fmt.Errorf("%w: %w", ErrSessionWrite, err)
 		}
+	}
+	holding := false
+	if l.Scheduler != nil {
+		if err := l.Scheduler.Acquire(ctx); err != nil {
+			return Result{}, err
+		}
+		holding = true
+		defer func() {
+			if holding {
+				l.Scheduler.Release()
+			}
+		}()
 	}
 	toolNames := make([]string, 0, len(l.Tools))
 	for _, tool := range l.Tools {
@@ -191,7 +214,18 @@ func (l Loop) Run(ctx context.Context, user string) (Result, error) {
 		if len(calls) == 0 {
 			return result, nil
 		}
-		for _, call := range calls {
+		type outcome struct {
+			args, status, output string
+			err, logErr          error
+		}
+		outcomes := make([]outcome, len(calls))
+		var running sync.WaitGroup
+		waitingForSubagents := false
+		for i, call := range calls {
+			args := call.Arguments
+			if len(args) == 0 {
+				args = []byte(`{}`)
+			}
 			decision, source := "approved", "policy"
 			if !offered(toolNames, call.Name) {
 				decision = "refused" // FR-009: a tool the model was not offered, or invented, never runs.
@@ -200,49 +234,84 @@ func (l Loop) Run(ctx context.Context, user string) (Result, error) {
 			}
 			if l.Log != nil {
 				if err := l.Log.Append("approval", l.Turn, map[string]any{"call_id": call.CallID, "decision": decision, "source": source}); err != nil {
+					running.Wait()
 					return result, fmt.Errorf("%w: %w", ErrSessionWrite, err)
 				}
 			}
 			if decision == "refused" {
-				result.Rejected++
+				outcomes[i] = outcome{status: "refused", output: "refused"}
 				if l.Log != nil {
-					if err := l.Log.Append("tool_call_finished", l.Turn, map[string]any{"call_id": call.CallID, "status": "refused", "output": "refused"}); err != nil {
-						return result, fmt.Errorf("%w: %w", ErrSessionWrite, err)
-					}
+					outcomes[i].logErr = l.Log.Append("tool_call_finished", l.Turn, map[string]any{"call_id": call.CallID, "status": "refused", "output": "refused"})
 				}
-				items = append(items, conn.Item{Type: conn.ToolCall, CallID: call.CallID, Name: call.Name, Arguments: call.Arguments}, conn.Item{Type: conn.ToolResult, CallID: call.CallID, Output: "refused", IsError: true})
 				continue
 			}
 			if l.Log != nil {
-				if err := l.Log.Append("tool_call_started", l.Turn, map[string]any{"call_id": call.CallID, "name": call.Name, "input": call.Arguments}); err != nil {
+				if err := l.Log.Append("tool_call_started", l.Turn, map[string]any{"call_id": call.CallID, "name": call.Name, "input": args}); err != nil {
+					running.Wait()
 					return result, fmt.Errorf("%w: %w", ErrSessionWrite, err)
 				}
 			}
-			args := call.Arguments
-			if len(args) == 0 {
-				args = []byte(`{}`)
-			}
-			output := ""
-			var toolErr error
-			if l.ExecuteContext != nil {
-				output, toolErr = l.ExecuteContext(ctx, call.Name, args)
-			} else if l.Execute != nil {
-				output, toolErr = l.Execute(call.Name, args)
-			}
-			if toolErr != nil {
-				// Keep what the tool printed: a failing test's output is what the model needs to fix it.
-				output = strings.TrimSpace(strings.TrimRight(output, "\n") + "\n" + toolErr.Error())
-				result.Failed++
-			}
-			if l.Log != nil {
-				if err := l.Log.Append("tool_call_finished", l.Turn, map[string]any{"call_id": call.CallID, "status": map[bool]string{true: "failed", false: "succeeded"}[toolErr != nil], "output": output}); err != nil {
-					return result, fmt.Errorf("%w: %w", ErrSessionWrite, err)
+			run := func(o *outcome, call conn.Event) {
+				o.args, o.status = string(args), "succeeded"
+				callCtx := context.WithValue(ctx, callIDKey{}, call.CallID)
+				if l.ExecuteContext != nil {
+					o.output, o.err = l.ExecuteContext(callCtx, call.Name, args)
+				} else if l.Execute != nil {
+					o.output, o.err = l.Execute(call.Name, args)
+				}
+				if o.err != nil {
+					// Keep what the tool printed: a failing test's output is what the model needs to fix it.
+					o.output, o.status = strings.TrimSpace(strings.TrimRight(o.output, "\n")+"\n"+o.err.Error()), "failed"
+				}
+				if l.Log != nil {
+					o.logErr = l.Log.Append("tool_call_finished", l.Turn, map[string]any{"call_id": call.CallID, "status": o.status, "output": o.output})
 				}
 			}
-			items = append(items, conn.Item{Type: conn.ToolCall, CallID: call.CallID, Name: call.Name, Arguments: args}, conn.Item{Type: conn.ToolResult, CallID: call.CallID, Output: output, IsError: toolErr != nil})
-			if err := ctx.Err(); err != nil {
+			if call.Name == DelegateTool {
+				// Subagents of one response run in parallel; this agent gives its slot back while it waits (FR-014).
+				if !waitingForSubagents && holding {
+					l.Scheduler.Release()
+					holding = false
+				}
+				waitingForSubagents = true
+				running.Add(1)
+				go func(o *outcome, call conn.Event) {
+					defer running.Done()
+					run(o, call)
+				}(&outcomes[i], call)
+				continue
+			}
+			run(&outcomes[i], call)
+			if ctx.Err() != nil {
+				break
+			}
+		}
+		running.Wait()
+		if waitingForSubagents && l.Scheduler != nil {
+			if err := l.Scheduler.Acquire(ctx); err != nil {
 				return result, err
 			}
+			holding = true
+		}
+		for i, call := range calls {
+			o := outcomes[i]
+			if o.logErr != nil {
+				return result, fmt.Errorf("%w: %w", ErrSessionWrite, o.logErr)
+			}
+			switch o.status {
+			case "":
+				continue // not started: the turn was cancelled first
+			case "refused":
+				result.Rejected++
+				items = append(items, conn.Item{Type: conn.ToolCall, CallID: call.CallID, Name: call.Name, Arguments: call.Arguments}, conn.Item{Type: conn.ToolResult, CallID: call.CallID, Output: "refused", IsError: true})
+				continue
+			case "failed":
+				result.Failed++
+			}
+			items = append(items, conn.Item{Type: conn.ToolCall, CallID: call.CallID, Name: call.Name, Arguments: []byte(o.args)}, conn.Item{Type: conn.ToolResult, CallID: call.CallID, Output: o.output, IsError: o.err != nil})
+		}
+		if err := ctx.Err(); err != nil {
+			return result, err
 		}
 	}
 	return result, ErrMaxSteps

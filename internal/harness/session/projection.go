@@ -8,12 +8,16 @@ import (
 )
 
 type Projection struct {
-	Warning      string
-	Model, CWD   string
-	Instructions string
-	Tools        []conn.Tool
-	Items        []conn.Item
-	ItemSeq      []int
+	Warning    string
+	Model, CWD string
+	// Role, Access, WorkRoot and Skills come from session_started or subagent_started (spec 036).
+	Role, Access, WorkRoot string
+	Skills                 []string
+	Limits                 json.RawMessage
+	Instructions           string
+	Tools                  []conn.Tool
+	Items                  []conn.Item
+	ItemSeq                []int
 }
 
 // Project rebuilds the main agent's conversation.
@@ -73,13 +77,19 @@ func ProjectAgent(all []Event, agent string) Projection {
 		switch event.Type {
 		case "session_started", "subagent_started":
 			var data struct {
-				Model        string      `json:"model"`
-				CWD          string      `json:"cwd"`
-				Instructions string      `json:"instructions"`
-				Tools        []conn.Tool `json:"tools"`
+				Model        string          `json:"model"`
+				CWD          string          `json:"cwd"`
+				Role         string          `json:"role"`
+				Access       string          `json:"access"`
+				WorkRoot     string          `json:"work_root"`
+				Skills       []string        `json:"skills"`
+				Limits       json.RawMessage `json:"limits"`
+				Instructions string          `json:"instructions"`
+				Tools        []conn.Tool     `json:"tools"`
 			}
 			_ = json.Unmarshal(event.Data, &data)
 			result.Model, result.CWD = data.Model, data.CWD
+			result.Role, result.Access, result.WorkRoot, result.Skills, result.Limits = data.Role, data.Access, data.WorkRoot, data.Skills, data.Limits
 			result.Instructions = data.Instructions
 			result.Tools = data.Tools
 		case "user_message":

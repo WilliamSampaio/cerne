@@ -1,0 +1,123 @@
+package agent
+
+import (
+	"context"
+	"sync"
+
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/roles"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/session"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/skills"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/tools"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/wsctx"
+)
+
+// Limits are a session's delegation limits (FR-012); the model cannot change them.
+type Limits struct {
+	MaxDepth         int `json:"max_depth"`
+	MaxConcurrent    int `json:"max_concurrent"`
+	MaxSteps         int `json:"max_steps"`
+	SubagentTimeoutS int `json:"subagent_timeout_s"`
+}
+
+// DefaultLimits are the limits of spec 036.
+var DefaultLimits = Limits{MaxDepth: 2, MaxConcurrent: 4, MaxSteps: 50, SubagentTimeoutS: 15 * 60}
+
+// Agent is one agent of a session: "main" or a subagent a1, a2…
+type Agent struct {
+	ID, Role string
+	Depth    int
+	Access   string
+}
+
+// Approver asks the person about a call the policy refused. The runtime asks one question at a time.
+type Approver func(agent Agent, tool string, arguments []byte, cwd string) (decision, source string)
+
+// Runtime is what every agent of one session shares.
+type Runtime struct {
+	Connection conn.Connection
+	Log        *session.Log
+	// Root is where tools work; WorkRoot is where .cerne/roles and .agents/skills are looked up.
+	Root, WorkRoot, Home string
+	Context              wsctx.Result
+	Roles                roles.Set
+	// Model gives the model of a class (small, default, large).
+	Model         func(class string) string
+	ContextWindow func(model string) int
+	Allow         map[string]bool
+	Approve       Approver
+	Limits        Limits
+	Scheduler     *Scheduler
+	Warn          func(string)
+
+	asking    sync.Mutex
+	mu        sync.Mutex
+	created   int
+	subagents struct{ total, failed int }
+	usage     conn.Usage
+}
+
+// Subagents reports how many subagents ran, how many did not complete, and the tokens they used.
+func (r *Runtime) Subagents() (total, failed int, usage conn.Usage) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.subagents.total, r.subagents.failed, r.usage
+}
+
+// Prepare builds one agent's loop: its skills, instructions, tools filtered by access, approval and delegation.
+func (r *Runtime) Prepare(agent Agent, role roles.Role, model string) Loop {
+	dirs := skills.Dirs(r.WorkRoot, r.Home)
+	var found []skills.Skill
+	var names []string
+	for _, name := range role.Skills {
+		skill, err := skills.Find(name, dirs)
+		if err != nil {
+			r.warn("skill unavailable for role " + role.Name + ": " + err.Error())
+			continue
+		}
+		found, names = append(found, skill), append(names, name)
+	}
+	registry := &tools.Registry{Root: r.Root, Policy: tools.Policy{Allow: r.Allow}, Access: agent.Access, Skills: names, SkillDirs: dirs}
+	offered := registry.Definitions()
+	if agent.Depth < r.Limits.MaxDepth {
+		offered = append(offered, delegateDefinition)
+	}
+	window := 0
+	if r.ContextWindow != nil {
+		window = r.ContextWindow(model)
+	}
+	loop := Loop{Connection: r.Connection, Model: model, Instructions: Instructions(r.Root, role, found, r.Context), Tools: offered, MaxSteps: r.Limits.MaxSteps, ContextWindow: window, Scheduler: r.Scheduler}
+	if r.Log != nil {
+		loop.Log = r.Log.As(agent.ID)
+	}
+	allowedForSession := map[string]bool{} // "allow for this session" covers only this agent (FR-010)
+	loop.Authorize = func(name string, arguments []byte) (string, string) {
+		decision := registry.Policy.Decision(name, false)
+		if decision.Decision != "refused" || r.Approve == nil {
+			return decision.Decision, decision.Source
+		}
+		r.asking.Lock() // parallel agents queue for the person's attention
+		defer r.asking.Unlock()
+		if allowedForSession[name] {
+			return "approved_for_session", "user"
+		}
+		answer, source := r.Approve(agent, name, arguments, r.Root)
+		if answer == "approved_for_session" {
+			allowedForSession[name] = true
+		}
+		return answer, source
+	}
+	loop.ExecuteContext = func(ctx context.Context, name string, arguments []byte) (string, error) {
+		if name == DelegateTool {
+			return r.delegate(ctx, agent, arguments)
+		}
+		return registry.ExecuteApproved(ctx, name, arguments)
+	}
+	return loop
+}
+
+func (r *Runtime) warn(message string) {
+	if r.Warn != nil {
+		r.Warn(message)
+	}
+}

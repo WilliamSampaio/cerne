@@ -13,7 +13,7 @@ func TestAgentOptionsExplainUsageErrors(t *testing.T) {
 		}
 	}
 	options, code := parseAgentOptions([]string{"--prompt", "hi", "--allow", "edit,shell", "--max-steps", "7", "--json"}, &strings.Builder{})
-	if code != 0 || options.prompt != "hi" || !options.allow["edit_file"] || !options.allow["shell"] || options.maxSteps != 7 || !options.json {
+	if code != 0 || options.prompt != "hi" || !options.allow["edit_file"] || !options.allow["shell"] || options.limits.MaxSteps != 7 || !options.json {
 		t.Fatalf("%+v %d", options, code)
 	}
 }

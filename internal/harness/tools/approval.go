@@ -7,7 +7,7 @@ type Decision struct {
 type Policy struct{ Allow map[string]bool }
 
 func (p Policy) Decision(tool string, terminal bool) Decision {
-	if tool == "read_file" || tool == "list_files" || tool == "search" {
+	if tool == "read_file" || tool == "list_files" || tool == "search" || tool == "load_skill" || tool == "delegate" {
 		return Decision{"approved", "policy"}
 	}
 	if p.Allow != nil && p.Allow[tool] {
