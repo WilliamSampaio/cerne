@@ -55,7 +55,10 @@ func ListFiles(root, pattern string) ([]string, error) {
 	var out []string
 	err := filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
-			return err
+			if path == root {
+				return err
+			}
+			return nil // An unreadable folder is skipped instead of failing the whole listing.
 		}
 		rel, _ := filepath.Rel(root, path)
 		if info.Mode()&os.ModeSymlink != 0 {
@@ -75,9 +78,6 @@ func ListFiles(root, pattern string) ([]string, error) {
 	})
 	if err != nil {
 		return nil, err
-	}
-	if len(out) > 1000 {
-		return nil, errors.New("too many files")
 	}
 	return out, nil
 }

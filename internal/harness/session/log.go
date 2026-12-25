@@ -8,10 +8,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/WilliamSampaio/cerne-cli/internal/filelock"
 	"github.com/WilliamSampaio/cerne-cli/internal/privatefile"
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -28,6 +30,18 @@ type Log struct {
 	ID, Path string
 	file     *os.File
 	next     int
+	unlock   func()
+}
+
+// ErrBusy means another process holds the session: two writers would repeat sequence numbers.
+var ErrBusy = errors.New("agent-session-busy")
+
+func lockSession(path string) (func(), error) {
+	unlock, err := filelock.Lock(strings.TrimSuffix(path, ".jsonl")+".lock", true, 0)
+	if errors.Is(err, filelock.ErrLocked) {
+		return nil, ErrBusy
+	}
+	return unlock, err
 }
 
 func Create(directory string) (*Log, error) {
@@ -40,15 +54,21 @@ func Create(directory string) (*Log, error) {
 	}
 	id := time.Now().UTC().Format("20060102T150405Z") + "-" + hex.EncodeToString(random)
 	path := filepath.Join(directory, id+".jsonl")
+	unlock, err := lockSession(path)
+	if err != nil {
+		return nil, err
+	}
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
+		unlock()
 		return nil, err
 	}
 	if err := os.Chmod(path, 0o600); err != nil {
 		file.Close()
+		unlock()
 		return nil, err
 	}
-	return &Log{ID: id, Path: path, file: file, next: 1}, nil
+	return &Log{ID: id, Path: path, file: file, next: 1, unlock: unlock}, nil
 }
 
 func (l *Log) Append(kind string, turn int, data any) error {
@@ -91,6 +111,10 @@ func (l *Log) Close() error {
 	}
 	err := l.file.Close()
 	l.file = nil
+	if l.unlock != nil {
+		l.unlock()
+		l.unlock = nil
+	}
 	return err
 }
 

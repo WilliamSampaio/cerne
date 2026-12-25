@@ -204,7 +204,6 @@ func TestUninstallPlansAgentSessionsAndRevokesConnection(t *testing.T) {
 	if err := log.Append("session_started", 0, map[string]any{"cwd": t.TempDir(), "model": "fake-model"}); err != nil {
 		t.Fatal(err)
 	}
-	id := log.ID
 	if err := log.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -224,7 +223,7 @@ func TestUninstallPlansAgentSessionsAndRevokesConnection(t *testing.T) {
 	}
 	uninstallExecutable = func() (string, error) { return "", errors.New("test binary stays") }
 	var stdout, stderr bytes.Buffer
-	if code := runUninstall([]string{"--dry-run"}, &stdout, &stderr, localizer{language: localization.English}, home); code != 0 || !strings.Contains(stdout.String(), id) || !strings.Contains(stdout.String(), filepath.Join(home, ".cerne", "agent")) {
+	if code := runUninstall([]string{"--dry-run"}, &stdout, &stderr, localizer{language: localization.English}, home); code != 0 || !strings.Contains(stdout.String(), "Agent sessions: 1") || !strings.Contains(stdout.String(), filepath.Join(store.Root, "credentials")) {
 		t.Fatalf("dry run code=%d stdout=%s stderr=%s", code, stdout.String(), stderr.String())
 	}
 	if revocations != 0 {
@@ -240,5 +239,36 @@ func TestUninstallPlansAgentSessionsAndRevokesConnection(t *testing.T) {
 	}
 	if _, err := os.Stat(store.Root); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("agent data remains: %v", err)
+	}
+}
+
+func TestUninstallKeepsThePersonsAgentRolesTeamsAndFlows(t *testing.T) {
+	home := t.TempDir()
+	store := openai.NewStore(home)
+	if err := store.Save(openai.Credential{ClientID: "fake-client", Subject: "fake-subject"}); err != nil {
+		t.Fatal(err)
+	}
+	role := filepath.Join(store.Root, "roles", "mine.md")
+	if err := os.MkdirAll(filepath.Dir(role), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(role, []byte("---\ndescription: mine\n---\nbody\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(store.Root, "credentials", "openai", "broken.json"), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	oldExecutable := uninstallExecutable
+	defer func() { uninstallExecutable = oldExecutable }()
+	uninstallExecutable = func() (string, error) { return "", errors.New("test binary stays") }
+	var stdout, stderr bytes.Buffer
+	if code := runUninstall([]string{"--yes"}, &stdout, &stderr, localizer{language: localization.English}, home); code != 0 {
+		t.Fatalf("code=%d stdout=%s stderr=%s", code, stdout.String(), stderr.String())
+	}
+	if _, err := os.Stat(role); err != nil {
+		t.Fatalf("own role removed: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(store.Root, "credentials")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("credentials remain: %v", err)
 	}
 }

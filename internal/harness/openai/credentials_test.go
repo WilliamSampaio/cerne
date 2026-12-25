@@ -101,3 +101,20 @@ func TestRefreshInvalidGrantClearsTokens(t *testing.T) {
 		t.Fatalf("saved=%#v err=%v", saved, err)
 	}
 }
+
+func TestRefreshWithoutNewRefreshTokenKeepsTheCurrentOne(t *testing.T) {
+	store := NewStore(t.TempDir())
+	if err := store.Save(Credential{ClientID: "client", Subject: "subject", RefreshToken: "old"}); err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(TokenResponse{AccessToken: "new", ExpiresIn: 3600})
+	}))
+	defer server.Close()
+	if _, err := store.Refresh(context.Background(), OAuthConfig{Discovery: Discovery{TokenEndpoint: server.URL}, ClientID: "client", HTTP: server.Client()}, "client"); err != nil {
+		t.Fatal(err)
+	}
+	if saved, _ := store.Load("client"); saved.RefreshToken != "old" || saved.AccessToken != "new" {
+		t.Fatalf("saved refresh=%q access=%q", saved.RefreshToken, saved.AccessToken)
+	}
+}

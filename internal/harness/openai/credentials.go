@@ -193,7 +193,9 @@ func (s Store) refresh(ctx context.Context, oauth OAuthConfig, clientID, rejecte
 		return Credential{}, fmt.Errorf("refresh: %w", err)
 	}
 	credential.AccessToken = token.AccessToken
-	credential.RefreshToken = token.RefreshToken
+	if token.RefreshToken != "" { // A response without a new refresh token keeps the current one.
+		credential.RefreshToken = token.RefreshToken
+	}
 	credential.AccessExpiresAt = time.Now().Add(time.Duration(token.ExpiresIn) * time.Second)
 	return credential, s.Save(credential)
 }

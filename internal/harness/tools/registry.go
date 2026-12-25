@@ -47,6 +47,10 @@ func (r *Registry) ExecuteContext(ctx context.Context, name string, args []byte)
 		return text, err
 	case "list_files":
 		value, err := ListFiles(r.Root, stringValue(input, "glob"))
+		if total := len(value); total > maxListedFiles {
+			text, err := stringJSON(value[:maxListedFiles], err)
+			return text + fmt.Sprintf("\n[truncated: showing %d of %d files; use a narrower glob]", maxListedFiles, total), err
+		}
 		return stringJSON(value, err)
 	case "search":
 		value, err := Search(r.Root, stringValue(input, "query"), stringValue(input, "glob"))
@@ -82,6 +86,9 @@ func (r *Registry) ExecuteContext(ctx context.Context, name string, args []byte)
 	}
 	return "", fmt.Errorf("unknown tool %s", name)
 }
+
+const maxListedFiles = 1000
+
 func stringValue(input map[string]any, key string) string {
 	value, _ := input[key].(string)
 	return value

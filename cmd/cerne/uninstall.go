@@ -28,7 +28,8 @@ type uninstallPlan struct {
 	skills, unsure, changed  []skillinstall.Installed
 	folder                   string
 	entries, own, unknown    []string
-	agentSessions            []string
+	agentFolder              string
+	agentSessions            int
 	binary, manual, otherCLI string
 }
 
@@ -139,14 +140,9 @@ func planUninstall(stderr io.Writer, messages localizer, home string) (uninstall
 				strings.HasPrefix(name, "triage-seen-") || strings.HasPrefix(name, ".cerne-") && strings.HasSuffix(name, ".tmp"):
 				plan.entries = append(plan.entries, path)
 			case name == "agent" && entry.IsDir():
-				listed, err := session.List(filepath.Join(path, "sessions"))
-				if err != nil {
+				if err := planAgentFolder(&plan, path); err != nil {
 					return plan, renderDelegationFailure(stderr, messages, delegation.Failure{Code: "settings-unsafe", Path: path, Err: err})
 				}
-				for _, item := range listed {
-					plan.agentSessions = append(plan.agentSessions, item.ID)
-				}
-				plan.entries = append(plan.entries, path)
 			default:
 				plan.unknown = append(plan.unknown, path)
 			}
@@ -156,6 +152,35 @@ func planUninstall(stderr io.Writer, messages localizer, home string) (uninstall
 	}
 	plan.binary, plan.manual, plan.otherCLI = uninstallBinary(runtime.GOOS)
 	return plan, 0
+}
+
+// planAgentFolder removes what the agent keeps for itself and keeps the person's roles, teams, flows and bindings.
+func planAgentFolder(plan *uninstallPlan, folder string) error {
+	listed, err := session.List(filepath.Join(folder, "sessions"))
+	if err != nil {
+		return err
+	}
+	entries, err := os.ReadDir(folder)
+	if err != nil {
+		return err
+	}
+	plan.agentFolder, plan.agentSessions = folder, len(listed)
+	for _, entry := range entries {
+		name, path := entry.Name(), filepath.Join(folder, entry.Name())
+		switch {
+		case name == "roles" || name == "teams" || name == "flows":
+			if content, err := os.ReadDir(path); err == nil && entry.IsDir() && len(content) == 0 {
+				plan.entries = append(plan.entries, path)
+			} else {
+				plan.own = append(plan.own, path)
+			}
+		case name == "bindings.json":
+			plan.own = append(plan.own, path)
+		default:
+			plan.entries = append(plan.entries, path)
+		}
+	}
+	return nil
 }
 
 var uninstallExecutable = os.Executable
@@ -212,8 +237,8 @@ func renderUninstall(out io.Writer, plan uninstallPlan, pt bool) {
 		remove = append(remove, item.Path)
 	}
 	remove = append(remove, plan.entries...)
-	for _, id := range plan.agentSessions {
-		remove = append(remove, setupText(pt, "Agent session: ", "Sessão do agente: ")+id)
+	if plan.agentSessions > 0 {
+		remove = append(remove, fmt.Sprintf(setupText(pt, "Agent sessions: %d", "Sessões do agente: %d"), plan.agentSessions))
 	}
 	if plan.binary != "" {
 		remove = append(remove, plan.binary)
@@ -264,11 +289,12 @@ func applyUninstall(plan uninstallPlan, stdout, stderr io.Writer, messages local
 		setupLine(stdout, "✓", fmt.Sprintf(setupText(pt, "Skills removed: %d", "Skills removidas: %d"), len(plan.skills)))
 	}
 	if plan.folder != "" {
-		if slices.Contains(plan.entries, filepath.Join(plan.folder, "agent")) {
+		if plan.agentFolder != "" {
 			store := openai.NewStore(home)
 			credentials, err := store.List()
 			if err != nil {
-				return failed(store.Root, err)
+				// An unreadable credential must not block removal, which deletes it anyway.
+				fmt.Fprintln(stderr, "warning: agent token revocation was not confirmed")
 			}
 			if len(credentials) > 0 {
 				ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -295,6 +321,9 @@ func applyUninstall(plan uninstallPlan, stdout, stderr io.Writer, messages local
 			if err := os.RemoveAll(path); err != nil {
 				return failed(path, err)
 			}
+		}
+		if plan.agentFolder != "" {
+			_ = os.Remove(plan.agentFolder) // Only succeeds once nothing of the person's is left in it.
 		}
 		if len(plan.own)+len(plan.unknown) == 0 {
 			if err := os.Remove(plan.folder); err != nil && !errors.Is(err, os.ErrNotExist) {

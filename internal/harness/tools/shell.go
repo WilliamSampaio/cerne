@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"errors"
 	"github.com/WilliamSampaio/cerne-cli/internal/proctree"
 	"os"
 	"os/exec"
@@ -27,6 +28,8 @@ func RunShell(ctx context.Context, cwd, command string, timeout time.Duration) (
 	}
 	cmd.Dir = cwd
 	cmd.Stdin = strings.NewReader("")
+	// A background child keeps the output pipe open; stop waiting for it once the command itself exits.
+	cmd.WaitDelay = time.Second
 	cmd.Env = safeEnvironment()
 	var output limitedOutput
 	cmd.Stdout = &output
@@ -34,6 +37,9 @@ func RunShell(ctx context.Context, cwd, command string, timeout time.Duration) (
 	err := proctree.Run(cmd)
 	if runCtx.Err() != nil {
 		return output.String(), runCtx.Err()
+	}
+	if errors.Is(err, exec.ErrWaitDelay) {
+		err = nil // The command succeeded; only a background child still held the output.
 	}
 	return output.String(), err
 }

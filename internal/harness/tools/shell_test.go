@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -28,5 +29,16 @@ func TestShellOutputLimitKeepsBeginningAndEnd(t *testing.T) {
 	got := output.String()
 	if len(got) > 32<<10 || !strings.HasPrefix(got, "AAAA") || !strings.HasSuffix(got, "BBBB") || !strings.Contains(got, "truncated") {
 		t.Fatalf("length=%d prefix=%q suffix=%q", len(got), got[:min(4, len(got))], got[max(0, len(got)-4):])
+	}
+}
+
+func TestRunShellReturnsWhenABackgroundChildKeepsOutputOpen(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses a POSIX background job")
+	}
+	start := time.Now()
+	out, err := RunShell(t.Context(), t.TempDir(), "sleep 30 & echo started", 20*time.Second)
+	if elapsed := time.Since(start); elapsed > 10*time.Second || err != nil || !strings.Contains(out, "started") {
+		t.Fatalf("elapsed=%v out=%q err=%v", elapsed, out, err)
 	}
 }

@@ -20,7 +20,16 @@ type Summary struct {
 	FirstMessage string `json:"first_message"`
 }
 
-func Resume(path string) (*Log, Projection, error) {
+func Resume(path string) (_ *Log, _ Projection, err error) {
+	unlock, err := lockSession(path)
+	if err != nil {
+		return nil, Projection{}, err
+	}
+	defer func() {
+		if err != nil {
+			unlock()
+		}
+	}()
 	events, warning, err := Read(path)
 	if err != nil {
 		return nil, Projection{}, err
@@ -54,7 +63,7 @@ func Resume(path string) (*Log, Projection, error) {
 	if err != nil {
 		return nil, Projection{}, err
 	}
-	log := &Log{ID: strings.TrimSuffix(filepath.Base(path), ".jsonl"), Path: path, file: file, next: len(events) + 1}
+	log := &Log{ID: strings.TrimSuffix(filepath.Base(path), ".jsonl"), Path: path, file: file, next: len(events) + 1, unlock: unlock}
 	pending := map[string]bool{}
 	for _, event := range events {
 		var data struct {

@@ -303,6 +303,10 @@ func runAgentPromptSession(args []string, stdout, stderr io.Writer, home string,
 		}
 		var err error
 		resumed, previous, err = session.Resume(path)
+		if errors.Is(err, session.ErrBusy) {
+			fmt.Fprintln(stderr, "error: agent-session-busy: the session is open in another process")
+			return 6
+		}
 		if err != nil {
 			fmt.Fprintln(stderr, "error:", err)
 			return 1
@@ -417,6 +421,7 @@ func runAgentPromptSession(args []string, stdout, stderr io.Writer, home string,
 		loop.Tools = previous.Tools
 	}
 	loop.Log = log
+	loop.Turn = agentNextTurn(log.Path)
 	if !jsonOutput {
 		loop.OnText = func(delta string) error { _, err := io.WriteString(stdout, delta); return err }
 	}
@@ -434,7 +439,7 @@ func runAgentPromptSession(args []string, stdout, stderr io.Writer, home string,
 			code, errorCode, hint = agentPromptFailure(err)
 		}
 	}
-	if appendErr := log.Append("turn_finished", 1, map[string]any{"outcome": status, "steps": result.Steps, "error_code": errorCode}); appendErr != nil {
+	if appendErr := log.Append("turn_finished", loop.Turn, map[string]any{"outcome": status, "steps": result.Steps, "error_code": errorCode}); appendErr != nil {
 		fmt.Fprintln(stderr, "error: agent-session-write-failed")
 		return 1
 	}
@@ -542,6 +547,18 @@ var mustCWD = func() string {
 		return "."
 	}
 	return cwd
+}
+
+// agentNextTurn numbers the turn by the user messages already in the log, so resumed sessions keep counting.
+func agentNextTurn(path string) int {
+	events, _, _ := session.Read(path)
+	turn := 1
+	for _, event := range events {
+		if event.Type == "user_message" {
+			turn++
+		}
+	}
+	return turn
 }
 
 // agentContextWindow reads the model's window from the listing; 0 makes compaction use its conservative default.
