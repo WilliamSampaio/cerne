@@ -64,3 +64,50 @@ func eventType(data string) string {
 
 var _ = bufio.ErrInvalidUnreadByte
 var _ = strings.NewReader
+
+func streamEvents(t *testing.T, sse string) ([]conn.Event, error) {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.Write([]byte(sse))
+	}))
+	defer server.Close()
+	client := New(ClientConfig{APIBase: server.URL, HTTP: server.Client(), Token: "token"})
+	var events []conn.Event
+	err := client.Stream(t.Context(), conn.Request{Model: "m"}, func(e conn.Event) error { events = append(events, e); return nil })
+	return events, err
+}
+
+func TestResponsesToolCallFromOutputItemOnce(t *testing.T) {
+	// Documented shape: arguments.done has only item_id; output_item.done carries call_id and name.
+	events, err := streamEvents(t, `data: {"type":"response.output_item.added","item":{"type":"function_call","id":"fc_1","call_id":"call_1","name":"read_file","arguments":""}}
+
+data: {"type":"response.function_call_arguments.done","item_id":"fc_1","output_index":0,"arguments":"{\"path\":\"go.mod\"}"}
+
+data: {"type":"response.output_item.done","item":{"type":"function_call","id":"fc_1","call_id":"call_1","name":"read_file","arguments":"{\"path\":\"go.mod\"}"}}
+
+data: {"type":"response.completed","response":{"usage":{"input_tokens":1,"output_tokens":1}}}
+
+`)
+	if err != nil || len(events) != 2 || events[0].Type != conn.ToolCallDone || events[0].CallID != "call_1" || events[0].Name != "read_file" || string(events[0].Arguments) != `{"path":"go.mod"}` {
+		t.Fatalf("%#v %v", events, err)
+	}
+}
+
+func TestResponsesStreamErrorIsClassified(t *testing.T) {
+	// Real payload sent when the ChatGPT plan usage limit is reached.
+	_, err := streamEvents(t, `data: {"type":"error","sequence_number":3,"error":{"message":"limit","type":"invalid_request_error","param":null,"code":"subscription_sharing_usage_limit_exceeded"}}
+
+data: {"type":"response.failed","response":{"error":{"code":"subscription_sharing_usage_limit_exceeded"}}}
+
+`)
+	if !conn.IsCategory(err, conn.UsageLimit) {
+		t.Fatalf("err = %v", err)
+	}
+	events, err := streamEvents(t, `data: {"type":"response.failed","response":{"error":{"code":"server_error"}}}
+
+`)
+	if err != nil || len(events) != 1 || events[0].Status != conn.Failed || events[0].ErrorCode != "server_error" {
+		t.Fatalf("%#v %v", events, err)
+	}
+}

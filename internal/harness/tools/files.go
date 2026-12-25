@@ -48,8 +48,9 @@ func ReadFileWithHash(root, name string, offset, limit int) (string, string, err
 	return strings.Join(lines[offset:end], ""), FileHash(data), nil
 }
 func ListFiles(root, pattern string) ([]string, error) {
-	if strings.HasPrefix(pattern, "**/") {
-		pattern = strings.TrimPrefix(pattern, "**/")
+	pattern = strings.TrimPrefix(pattern, "**/")
+	if pattern == "" {
+		pattern = "*" // The API sends every schema field in strict mode, so an unused glob arrives empty.
 	}
 	var out []string
 	err := filepath.Walk(root, func(path string, info os.FileInfo, err error) error {

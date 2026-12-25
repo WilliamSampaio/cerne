@@ -9,6 +9,7 @@ import (
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 )
 
@@ -56,6 +57,26 @@ func (c *Client) Stream(ctx context.Context, r conn.Request, emit func(conn.Even
 	scanner.Buffer(make([]byte, 4096), 1<<20)
 	var eventName, data string
 	completed, terminal := false, false
+	emitted := map[string]bool{}
+	call := func(id, name, raw string) error {
+		if id == "" || emitted[id] {
+			return nil
+		}
+		emitted[id] = true
+		arguments := json.RawMessage(raw)
+		if raw == "" {
+			arguments = json.RawMessage(`{}`)
+		}
+		return emit(conn.Event{Type: conn.ToolCallDone, CallID: id, Name: name, Arguments: arguments})
+	}
+	// failure classifies the error code the service sends inside the stream, like an HTTP error.
+	failure := func(code string) error {
+		classified := classify(0, []byte(`{"error":{"code":`+strconv.Quote(code)+`}}`))
+		if conn.IsCategory(classified, conn.Network) {
+			return emit(conn.Event{Type: conn.Final, Status: conn.Failed, ErrorCode: code})
+		}
+		return classified
+	}
 	flush := func() error {
 		if data == "" {
 			return nil
@@ -66,11 +87,23 @@ func (c *Client) Stream(ctx context.Context, r conn.Request, emit func(conn.Even
 			CallID    string `json:"call_id"`
 			Name      string `json:"name"`
 			Arguments string `json:"arguments"`
-			Response  struct {
+			Item      struct {
+				Type      string `json:"type"`
+				CallID    string `json:"call_id"`
+				Name      string `json:"name"`
+				Arguments string `json:"arguments"`
+			} `json:"item"`
+			Error struct {
+				Code string `json:"code"`
+			} `json:"error"`
+			Response struct {
 				Usage struct {
 					InputTokens  int `json:"input_tokens"`
 					OutputTokens int `json:"output_tokens"`
 				}
+				Error struct {
+					Code string `json:"code"`
+				} `json:"error"`
 			} `json:"response"`
 		}
 		if err := json.Unmarshal([]byte(data), &payload); err != nil {
@@ -85,12 +118,15 @@ func (c *Client) Stream(ctx context.Context, r conn.Request, emit func(conn.Even
 			if err := emit(conn.Event{Type: conn.TextDelta, Text: payload.Delta}); err != nil {
 				return err
 			}
-		case "response.function_call_arguments.done":
-			arguments := json.RawMessage(payload.Arguments)
-			if payload.Arguments == "" {
-				arguments = json.RawMessage(`{}`)
+		case "response.output_item.done":
+			if payload.Item.Type == "function_call" {
+				if err := call(payload.Item.CallID, payload.Item.Name, payload.Item.Arguments); err != nil {
+					return err
+				}
 			}
-			if err := emit(conn.Event{Type: conn.ToolCallDone, CallID: payload.CallID, Name: payload.Name, Arguments: arguments}); err != nil {
+		case "response.function_call_arguments.done":
+			// The documented event carries only item_id; call_id and name come with response.output_item.done.
+			if err := call(payload.CallID, payload.Name, payload.Arguments); err != nil {
 				return err
 			}
 		case "response.completed":
@@ -105,12 +141,12 @@ func (c *Client) Stream(ctx context.Context, r conn.Request, emit func(conn.Even
 			}
 		case "response.failed":
 			terminal = true
-			if err := emit(conn.Event{Type: conn.Final, Status: conn.Failed, ErrorCode: payload.Type}); err != nil {
+			if err := failure(payload.Response.Error.Code); err != nil {
 				return err
 			}
 		case "error":
 			terminal = true
-			if err := emit(conn.Event{Type: conn.Final, Status: conn.Failed, ErrorCode: payload.Type}); err != nil {
+			if err := failure(payload.Error.Code); err != nil {
 				return err
 			}
 		}
