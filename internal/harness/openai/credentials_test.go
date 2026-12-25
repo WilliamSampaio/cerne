@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"testing"
 )
 
@@ -15,6 +16,9 @@ func TestStoreWritesPrivateCredentialAndKeepsInstallID(t *testing.T) {
 	id, err := store.InstallID()
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !regexp.MustCompile(`^urn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`).MatchString(id) {
+		t.Fatalf("invalid host ID format: %q", id)
 	}
 	if err := store.Save(Credential{ClientID: "client", Subject: "subject", AccessToken: "access", RefreshToken: "refresh"}); err != nil {
 		t.Fatal(err)
@@ -30,6 +34,27 @@ func TestStoreWritesPrivateCredentialAndKeepsInstallID(t *testing.T) {
 	data, _ := os.ReadFile(path)
 	if string(data) == "" {
 		t.Fatal("empty credential")
+	}
+}
+
+func TestInstallIDRepairsPreviouslyGeneratedMalformedID(t *testing.T) {
+	store := NewStore(t.TempDir())
+	if err := store.ensure(); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(store.Root, "install-id")
+	if err := os.WriteFile(path, []byte("urn:uuid:9730ae0cff75759000ac0a93686ff8c9"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	id, err := store.InstallID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if id == "urn:uuid:9730ae0cff75759000ac0a93686ff8c9" {
+		t.Fatal("malformed ID was reused")
+	}
+	if !regexp.MustCompile(`^urn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`).MatchString(id) {
+		t.Fatalf("replacement ID: %q", id)
 	}
 }
 

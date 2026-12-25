@@ -36,18 +36,34 @@ func (s Store) InstallID() (string, error) {
 		return "", err
 	}
 	path := filepath.Join(s.Root, "install-id")
-	if data, err := os.ReadFile(path); err == nil && strings.HasPrefix(string(data), "urn:uuid:") {
+	if data, err := os.ReadFile(path); err == nil && validHostID(string(data)) {
 		return string(data), nil
 	}
 	random := make([]byte, 16)
 	if _, err := rand.Read(random); err != nil {
 		return "", err
 	}
-	id := "urn:uuid:" + hex.EncodeToString(random)
+	random[6] = random[6]&0x0f | 0x40 // UUID version 4.
+	random[8] = random[8]&0x3f | 0x80 // RFC 4122 variant.
+	hexID := hex.EncodeToString(random)
+	id := "urn:uuid:" + hexID[:8] + "-" + hexID[8:12] + "-" + hexID[12:16] + "-" + hexID[16:20] + "-" + hexID[20:]
 	if err := privatefile.Write(path, []byte(id)); err != nil {
 		return "", err
 	}
 	return id, nil
+}
+
+func validHostID(id string) bool {
+	const prefix = "urn:uuid:"
+	if !strings.HasPrefix(id, prefix) {
+		return false
+	}
+	uuid := strings.TrimPrefix(id, prefix)
+	if len(uuid) != 36 || uuid[8] != '-' || uuid[13] != '-' || uuid[18] != '-' || uuid[23] != '-' || uuid[14] != '4' || !strings.ContainsRune("89ab", rune(uuid[19])) {
+		return false
+	}
+	_, err := hex.DecodeString(strings.ReplaceAll(uuid, "-", ""))
+	return err == nil
 }
 func (s Store) credentialPath(clientID string) string {
 	return filepath.Join(s.Root, "credentials", "openai", clientID+".json")
