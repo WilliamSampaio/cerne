@@ -46,7 +46,7 @@ type Loop struct {
 	// before that, Reminder is sent once as a user message.
 	Finished func() bool
 	// OnUsage, when set, hears the usage of every model response (spec 038 budget).
-	OnUsage func(conn.Usage)
+	OnUsage  func(conn.Usage)
 	Reminder string
 }
 

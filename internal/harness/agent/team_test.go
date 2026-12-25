@@ -232,7 +232,11 @@ func TestRunTeamAsRunsAtLevelOneWithItsOwnRunAndReportsUsage(t *testing.T) {
 	})
 	var mu sync.Mutex
 	used := map[string]int{}
-	r.OnUsage = func(agent string, usage conn.Usage) { mu.Lock(); used[agent] += usage.InputTokens + usage.OutputTokens; mu.Unlock() }
+	r.OnUsage = func(agent string, usage conn.Usage) {
+		mu.Lock()
+		used[agent] += usage.InputTokens + usage.OutputTokens
+		mu.Unlock()
+	}
 	var wg sync.WaitGroup
 	results := make([]TeamResult, 2)
 	for i, id := range []string{"t1", "t2"} {
