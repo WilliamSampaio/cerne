@@ -394,7 +394,7 @@ func runAgentPromptSession(args []string, stdout, stderr io.Writer, home string,
 	} else {
 		instructions = previous.Instructions
 	}
-	loop := harnessagent.Loop{Connection: client, Model: model, Instructions: instructions, Tools: registry.Definitions(), MaxSteps: maxSteps, Execute: registry.Execute}
+	loop := harnessagent.Loop{Connection: client, Model: model, Instructions: instructions, Tools: registry.Definitions(), MaxSteps: maxSteps, Execute: registry.Execute, ContextWindow: agentContextWindow(client, model)}
 	approvedOnce := false
 	loop.Authorize = func(name string, arguments []byte) (string, string) {
 		decision := registry.Policy.Decision(name, false)
@@ -542,6 +542,22 @@ var mustCWD = func() string {
 		return "."
 	}
 	return cwd
+}
+
+// agentContextWindow reads the model's window from the listing; 0 makes compaction use its conservative default.
+func agentContextWindow(client conn.Connection, model string) int {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	models, err := client.Models(ctx)
+	if err != nil {
+		return 0
+	}
+	for _, item := range models {
+		if item.Slug == model {
+			return item.ContextWindow
+		}
+	}
+	return 0
 }
 
 func modelSetOrDefault(store openai.Store) string {

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/session"
+	"strconv"
 	"strings"
 )
 
@@ -26,6 +27,7 @@ type Loop struct {
 	Model, Instructions string
 	Tools               []conn.Tool
 	MaxSteps            int
+	ContextWindow       int
 	Execute             func(string, []byte) (string, error)
 	ExecuteContext      func(context.Context, string, []byte) (string, error)
 	Authorize           func(string, []byte) (decision, source string)
@@ -46,7 +48,70 @@ func (l Loop) Run(ctx context.Context, user string) (Result, error) {
 		}
 	}
 	var result Result
+	compacted := false
 	for step := 0; step < l.MaxSteps; step++ {
+		if !compacted {
+			var actions []Compaction
+			before := items
+			items, actions = Compact(items, 0, estimatedTokens(items), l.ContextWindow)
+			var itemSeq []int
+			if len(actions) > 0 && l.Log != nil {
+				events, warning, err := session.Read(l.Log.Path)
+				if err != nil || warning != "" {
+					return result, fmt.Errorf("agent-session-invalid: %v %s", err, warning)
+				}
+				itemSeq = session.Project(events).ItemSeq
+				if len(itemSeq) != len(before) {
+					return result, fmt.Errorf("agent-session-invalid: projection mismatch")
+				}
+			}
+			if len(actions) > 0 {
+				compacted = true
+			}
+			for _, action := range actions {
+				if action.Phase == "summary" {
+					prior := make([]conn.Item, 0, len(action.Replaced))
+					for _, index := range action.Replaced {
+						prior = append(prior, before[index])
+					}
+					var summary strings.Builder
+					var final conn.Event
+					err := l.Connection.Stream(ctx, conn.Request{Model: l.Model, Instructions: "Summarize the prior conversation faithfully, including decisions, files, and pending work. Return only the summary.", Items: prior}, func(event conn.Event) error {
+						if event.Type == conn.TextDelta {
+							summary.WriteString(event.Text)
+						}
+						if event.Type == conn.Final {
+							final = event
+						}
+						return nil
+					})
+					if err != nil {
+						return result, err
+					}
+					if final.Status != conn.Completed || summary.Len() == 0 {
+						return result, fmt.Errorf("agent-compaction-failed")
+					}
+					items[0].Text = summary.String()
+					action.Summary = summary.String()
+					result.Usage.InputTokens += final.Usage.InputTokens
+					result.Usage.OutputTokens += final.Usage.OutputTokens
+				}
+				if l.Log != nil {
+					seqs := make([]int, 0, len(action.Replaced))
+					markers := map[string]string{}
+					for _, index := range action.Replaced {
+						seq := itemSeq[index]
+						seqs = append(seqs, seq)
+						if marker, ok := action.Markers[index]; ok {
+							markers[strconv.Itoa(seq)] = marker
+						}
+					}
+					if err := l.Log.Append("compaction", l.Turn, map[string]any{"phase": action.Phase, "replaced_seq": seqs, "summary": action.Summary, "markers": markers}); err != nil {
+						return result, fmt.Errorf("agent-session-write-failed: %w", err)
+					}
+				}
+			}
+		}
 		var deltas strings.Builder
 		var calls []conn.Event
 		var final conn.Event
@@ -170,6 +235,13 @@ func (l Loop) Run(ctx context.Context, user string) (Result, error) {
 		}
 	}
 	return result, ErrMaxSteps
+}
+func estimatedTokens(items []conn.Item) int {
+	bytes := 0
+	for _, item := range items {
+		bytes += len(item.Text) + len(item.Output) + len(item.Arguments) + len(item.CallID) + len(item.Name) + 16
+	}
+	return bytes / 4
 }
 func ToolArguments(event conn.Event) map[string]any {
 	var value map[string]any

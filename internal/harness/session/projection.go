@@ -2,7 +2,9 @@ package session
 
 import (
 	"encoding/json"
+	"fmt"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn"
+	"slices"
 )
 
 type Projection struct {
@@ -10,24 +12,50 @@ type Projection struct {
 	Instructions string
 	Tools        []conn.Tool
 	Items        []conn.Item
+	ItemSeq      []int
 }
 
 func Project(events []Event) Projection {
 	var result Projection
+	add := func(item conn.Item, seq int) {
+		result.Items = append(result.Items, item)
+		result.ItemSeq = append(result.ItemSeq, seq)
+	}
 	replaced := map[int]bool{}
+	markers := map[int]string{}
+	// A summary takes the place of the oldest event it replaces, so the order matches the live history.
+	type summary struct {
+		text string
+		seq  int
+	}
+	summaries := map[int]summary{}
 	for _, event := range events {
 		if event.Type != "compaction" {
 			continue
 		}
 		var data struct {
-			ReplacedSeq []int `json:"replaced_seq"`
+			Phase       string            `json:"phase"`
+			ReplacedSeq []int             `json:"replaced_seq"`
+			Markers     map[string]string `json:"markers"`
+			Summary     string            `json:"summary"`
 		}
 		_ = json.Unmarshal(event.Data, &data)
+		if data.Phase == "summary" && len(data.ReplacedSeq) > 0 {
+			summaries[slices.Min(data.ReplacedSeq)] = summary{text: data.Summary, seq: event.Seq}
+		}
 		for _, seq := range data.ReplacedSeq {
-			replaced[seq] = true
+			if data.Phase == "summary" {
+				replaced[seq] = true
+			}
+			if data.Phase == "prune_tool_output" {
+				markers[seq] = data.Markers[fmt.Sprint(seq)]
+			}
 		}
 	}
 	for _, event := range events {
+		if s, ok := summaries[event.Seq]; ok && !replaced[s.seq] {
+			add(conn.Item{Type: conn.AssistantText, Text: s.text}, s.seq)
+		}
 		if replaced[event.Seq] {
 			continue
 		}
@@ -45,7 +73,7 @@ func Project(events []Event) Projection {
 				Text string `json:"text"`
 			}
 			_ = json.Unmarshal(event.Data, &data)
-			result.Items = append(result.Items, conn.Item{Type: conn.UserText, Text: data.Text})
+			add(conn.Item{Type: conn.UserText, Text: data.Text}, event.Seq)
 		case "model_response":
 			var data struct {
 				Status conn.Status `json:"status"`
@@ -60,10 +88,10 @@ func Project(events []Event) Projection {
 			_ = json.Unmarshal(event.Data, &data)
 			for _, item := range data.Items {
 				if item.Type == "message" {
-					result.Items = append(result.Items, conn.Item{Type: conn.AssistantText, Text: item.Text})
+					add(conn.Item{Type: conn.AssistantText, Text: item.Text}, event.Seq)
 				}
 				if item.Type == "tool_call" && data.Status == conn.Completed {
-					result.Items = append(result.Items, conn.Item{Type: conn.ToolCall, CallID: item.CallID, Name: item.Name, Arguments: item.Arguments})
+					add(conn.Item{Type: conn.ToolCall, CallID: item.CallID, Name: item.Name, Arguments: item.Arguments}, event.Seq)
 				}
 			}
 		case "tool_call_finished":
@@ -73,32 +101,33 @@ func Project(events []Event) Projection {
 				Output string `json:"output"`
 			}
 			_ = json.Unmarshal(event.Data, &data)
-			result.Items = append(result.Items, conn.Item{Type: conn.ToolResult, CallID: data.CallID, Output: data.Output, IsError: data.Status != "succeeded"})
+			if marker, ok := markers[event.Seq]; ok {
+				data.Output = marker
+			}
+			add(conn.Item{Type: conn.ToolResult, CallID: data.CallID, Output: data.Output, IsError: data.Status != "succeeded"}, event.Seq)
 		case "tool_call_interrupted":
 			var data struct {
 				CallID string `json:"call_id"`
 			}
 			_ = json.Unmarshal(event.Data, &data)
-			result.Items = append(result.Items, conn.Item{Type: conn.ToolResult, CallID: data.CallID, Output: "interrupted", IsError: true})
+			add(conn.Item{Type: conn.ToolResult, CallID: data.CallID, Output: "interrupted", IsError: true}, event.Seq)
 		case "tool_calls_rejected":
 			var data struct {
 				CallIDs []string `json:"call_ids"`
 			}
 			_ = json.Unmarshal(event.Data, &data)
 			for _, id := range data.CallIDs {
-				result.Items = append(result.Items, conn.Item{Type: conn.ToolResult, CallID: id, Output: "rejected", IsError: true})
+				add(conn.Item{Type: conn.ToolResult, CallID: id, Output: "rejected", IsError: true}, event.Seq)
 			}
 		case "compaction":
 			var data struct {
-				Phase   string `json:"phase"`
-				Summary string `json:"summary"`
+				Phase       string `json:"phase"`
+				Summary     string `json:"summary"`
+				ReplacedSeq []int  `json:"replaced_seq"`
 			}
 			_ = json.Unmarshal(event.Data, &data)
-			if data.Phase == "summary" {
-				result.Items = append(result.Items, conn.Item{Type: conn.AssistantText, Text: data.Summary})
-			}
-			if data.Phase == "prune_tool_output" {
-				result.Items = append(result.Items, conn.Item{Type: conn.AssistantText, Text: "[older tool output omitted]"})
+			if data.Phase == "summary" && len(data.ReplacedSeq) == 0 {
+				add(conn.Item{Type: conn.AssistantText, Text: data.Summary}, event.Seq)
 			}
 		}
 	}

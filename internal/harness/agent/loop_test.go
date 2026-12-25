@@ -1,8 +1,11 @@
 package agent
 
 import (
+	"encoding/json"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn/fake"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/session"
+	"strings"
 	"testing"
 )
 
@@ -15,6 +18,90 @@ func TestLoopRepeatsUntilNoToolCalls(t *testing.T) {
 	}
 	if len(model.Requests()) != 2 {
 		t.Fatalf("requests=%d", len(model.Requests()))
+	}
+}
+
+func TestLoopCompactionLogProjectsRealSummary(t *testing.T) {
+	log, err := session.Create(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer log.Close()
+	if err := log.Append("session_started", 0, map[string]any{"instructions": "fixed", "tools": []any{}}); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 12; i++ {
+		if i < 8 {
+			if err := log.Append("user_message", i, map[string]any{"text": "question"}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		id := string(rune('a' + i))
+		if err := log.Append("model_response", i, map[string]any{"status": "completed", "items": []any{map[string]any{"type": "tool_call", "call_id": id, "name": "read_file", "arguments": map[string]any{}}}}); err != nil {
+			t.Fatal(err)
+		}
+		if err := log.Append("tool_call_finished", i, map[string]any{"call_id": id, "status": "succeeded", "output": strings.Repeat("x", 1500)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	events, _, err := session.Read(log.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	history := session.Project(events).Items
+	model := fake.New(nil, []fake.Step{{Events: []conn.Event{{Type: conn.TextDelta, Text: "real summary"}, {Type: conn.Final, Status: conn.Completed}}}, {Events: []conn.Event{{Type: conn.Final, Status: conn.Completed}}}})
+	loop := Loop{Connection: model, Model: "test", History: history, Log: log, ContextWindow: 17000}
+	if _, err := loop.Run(t.Context(), "continue"); err != nil {
+		t.Fatal(err)
+	}
+	events, _, err = session.Read(log.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var compacted int
+	for _, event := range events {
+		if event.Type == "compaction" {
+			var data struct {
+				ReplacedSeq []int `json:"replaced_seq"`
+			}
+			_ = json.Unmarshal(event.Data, &data)
+			if len(data.ReplacedSeq) == 0 {
+				t.Errorf("compaction missing seq: %s", event.Data)
+			}
+			compacted++
+		}
+	}
+	projection := session.Project(events)
+	if compacted != 2 || len(projection.Items) == 0 || projection.Items[0].Text != "real summary" {
+		t.Fatalf("compactions=%d projection=%#v", compacted, projection)
+	}
+}
+
+func TestLoopCompactsLongHistoryWithModelSummary(t *testing.T) {
+	var history []conn.Item
+	for i := 0; i < 8; i++ {
+		history = append(history, conn.Item{Type: conn.UserText, Text: "question"}, conn.Item{Type: conn.ToolResult, CallID: string(rune('a' + i)), Output: strings.Repeat("x", 1500)})
+	}
+	for i := 8; i < 12; i++ {
+		history = append(history, conn.Item{Type: conn.ToolResult, CallID: string(rune('a' + i)), Output: strings.Repeat("x", 1500)})
+	}
+	model := fake.New(nil, []fake.Step{
+		{Check: func(request conn.Request) error {
+			if !strings.Contains(request.Instructions, "Summarize") || len(request.Tools) != 0 {
+				t.Errorf("summary request=%#v", request)
+			}
+			return nil
+		}, Events: []conn.Event{{Type: conn.TextDelta, Text: "real summary"}, {Type: conn.Final, Status: conn.Completed}}},
+		{Check: func(request conn.Request) error {
+			if len(request.Items) == 0 || request.Items[0].Text != "real summary" || request.Items[len(request.Items)-1].Text != "continue" {
+				t.Errorf("items=%#v", request.Items)
+			}
+			return nil
+		}, Events: []conn.Event{{Type: conn.Final, Status: conn.Completed}}},
+	})
+	loop := Loop{Connection: model, Model: "test", History: history, ContextWindow: 17000}
+	if _, err := loop.Run(t.Context(), "continue"); err != nil {
+		t.Fatal(err)
 	}
 }
 

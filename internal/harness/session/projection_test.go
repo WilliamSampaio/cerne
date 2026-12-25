@@ -42,3 +42,18 @@ func TestProjectionCompactionReplacesEvents(t *testing.T) {
 		t.Fatal(projection.Items)
 	}
 }
+
+func TestProjectionPrunesToolOutputAtOriginalPosition(t *testing.T) {
+	events := []Event{
+		event(1, "session_started", `{"instructions":"fixed"}`),
+		event(2, "user_message", `{"text":"first"}`),
+		event(3, "model_response", `{"status":"completed","items":[{"type":"tool_call","call_id":"a","name":"read_file","arguments":{}}]}`),
+		event(4, "tool_call_finished", `{"call_id":"a","status":"succeeded","output":"long"}`),
+		event(5, "compaction", `{"phase":"prune_tool_output","replaced_seq":[4],"markers":{"4":"[omitted]"}}`),
+		event(6, "user_message", `{"text":"second"}`),
+	}
+	projection := Project(events)
+	if len(projection.Items) != 4 || projection.Items[2].Output != "[omitted]" || projection.Items[3].Text != "second" || len(projection.ItemSeq) != 4 || projection.ItemSeq[2] != 4 {
+		t.Fatalf("projection=%#v", projection)
+	}
+}
