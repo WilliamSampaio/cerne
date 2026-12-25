@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/session"
@@ -10,16 +11,23 @@ import (
 )
 
 type Result struct {
-	Text     string
-	Steps    int
-	Rejected int
+	Text      string
+	Steps     int
+	Rejected  int
+	ToolCalls int
+	Failed    int
+	Usage     conn.Usage
 }
+
+var ErrMaxSteps = errors.New("max steps exceeded")
+
 type Loop struct {
 	Connection          conn.Connection
 	Model, Instructions string
 	Tools               []conn.Tool
 	MaxSteps            int
 	Execute             func(string, []byte) (string, error)
+	Authorize           func(string, []byte) (decision, source string)
 	OnText              func(string) error
 	History             []conn.Item
 	Log                 *session.Log
@@ -72,6 +80,9 @@ func (l Loop) Run(ctx context.Context, user string) (Result, error) {
 		}
 		result.Steps = step + 1
 		result.Text += deltas.String()
+		result.Usage.InputTokens += final.Usage.InputTokens
+		result.Usage.OutputTokens += final.Usage.OutputTokens
+		result.ToolCalls += len(calls)
 		if final.Status == conn.Incomplete {
 			if l.Log != nil {
 				ids := make([]string, 0, len(calls))
@@ -80,7 +91,7 @@ func (l Loop) Run(ctx context.Context, user string) (Result, error) {
 				}
 				_ = l.Log.Append("tool_calls_rejected", l.Turn, map[string]any{"call_ids": ids, "reason": "incomplete_response"})
 			}
-			result.Rejected = len(calls)
+			result.Rejected += len(calls)
 			return result, nil
 		}
 		if final.Status == conn.Failed {
@@ -93,10 +104,26 @@ func (l Loop) Run(ctx context.Context, user string) (Result, error) {
 			return result, nil
 		}
 		for _, call := range calls {
+			decision, source := "approved", "policy"
+			if l.Authorize != nil {
+				decision, source = l.Authorize(call.Name, call.Arguments)
+			}
 			if l.Log != nil {
-				if err := l.Log.Append("approval", l.Turn, map[string]any{"call_id": call.CallID, "decision": "approved", "source": "policy"}); err != nil {
+				if err := l.Log.Append("approval", l.Turn, map[string]any{"call_id": call.CallID, "decision": decision, "source": source}); err != nil {
 					return result, fmt.Errorf("agent-session-write-failed: %w", err)
 				}
+			}
+			if decision == "refused" {
+				result.Rejected++
+				if l.Log != nil {
+					if err := l.Log.Append("tool_call_finished", l.Turn, map[string]any{"call_id": call.CallID, "status": "refused", "output": "refused"}); err != nil {
+						return result, fmt.Errorf("agent-session-write-failed: %w", err)
+					}
+				}
+				items = append(items, conn.Item{Type: conn.ToolCall, CallID: call.CallID, Name: call.Name, Arguments: call.Arguments}, conn.Item{Type: conn.ToolResult, CallID: call.CallID, Output: "refused", IsError: true})
+				continue
+			}
+			if l.Log != nil {
 				if err := l.Log.Append("tool_call_started", l.Turn, map[string]any{"call_id": call.CallID, "name": call.Name, "input": call.Arguments}); err != nil {
 					return result, fmt.Errorf("agent-session-write-failed: %w", err)
 				}
@@ -112,6 +139,7 @@ func (l Loop) Run(ctx context.Context, user string) (Result, error) {
 			}
 			if toolErr != nil {
 				output = toolErr.Error()
+				result.Failed++
 			}
 			if l.Log != nil {
 				if err := l.Log.Append("tool_call_finished", l.Turn, map[string]any{"call_id": call.CallID, "status": map[bool]string{true: "failed", false: "succeeded"}[toolErr != nil], "output": output}); err != nil {
@@ -121,7 +149,7 @@ func (l Loop) Run(ctx context.Context, user string) (Result, error) {
 			items = append(items, conn.Item{Type: conn.ToolCall, CallID: call.CallID, Name: call.Name, Arguments: args}, conn.Item{Type: conn.ToolResult, CallID: call.CallID, Output: output, IsError: toolErr != nil})
 		}
 	}
-	return result, fmt.Errorf("max steps exceeded")
+	return result, ErrMaxSteps
 }
 func ToolArguments(event conn.Event) map[string]any {
 	var value map[string]any

@@ -4,10 +4,12 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	harnessagent "github.com/WilliamSampaio/cerne-cli/internal/harness/agent"
@@ -62,6 +64,10 @@ func runAgent(args []string, stdout, stderr io.Writer, messages localizer, home 
 		return runAgentInteractive(stdout, stderr, home, resumeID)
 	}
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
+		if len(args) == 0 {
+			fmt.Fprintln(stderr, "error: --prompt is required without a terminal")
+			return 2
+		}
 		fmt.Fprint(stdout, agentText(pt))
 		return 0
 	}
@@ -237,9 +243,11 @@ func runAgentPromptSession(args []string, stdout, stderr io.Writer, home string,
 				return 2
 			}
 			i++
-			if _, err := fmt.Sscan(args[i], &maxSteps); err != nil || maxSteps < 1 || maxSteps > 200 {
+			parsed, err := strconv.Atoi(args[i])
+			if err != nil || parsed < 1 || parsed > 200 {
 				return 2
 			}
+			maxSteps = parsed
 		case "--allow":
 			if i+1 >= len(args) {
 				return 2
@@ -376,6 +384,10 @@ func runAgentPromptSession(args []string, stdout, stderr io.Writer, home string,
 		instructions = previous.Instructions
 	}
 	loop := harnessagent.Loop{Connection: client, Model: model, Instructions: instructions, Tools: registry.Definitions(), MaxSteps: maxSteps, Execute: registry.Execute}
+	loop.Authorize = func(name string, _ []byte) (string, string) {
+		decision := registry.Policy.Decision(name, false)
+		return decision.Decision, decision.Source
+	}
 	if resumed != nil {
 		loop.History = previous.Items
 		loop.Tools = previous.Tools
@@ -386,17 +398,56 @@ func runAgentPromptSession(args []string, stdout, stderr io.Writer, home string,
 	}
 	result, err := loop.Run(context.Background(), prompt)
 	final := result.Text
-	_ = log.Append("turn_finished", 1, map[string]any{"outcome": "completed", "steps": result.Steps})
+	status := "completed"
+	code, errorCode, hint := 0, "", ""
 	if err != nil {
-		fmt.Fprintln(stderr, "error:", safeAgentError(err))
-		return 6
+		if errors.Is(err, harnessagent.ErrMaxSteps) {
+			status = "max_steps"
+		} else {
+			status = "failed"
+			code, errorCode, hint = agentPromptFailure(err)
+		}
+	}
+	if appendErr := log.Append("turn_finished", 1, map[string]any{"outcome": status, "steps": result.Steps, "error_code": errorCode}); appendErr != nil {
+		fmt.Fprintln(stderr, "error: agent-session-write-failed")
+		return 1
 	}
 	if jsonOutput {
-		_ = json.NewEncoder(stdout).Encode(map[string]any{"schema_version": 1, "status": "completed", "model": model, "final_text": final})
+		value := map[string]any{"schema_version": 1, "status": status, "session_id": log.ID, "model": model, "final_text": final, "steps": result.Steps, "tool_calls": map[string]int{"total": result.ToolCalls, "refused": result.Rejected, "failed": result.Failed}, "usage": result.Usage}
+		if status == "failed" {
+			value["error"] = map[string]string{"code": errorCode, "message": safeAgentError(err), "hint": hint}
+		}
+		if outputErr := newCommandOutput(stdout, stderr, outputOptions{JSON: true}).Result(value); outputErr != nil {
+			return 1
+		}
 	} else {
 		fmt.Fprintln(stdout)
 	}
-	return 0
+	if status == "failed" {
+		newCommandOutput(stdout, stderr, outputOptions{JSON: jsonOutput}).Error(errorCode, "error: "+safeAgentError(err), hint)
+	}
+	return code
+}
+
+func agentPromptFailure(err error) (int, string, string) {
+	switch {
+	case conn.IsCategory(err, conn.UsageLimit):
+		return 6, "agent-usage-limit", "Manage usage: https://chatgpt.com/settings/usage"
+	case conn.IsCategory(err, conn.Unavailable):
+		return 6, "agent-service-unavailable", "Manage usage: https://chatgpt.com/settings/usage"
+	case conn.IsCategory(err, conn.Network):
+		return 6, "agent-network-error", ""
+	case conn.IsCategory(err, conn.LoginRequired):
+		return 4, "agent-login-required", "Run cerne agent login"
+	case conn.IsCategory(err, conn.NotEligible):
+		return 4, "agent-plan-not-eligible", ""
+	case strings.Contains(err.Error(), "agent-session-write-failed"):
+		return 1, "agent-session-write-failed", ""
+	case strings.Contains(err.Error(), "agent-stream-interrupted"):
+		return 6, "agent-stream-interrupted", ""
+	default:
+		return 1, "agent-model-failed", ""
+	}
 }
 
 func runAgentInteractive(stdout, stderr io.Writer, home, resumeID string) int {
