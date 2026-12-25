@@ -119,7 +119,7 @@ func (l *Log) Append(kind string, turn int, data any) error {
 
 func mustSync(kind string) bool {
 	switch kind {
-	case "session_started", "session_resumed", "subagent_started", "subagent_finished", "subagent_interrupted", "approval", "tool_call_started", "tool_call_interrupted", "compaction", "turn_finished", "error":
+	case "session_started", "session_resumed", "subagent_started", "subagent_finished", "subagent_interrupted", "approval", "tool_call_started", "tool_call_interrupted", "compaction", "turn_finished", "error", "team_started", "team_delivered", "team_interrupted":
 		return true
 	}
 	return false

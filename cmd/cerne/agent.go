@@ -20,6 +20,7 @@ import (
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/openai"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/roles"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/session"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/teams"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/wsctx"
 )
 
@@ -42,10 +43,13 @@ Usage:
   cerne agent models [--set SLUG] [--json]
   cerne agent sessions [--limit N] [--cursor TOKEN] [--json]
   cerne agent roles [--json]
+  cerne agent teams [--json]
   cerne agent [--prompt TEXT] [--resume ID] [--model SLUG] [--role NAME] [--json]
               [--max-depth N] [--max-agents N] [--subagent-timeout DURATION] [--max-steps N]
+  cerne agent --team NAME --prompt GOAL [--criteria TEXT]... [--input TEXT]... [--json]
 
 Roles come from .cerne/roles, ~/.cerne/agent/roles or the built-in assistant, explorer and reviewer.
+Teams come from .cerne/teams, ~/.cerne/agent/teams or the built-in implement-review.
 Limits: --max-depth 1-3 (default 2), --max-agents 1-16 (default 4), --subagent-timeout 1m-2h (default 15m),
 --max-steps 1-200 per agent (default 50).
 
@@ -59,10 +63,13 @@ Uso:
   cerne agent models [--set SLUG] [--json]
   cerne agent sessions [--limit N] [--cursor TOKEN] [--json]
   cerne agent roles [--json]
+  cerne agent teams [--json]
   cerne agent [--prompt TEXTO] [--resume ID] [--model SLUG] [--role NOME] [--json]
               [--max-depth N] [--max-agents N] [--subagent-timeout DURAÇÃO] [--max-steps N]
+  cerne agent --team NOME --prompt OBJETIVO [--criteria TEXTO]... [--input TEXTO]... [--json]
 
 Papéis vêm de .cerne/roles, ~/.cerne/agent/roles ou dos embutidos assistant, explorer e reviewer.
+Equipes vêm de .cerne/teams, ~/.cerne/agent/teams ou da embutida implement-review.
 Limites: --max-depth 1-3 (padrão 2), --max-agents 1-16 (padrão 4), --subagent-timeout 1m-2h (padrão 15m),
 --max-steps 1-200 por agente (padrão 50).
 
@@ -245,6 +252,11 @@ func runAgentPrompt(args []string, stdout, stderr io.Writer, home string) int {
 	if code != 0 {
 		return code
 	}
+	if options.resumeID != "" {
+		if code, handled := resumeAgentTeam(home, options, stdout, stderr); handled {
+			return code
+		}
+	}
 	if options.prompt == "" {
 		fmt.Fprintln(stderr, "error: --prompt is required without a terminal")
 		return 2
@@ -254,11 +266,16 @@ func runAgentPrompt(args []string, stdout, stderr io.Writer, home string) int {
 		return code
 	}
 	defer run.session.Close()
+	if options.team != "" {
+		return runAgentTeam(context.Background(), run, options, stdout, stderr)
+	}
 	return runAgentTurn(context.Background(), run, options, stdout, stderr)
 }
 
 type agentOptions struct {
 	prompt, model, resumeID, repo, role string
+	team                                string
+	criteria, inputs                    []string
 	allow                               map[string]bool
 	json                                bool
 	limits                              harnessagent.Limits
@@ -281,8 +298,8 @@ func parseAgentOptions(args []string, stderr io.Writer) (agentOptions, int) {
 			options.json = true
 			continue
 		}
-		target := map[string]*string{"--prompt": &options.prompt, "--model": &options.model, "--resume": &options.resumeID, "--repo": &options.repo, "--role": &options.role}[flag]
-		if target == nil && !slices.Contains([]string{"--max-steps", "--allow", "--max-depth", "--max-agents", "--subagent-timeout"}, flag) {
+		target := map[string]*string{"--prompt": &options.prompt, "--model": &options.model, "--resume": &options.resumeID, "--repo": &options.repo, "--role": &options.role, "--team": &options.team}[flag]
+		if target == nil && !slices.Contains([]string{"--max-steps", "--allow", "--max-depth", "--max-agents", "--subagent-timeout", "--criteria", "--input"}, flag) {
 			return usage("unknown agent option %s", flag)
 		}
 		if i+1 >= len(args) || args[i+1] == "" {
@@ -314,6 +331,15 @@ func parseAgentOptions(args []string, stderr io.Writer) (agentOptions, int) {
 			}
 			options.limits.SubagentTimeoutS = int(timeout.Seconds())
 			options.limitFlags = true
+		case "--criteria", "--input":
+			list, most, size := &options.criteria, 20, 1000
+			if flag == "--input" {
+				list, size = &options.inputs, 8000
+			}
+			if len(*list) == most || len([]rune(value)) > size {
+				return usage("%s takes up to %d values of up to %d characters", flag, most, size)
+			}
+			*list = append(*list, value)
 		case "--allow":
 			for _, tool := range strings.Split(value, ",") {
 				switch tool {
@@ -333,6 +359,12 @@ func parseAgentOptions(args []string, stderr io.Writer) (agentOptions, int) {
 	if options.resumeID != "" && (options.model != "" || options.repo != "" || options.role != "" || options.limitFlags) {
 		return usage("--resume cannot be combined with --model, --repo, --role or limit options; the session keeps its own")
 	}
+	if options.team == "" && (options.criteria != nil || options.inputs != nil) {
+		return usage("--criteria and --input need --team")
+	}
+	if options.team != "" && (options.prompt == "" || options.role != "" || options.resumeID != "") {
+		return usage("--team needs --prompt and cannot be combined with --role or --resume")
+	}
 	for _, c := range options.resumeID {
 		if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-') {
 			return usage("invalid session ID")
@@ -346,6 +378,7 @@ type agentRun struct {
 	session *harnessagent.Session
 	runtime *harnessagent.Runtime
 	role    string
+	team    teams.Team // set with --team
 }
 
 // openAgentSession resolves the connection, role, model, working directory and tools once and holds the session lock.
@@ -444,8 +477,24 @@ func openAgentSession(home string, options agentOptions, stdout, stderr io.Write
 		runtime.Root, runtime.WorkRoot, runtime.Context, runtime.Limits = contextResult.CWD, agentWorkRoot(contextResult), contextResult, options.limits
 	}
 	runtime.Roles = roles.Load(runtime.WorkRoot, filepath.Join(store.Root, "roles"))
+	runtime.Teams = loadAgentTeams(runtime.WorkRoot, home, runtime.Roles)
+	var team teams.Team
+	if options.team != "" {
+		var ok bool
+		if team, ok = runtime.Teams.Find(options.team); !ok {
+			if problem, invalid := runtime.Teams.Rejected(options.team); invalid {
+				return fail(2, "error: "+problem.Code+": "+problem.Message)
+			}
+			return fail(3, "error: agent-team-not-found: no team named "+options.team+"; run cerne agent teams")
+		}
+	}
 	if log == nil {
 		name := options.role
+		if team.Coordination == "leader" {
+			name = team.Leader
+		} else if team.Coordination == "single" {
+			name = team.Roles[0]
+		}
 		if name == "" {
 			name = "assistant"
 		}
@@ -471,7 +520,7 @@ func openAgentSession(home string, options agentOptions, stdout, stderr io.Write
 	runtime.Log = log
 	loop := runtime.Prepare(main, role, model)
 	if options.resumeID == "" {
-		if log.Append("session_started", 0, map[string]any{"cwd": runtime.Root, "work_root": runtime.WorkRoot, "mode": runtime.Context.Mode, "workspace": runtime.Context.WorkspaceName, "repo": options.repo, "provider": "openai", "model": model, "role": role.Name, "role_origin": role.Origin, "access": role.Access, "skills": role.Skills, "limits": runtime.Limits, "instructions": loop.Instructions, "tools": loop.Tools}) != nil ||
+		if log.Append("session_started", 0, map[string]any{"cwd": runtime.Root, "work_root": runtime.WorkRoot, "mode": runtime.Context.Mode, "workspace": runtime.Context.WorkspaceName, "repo": options.repo, "provider": "openai", "model": model, "role": role.Name, "role_origin": role.Origin, "access": role.Access, "skills": role.Skills, "limits": runtime.Limits, "team": team.Name, "instructions": loop.Instructions, "tools": loop.Tools}) != nil ||
 			log.Append("context_loaded", 0, runtime.Context) != nil {
 			return fail(1, "error: agent-session-write-failed")
 		}
@@ -479,7 +528,7 @@ func openAgentSession(home string, options agentOptions, stdout, stderr io.Write
 	if !options.json {
 		loop.OnText = func(delta string) error { _, err := io.WriteString(stdout, delta); return err }
 	}
-	return &agentRun{session: &harnessagent.Session{Loop: loop, Log: log}, runtime: runtime, role: role.Name}, 0
+	return &agentRun{session: &harnessagent.Session{Loop: loop, Log: log}, runtime: runtime, role: role.Name, team: team}, 0
 }
 
 // agentWorkRoot is where .cerne/roles and .agents/skills live: the workspace root inside a Cerne workspace (FR-003).
@@ -540,6 +589,11 @@ func runAgentInteractive(stdout, stderr io.Writer, home string, args []string) i
 	options, code := parseAgentOptions(args, stderr)
 	if code != 0 {
 		return code
+	}
+	if options.resumeID != "" {
+		if code, handled := resumeAgentTeam(home, options, stdout, stderr); handled {
+			return code
+		}
 	}
 	signals, stopSignals := processSignals()
 	defer stopSignals()

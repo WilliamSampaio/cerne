@@ -42,6 +42,10 @@ type Loop struct {
 	Turn                int
 	// Scheduler, when set, limits how many agents of the session work at once.
 	Scheduler *Scheduler
+	// Finished, when set, ends the run as soon as it reports true (a team delivered). If the model stops
+	// before that, Reminder is sent once as a user message.
+	Finished func() bool
+	Reminder string
 }
 
 type callIDKey struct{}
@@ -79,7 +83,7 @@ func (l Loop) Run(ctx context.Context, user string) (Result, error) {
 		toolNames = append(toolNames, tool.Name)
 	}
 	var result Result
-	compacted := false
+	compacted, reminded := false, false
 	for step := 0; step < l.MaxSteps; step++ {
 		if !compacted {
 			var actions []Compaction
@@ -212,7 +216,18 @@ func (l Loop) Run(ctx context.Context, user string) (Result, error) {
 			items = append(items, conn.Item{Type: conn.AssistantText, Text: deltas.String()})
 		}
 		if len(calls) == 0 {
-			return result, nil
+			if l.Finished == nil || l.Finished() || l.Reminder == "" || reminded {
+				return result, nil
+			}
+			// The agent stopped without the result its caller needs: ask once (spec 037, FR-012).
+			reminded = true
+			items = append(items, conn.Item{Type: conn.UserText, Text: l.Reminder})
+			if l.Log != nil {
+				if err := l.Log.Append("user_message", l.Turn, map[string]any{"text": l.Reminder}); err != nil {
+					return result, fmt.Errorf("%w: %w", ErrSessionWrite, err)
+				}
+			}
+			continue
 		}
 		type outcome struct {
 			args, status, output string
@@ -312,6 +327,9 @@ func (l Loop) Run(ctx context.Context, user string) (Result, error) {
 		}
 		if err := ctx.Err(); err != nil {
 			return result, err
+		}
+		if l.Finished != nil && l.Finished() {
+			return result, nil
 		}
 	}
 	return result, ErrMaxSteps

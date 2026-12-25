@@ -68,10 +68,12 @@ func Resume(path string) (_ *Log, _ Projection, err error) {
 	log := &Log{ID: strings.TrimSuffix(filepath.Base(path), ".jsonl"), Path: path, agent: "main", w: &writer{file: file, next: len(events) + 1, unlock: unlock}}
 	pending := map[string]string{} // call id -> agent
 	running := map[string]bool{}   // subagents without subagent_finished
+	teams := map[string]Event{}    // team runs without a delivery, by run id
 	subagents := 0
 	for _, event := range events {
 		var data struct {
 			CallID string `json:"call_id"`
+			Run    string `json:"run"`
 		}
 		_ = json.Unmarshal(event.Data, &data)
 		switch event.Type {
@@ -84,11 +86,26 @@ func Resume(path string) (_ *Log, _ Projection, err error) {
 			subagents++
 		case "subagent_finished", "subagent_interrupted":
 			delete(running, event.Agent)
+		case "team_started":
+			teams[data.Run] = event
+		case "team_delivered", "team_interrupted":
+			delete(teams, data.Run)
 		}
 	}
 	// A subagent cut off by the crash is marked, never run again; its delegate call is interrupted below (FR-020).
 	for _, agent := range slices.Sorted(maps.Keys(running)) {
 		if err := log.As(agent).Append("subagent_interrupted", 0, map[string]any{}); err != nil {
+			log.Close()
+			return nil, Projection{}, err
+		}
+	}
+	// A team cut off before its delivery is marked, never run again (spec 037, FR-019).
+	for _, run := range slices.Sorted(maps.Keys(teams)) {
+		var started struct {
+			Team string `json:"team"`
+		}
+		_ = json.Unmarshal(teams[run].Data, &started)
+		if err := log.As(teams[run].Agent).Append("team_interrupted", 0, map[string]string{"run": run, "team": started.Team}); err != nil {
 			log.Close()
 			return nil, Projection{}, err
 		}

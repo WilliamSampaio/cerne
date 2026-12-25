@@ -8,6 +8,7 @@ import (
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/roles"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/session"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/skills"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/teams"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/tools"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/wsctx"
 )
@@ -28,6 +29,10 @@ type Agent struct {
 	ID, Role string
 	Depth    int
 	Access   string
+
+	team   *teamRun // the team this agent works for, if any
+	leads  bool     // team leader: may delegate, only to the team's roles
+	closes bool     // gets deliver and must use it
 }
 
 // Approver asks the person about a call the policy refused. The runtime asks one question at a time.
@@ -41,6 +46,7 @@ type Runtime struct {
 	Root, WorkRoot, Home string
 	Context              wsctx.Result
 	Roles                roles.Set
+	Teams                teams.Set
 	// Model gives the model of a class (small, default, large).
 	Model         func(class string) string
 	ContextWindow func(model string) int
@@ -81,8 +87,12 @@ func (r *Runtime) Prepare(agent Agent, role roles.Role, model string) Loop {
 	}
 	registry := &tools.Registry{Root: r.Root, Policy: tools.Policy{Allow: r.Allow}, Access: agent.Access, Skills: names, SkillDirs: dirs}
 	offered := registry.Definitions()
-	if agent.Depth < r.Limits.MaxDepth {
+	// Team members never delegate; a leader delegates only to its team's roles (spec 037, FR-015a).
+	if agent.Depth < r.Limits.MaxDepth && (agent.team == nil || agent.leads) {
 		offered = append(offered, delegateDefinition)
+	}
+	if agent.closes {
+		offered = append(offered, deliverDefinition)
 	}
 	window := 0
 	if r.ContextWindow != nil {
@@ -110,10 +120,17 @@ func (r *Runtime) Prepare(agent Agent, role roles.Role, model string) Loop {
 		return answer, source
 	}
 	loop.ExecuteContext = func(ctx context.Context, name string, arguments []byte) (string, error) {
-		if name == DelegateTool {
+		switch name {
+		case DelegateTool:
 			return r.delegate(ctx, agent, arguments)
+		case DeliverTool:
+			return agent.team.deliver(loop.Log, arguments)
 		}
 		return registry.ExecuteApproved(ctx, name, arguments)
+	}
+	if agent.closes {
+		loop.Finished = agent.team.done
+		loop.Reminder = deliverReminder
 	}
 	return loop
 }

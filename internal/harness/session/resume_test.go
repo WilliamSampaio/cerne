@@ -174,3 +174,31 @@ func TestResumeMarksUnfinishedSubagentsAndTheirDelegateCalls(t *testing.T) {
 		t.Fatalf("a1=%+v", child)
 	}
 }
+
+func TestResumeMarksOnlyTheTeamRunsWithoutADelivery(t *testing.T) {
+	log, err := Create(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	log.Append("session_started", 0, map[string]any{"cwd": t.TempDir()})
+	log.As("a1").Append("team_started", 0, map[string]any{"run": "t1", "team": "done"})
+	log.As("a1").Append("team_delivered", 0, map[string]any{"run": "t1"})
+	log.As("a2").Append("team_started", 0, map[string]any{"run": "t2", "team": "cut"})
+	path := log.Path
+	log.Close()
+	resumed, _, err := Resume(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resumed.Close()
+	events, _, _ := Read(path)
+	var marked []string
+	for _, event := range events {
+		if event.Type == "team_interrupted" {
+			marked = append(marked, event.Agent+" "+string(event.Data))
+		}
+	}
+	if len(marked) != 1 || marked[0] != `a2 {"run":"t2","team":"cut"}` {
+		t.Fatalf("team_interrupted=%v", marked)
+	}
+}
