@@ -16,8 +16,12 @@ import (
 const defaultAuthBase = "https://auth.openai.com"
 
 type Discovery struct {
-	Issuer, AuthorizationEndpoint, TokenEndpoint, RevocationEndpoint, JWKSURI string
-	Algorithms                                                                []string `json:"id_token_signing_alg_values_supported"`
+	Issuer                string   `json:"issuer"`
+	AuthorizationEndpoint string   `json:"authorization_endpoint"`
+	TokenEndpoint         string   `json:"token_endpoint"`
+	RevocationEndpoint    string   `json:"revocation_endpoint"`
+	JWKSURI               string   `json:"jwks_uri"`
+	Algorithms            []string `json:"id_token_signing_alg_values_supported"`
 }
 type OAuthConfig struct {
 	Discovery                              Discovery
