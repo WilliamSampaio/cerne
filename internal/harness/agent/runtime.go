@@ -57,6 +57,8 @@ type Runtime struct {
 	Warn          func(string)
 	// Notice, when set, hears when a subagent starts and ends, so a person sees the work go on.
 	Notice func(string)
+	// OnUsage, when set, hears the usage of each model response of any agent, with the agent's id.
+	OnUsage func(agent string, usage conn.Usage)
 	// SubagentsBefore is how many subagents a resumed session already created, so new ids do not repeat.
 	SubagentsBefore int
 
@@ -129,6 +131,9 @@ func (r *Runtime) Prepare(agent Agent, role roles.Role, model string) Loop {
 			return agent.team.deliver(loop.Log, arguments)
 		}
 		return registry.ExecuteApproved(ctx, name, arguments)
+	}
+	if r.OnUsage != nil {
+		loop.OnUsage = func(usage conn.Usage) { r.OnUsage(agent.ID, usage) }
 	}
 	if agent.closes {
 		loop.Finished = agent.team.done

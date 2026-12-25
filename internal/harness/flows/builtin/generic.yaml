@@ -1,0 +1,24 @@
+name: generic
+version: 1.0.0
+description: Understands, plans, executes and verifies any goal.
+when_to_use: Any goal without a more specific flow.
+limits: { returns: 3 }
+steps:
+  understand:
+    requires: research
+    deliverable: Relevant facts, constraints and open questions about the goal.
+  plan:
+    requires: planning
+    depends_on: [understand]
+    approval: user
+    deliverable: A short plan with steps and how each will be checked.
+  execute:
+    requires: implementation
+    depends_on: [plan]
+    deliverable: The goal done according to the plan, with how it was checked.
+  verify:
+    requires: review
+    depends_on: [execute]
+    returns_to: execute
+    max_returns: 2
+    deliverable: Approval against the plan, or the problems found.

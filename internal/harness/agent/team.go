@@ -106,6 +106,14 @@ func (r *Runtime) RunTeam(ctx context.Context, team teams.Team, task teams.Task,
 	return r.runTeam(ctx, Agent{ID: "main", Access: "write"}, team, task, true, model, "main")
 }
 
+// RunTeamAs runs a team for a flow task (spec 038, FR-011): like delegate(team=...) from the main agent, so the
+// leader, single role or script steps run at level 1, and runID (the task id) marks the team events and the
+// subagents' call_id.
+func (r *Runtime) RunTeamAs(ctx context.Context, team teams.Team, task teams.Task, runID string) (TeamResult, error) {
+	ctx = context.WithValue(ctx, callIDKey{}, runID)
+	return r.runTeam(ctx, Agent{ID: "main", Access: "write"}, team, task, false, "", runID)
+}
+
 // runTeam runs a team for caller. asMain makes the caller itself the leader or single role.
 func (r *Runtime) runTeam(ctx context.Context, caller Agent, team teams.Team, task teams.Task, asMain bool, model, runID string) (TeamResult, error) {
 	for _, name := range team.Members() {

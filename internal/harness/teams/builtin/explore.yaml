@@ -1,0 +1,4 @@
+description: Finds the facts, constraints and open questions about a goal.
+capabilities: [research]
+coordination: single
+roles: [explorer]

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn"
@@ -218,5 +219,63 @@ func TestDelegateTeamChecksItsInputAndKeepsTheCallersAccess(t *testing.T) {
 	}
 	if started := eventsOf(t, log, "subagent_started"); len(started) != 1 || started[0]["access"] != "read" {
 		t.Fatalf("subagent_started=%v", started)
+	}
+}
+
+func TestRunTeamAsRunsAtLevelOneWithItsOwnRunAndReportsUsage(t *testing.T) {
+	single := teams.Team{Name: "solo", Coordination: "single", Roles: []string{"explorer"}}
+	r, log := testRuntime(t, DefaultLimits, func(role string, request conn.Request) []conn.Event {
+		goal := strings.SplitN(strings.SplitN(request.Items[0].Text, "Goal: ", 2)[1], "\n", 2)[0]
+		events := deliverCall("v", map[string]any{"status": "completed", "summary": goal})
+		events[len(events)-1].Usage = conn.Usage{InputTokens: 7, OutputTokens: 2}
+		return events
+	})
+	var mu sync.Mutex
+	used := map[string]int{}
+	r.OnUsage = func(agent string, usage conn.Usage) { mu.Lock(); used[agent] += usage.InputTokens + usage.OutputTokens; mu.Unlock() }
+	var wg sync.WaitGroup
+	results := make([]TeamResult, 2)
+	for i, id := range []string{"t1", "t2"} {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			var err error
+			results[i], err = r.RunTeamAs(t.Context(), single, teams.Task{Goal: "goal " + id, AcceptanceCriteria: []string{}, Inputs: []string{}}, id)
+			if err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	for i, id := range []string{"t1", "t2"} {
+		if !strings.Contains(results[i].Delivery.Summary, "goal "+id) {
+			t.Errorf("%s got %q", id, results[i].Delivery.Summary)
+		}
+	}
+	runs := map[string]bool{}
+	for _, started := range eventsOf(t, log, "subagent_started") {
+		runs[started["call_id"].(string)] = true
+		if started["depth"] != 1.0 || started["parent"] != "main" {
+			t.Errorf("subagent_started=%v", started)
+		}
+	}
+	delivered := eventsOf(t, log, "team_delivered")
+	if !runs["t1"] || !runs["t2"] || len(delivered) != 2 || delivered[0]["run"] == delivered[1]["run"] {
+		t.Fatalf("runs=%v delivered=%v", runs, delivered)
+	}
+	if len(used) != 2 || used["a1"] != 9 || used["a2"] != 9 {
+		t.Fatalf("usage=%v", used)
+	}
+	for _, response := range eventsOf(t, log, "model_response") {
+		if usage, ok := response["usage"].(map[string]any); !ok || usage["input_tokens"] != 7.0 {
+			t.Fatalf("model_response=%v", response)
+		}
+	}
+	leader := teams.Team{Name: "ir", Coordination: "leader", Leader: "assistant", Roles: []string{"reviewer"}}
+	limits := DefaultLimits
+	limits.MaxDepth = 1
+	r2, _ := testRuntime(t, limits, func(string, conn.Request) []conn.Event { return done("") })
+	if _, err := r2.RunTeamAs(t.Context(), leader, teams.Task{}, "t3"); err == nil || !strings.Contains(err.Error(), "depth limit") {
+		t.Fatalf("leader beyond depth: %v", err)
 	}
 }

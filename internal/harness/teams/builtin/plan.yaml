@@ -1,0 +1,4 @@
+description: Writes a short plan for a goal, with how each step will be checked.
+capabilities: [planning]
+coordination: single
+roles: [planner]

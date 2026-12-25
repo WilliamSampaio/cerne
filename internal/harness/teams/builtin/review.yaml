@@ -1,0 +1,4 @@
+description: Reviews work against the goal and its criteria, and returns it when it needs fixing.
+capabilities: [review]
+coordination: single
+roles: [reviewer]

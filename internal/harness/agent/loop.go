@@ -45,6 +45,8 @@ type Loop struct {
 	// Finished, when set, ends the run as soon as it reports true (a team delivered). If the model stops
 	// before that, Reminder is sent once as a user message.
 	Finished func() bool
+	// OnUsage, when set, hears the usage of every model response (spec 038 budget).
+	OnUsage func(conn.Usage)
 	Reminder string
 }
 
@@ -175,7 +177,7 @@ func (l Loop) Run(ctx context.Context, user string) (Result, error) {
 			for _, call := range calls {
 				responseItems = append(responseItems, map[string]any{"type": "tool_call", "call_id": call.CallID, "name": call.Name, "arguments": call.Arguments})
 			}
-			if err := l.Log.Append("model_response", l.Turn, map[string]any{"status": final.Status, "items": responseItems}); err != nil {
+			if err := l.Log.Append("model_response", l.Turn, map[string]any{"status": final.Status, "items": responseItems, "usage": final.Usage}); err != nil {
 				return result, fmt.Errorf("%w: %w", ErrSessionWrite, err)
 			}
 		}
@@ -183,6 +185,9 @@ func (l Loop) Run(ctx context.Context, user string) (Result, error) {
 		result.Text += deltas.String()
 		result.Usage.InputTokens += final.Usage.InputTokens
 		result.Usage.OutputTokens += final.Usage.OutputTokens
+		if l.OnUsage != nil {
+			l.OnUsage(final.Usage)
+		}
 		result.ToolCalls += len(calls)
 		if final.Status == conn.Incomplete {
 			if l.Log != nil {
