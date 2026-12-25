@@ -51,6 +51,43 @@ func TestResumeRejectsMissingWorkingDirectory(t *testing.T) {
 	}
 }
 
+func TestResumeIgnoresIncompleteFinalLine(t *testing.T) {
+	dir := t.TempDir()
+	log, err := Create(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := log.Append("session_started", 0, map[string]any{"cwd": t.TempDir()}); err != nil {
+		t.Fatal(err)
+	}
+	path := log.Path
+	if err := log.Close(); err != nil {
+		t.Fatal(err)
+	}
+	file, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.WriteString(`{"v":1,"seq":2`); err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+	resumed, projection, err := Resume(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resumed.Close()
+	if projection.Warning == "" {
+		t.Fatal("missing warning")
+	}
+	events, warning, err := Read(path)
+	if err != nil || warning != "" || len(events) != 2 || events[1].Type != "session_resumed" {
+		t.Fatalf("events=%#v warning=%q err=%v", events, warning, err)
+	}
+}
+
 func TestListSessionsOrdersByActivityAndTruncatesMessage(t *testing.T) {
 	dir := t.TempDir()
 	for _, message := range []string{string(make([]byte, 90)), "new"} {

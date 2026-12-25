@@ -48,7 +48,11 @@ func runAgentSessions(args []string, stdout, stderr io.Writer, home string) int 
 	}
 	items, next := pageSlice(all, page)
 	if jsonOutput {
-		_ = json.NewEncoder(stdout).Encode(map[string]any{"schema_version": 1, "sessions": items, "next_cursor": next})
+		var nextCursor any
+		if next != "" {
+			nextCursor = next
+		}
+		_ = json.NewEncoder(stdout).Encode(map[string]any{"schema_version": 1, "sessions": items, "next_cursor": nextCursor})
 		return 0
 	}
 	for _, item := range items {

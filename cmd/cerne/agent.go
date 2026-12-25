@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	harnessagent "github.com/WilliamSampaio/cerne-cli/internal/harness/agent"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/openai"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/session"
 	harnesstools "github.com/WilliamSampaio/cerne-cli/internal/harness/tools"
@@ -22,6 +23,9 @@ var agentLogin = func(ctx context.Context, home string, browser func(string) err
 var agentBrowser = openai.OpenBrowser
 var agentDiscover = openai.Discover
 var agentLoginURLWriter io.Writer = os.Stderr
+var agentConnection = func(token string) conn.Connection {
+	return openai.New(openai.ClientConfig{APIBase: "https://api.openai.com/v1", Token: token})
+}
 
 const agentHelpEN = `Experimental: cerne agent may change in a minor release.
 
@@ -29,7 +33,8 @@ Usage:
   cerne agent login
   cerne agent logout
   cerne agent models [--set SLUG] [--json]
-  cerne agent [--prompt TEXT] [--model SLUG] [--json]
+  cerne agent sessions [--limit N] [--cursor TOKEN] [--json]
+  cerne agent [--prompt TEXT] [--resume ID] [--model SLUG] [--json]
 
 Sign in with ChatGPT to let Cerne use eligible requests from your ChatGPT plan.
 `
@@ -39,15 +44,20 @@ Uso:
   cerne agent login
   cerne agent logout
   cerne agent models [--set SLUG] [--json]
-  cerne agent [--prompt TEXTO] [--model SLUG] [--json]
+  cerne agent sessions [--limit N] [--cursor TOKEN] [--json]
+  cerne agent [--prompt TEXTO] [--resume ID] [--model SLUG] [--json]
 
 Continue com ChatGPT para usar solicitações elegíveis do seu plano ChatGPT.
 `
 
 func runAgent(args []string, stdout, stderr io.Writer, messages localizer, home string) int {
 	pt := string(messages.language) == "pt-BR"
-	if len(args) == 0 && setupInputIsTerminal() {
-		return runAgentInteractive(stdout, stderr, home)
+	if setupInputIsTerminal() && (len(args) == 0 || len(args) == 2 && args[0] == "--resume") {
+		resumeID := ""
+		if len(args) == 2 {
+			resumeID = args[1]
+		}
+		return runAgentInteractive(stdout, stderr, home, resumeID)
 	}
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
 		fmt.Fprint(stdout, agentText(pt))
@@ -146,7 +156,7 @@ func runAgentModels(args []string, stdout, stderr io.Writer, home string) int {
 		fmt.Fprintln(stderr, "error: no ChatGPT connection")
 		return 4
 	}
-	client := openai.New(openai.ClientConfig{APIBase: "https://api.openai.com/v1", Token: credentials[0].AccessToken})
+	client := agentConnection(credentials[0].AccessToken)
 	models, err := client.Models(context.Background())
 	if err != nil {
 		fmt.Fprintln(stderr, "error:", safeAgentError(err))
@@ -179,7 +189,11 @@ func runAgentModels(args []string, stdout, stderr io.Writer, home string) int {
 }
 
 func runAgentPrompt(args []string, stdout, stderr io.Writer, home string) int {
-	var prompt, model, resumeID string
+	return runAgentPromptSession(args, stdout, stderr, home, nil)
+}
+
+func runAgentPromptSession(args []string, stdout, stderr io.Writer, home string, sessionID *string) int {
+	var prompt, model, resumeID, repo string
 	maxSteps := 50
 	allow := map[string]bool{}
 	jsonOutput := false
@@ -204,6 +218,15 @@ func runAgentPrompt(args []string, stdout, stderr io.Writer, home string) int {
 			}
 			i++
 			resumeID = args[i]
+			if resumeID == "" {
+				return 2
+			}
+		case "--repo":
+			if i+1 >= len(args) {
+				return 2
+			}
+			i++
+			repo = args[i]
 		case "--max-steps":
 			if i+1 >= len(args) {
 				return 2
@@ -239,8 +262,8 @@ func runAgentPrompt(args []string, stdout, stderr io.Writer, home string) int {
 		fmt.Fprintln(stderr, "error: --prompt is required without a terminal")
 		return 2
 	}
-	if resumeID != "" && model != "" {
-		fmt.Fprintln(stderr, "error: --resume cannot be combined with --model")
+	if resumeID != "" && (model != "" || repo != "") {
+		fmt.Fprintln(stderr, "error: --resume cannot be combined with --model or --repo")
 		return 2
 	}
 	if resumeID != "" {
@@ -266,6 +289,9 @@ func runAgentPrompt(args []string, stdout, stderr io.Writer, home string) int {
 			return 1
 		}
 		defer resumed.Close()
+		if previous.Warning != "" {
+			fmt.Fprintln(stderr, "warning:", previous.Warning)
+		}
 	}
 	store := openai.NewStore(home)
 	credentials, err := store.List()
@@ -290,7 +316,7 @@ func runAgentPrompt(args []string, stdout, stderr io.Writer, home string) int {
 		fmt.Fprintln(stderr, "error: choose a model with --model or agent models --set")
 		return 2
 	}
-	client := openai.New(openai.ClientConfig{APIBase: "https://api.openai.com/v1", Token: credentials[0].AccessToken})
+	client := agentConnection(credentials[0].AccessToken)
 	registry := harnesstools.Registry{Root: mustCWD(), Policy: harnesstools.Policy{Allow: allow}}
 	if resumed != nil {
 		events, _, _ := session.Read(resumed.Path)
@@ -311,6 +337,9 @@ func runAgentPrompt(args []string, stdout, stderr io.Writer, home string) int {
 		return 1
 	}
 	defer log.Close()
+	if sessionID != nil {
+		*sessionID = log.ID
+	}
 	instructions := harnessagent.Instructions(registry.Root)
 	if resumed == nil {
 		_ = log.Append("session_started", 0, map[string]any{"cwd": registry.Root, "mode": "generic", "provider": "openai", "model": model, "instructions": instructions, "tools": registry.Definitions()})
@@ -341,7 +370,7 @@ func runAgentPrompt(args []string, stdout, stderr io.Writer, home string) int {
 	return 0
 }
 
-func runAgentInteractive(stdout, stderr io.Writer, home string) int {
+func runAgentInteractive(stdout, stderr io.Writer, home, resumeID string) int {
 	scanner := bufio.NewScanner(setupInput())
 	for {
 		fmt.Fprint(stderr, "> ")
@@ -355,7 +384,11 @@ func runAgentInteractive(stdout, stderr io.Writer, home string) int {
 			}
 			continue
 		}
-		if code := runAgentPrompt([]string{"--prompt", line}, stdout, stderr, home); code != 0 {
+		args := []string{"--prompt", line}
+		if resumeID != "" {
+			args = append(args, "--resume", resumeID)
+		}
+		if code := runAgentPromptSession(args, stdout, stderr, home, &resumeID); code != 0 {
 			return code
 		}
 	}

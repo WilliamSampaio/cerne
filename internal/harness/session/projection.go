@@ -6,6 +6,7 @@ import (
 )
 
 type Projection struct {
+	Warning      string
 	Instructions string
 	Tools        []conn.Tool
 	Items        []conn.Item

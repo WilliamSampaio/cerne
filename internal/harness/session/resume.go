@@ -1,6 +1,7 @@
 package session
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -24,9 +25,6 @@ func Resume(path string) (*Log, Projection, error) {
 	if err != nil {
 		return nil, Projection{}, err
 	}
-	if warning != "" {
-		return nil, Projection{}, fmt.Errorf("agent-session-invalid: %s", warning)
-	}
 	if len(events) == 0 || events[0].Type != "session_started" {
 		return nil, Projection{}, errors.New("agent-session-invalid")
 	}
@@ -38,6 +36,19 @@ func Resume(path string) (*Log, Projection, error) {
 	}
 	if info, err := os.Stat(started.CWD); err != nil || !info.IsDir() {
 		return nil, Projection{}, errors.New("agent-session-cwd-missing")
+	}
+	if warning != "" {
+		content, err := os.ReadFile(path)
+		if err != nil {
+			return nil, Projection{}, err
+		}
+		end := bytes.LastIndexByte(content, '\n') + 1
+		if end == 0 {
+			return nil, Projection{}, errors.New("agent-session-invalid")
+		}
+		if err := os.Truncate(path, int64(end)); err != nil {
+			return nil, Projection{}, err
+		}
 	}
 	file, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
@@ -68,7 +79,9 @@ func Resume(path string) (*Log, Projection, error) {
 		log.Close()
 		return nil, Projection{}, err
 	}
-	return log, Project(events), nil
+	projection := Project(events)
+	projection.Warning = warning
+	return log, projection, nil
 }
 
 func List(directory string) ([]Summary, error) {
