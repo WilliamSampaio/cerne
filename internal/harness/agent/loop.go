@@ -220,7 +220,8 @@ func (l Loop) Run(ctx context.Context, user string) (Result, error) {
 				output, toolErr = l.Execute(call.Name, args)
 			}
 			if toolErr != nil {
-				output = toolErr.Error()
+				// Keep what the tool printed: a failing test's output is what the model needs to fix it.
+				output = strings.TrimSpace(strings.TrimRight(output, "\n") + "\n" + toolErr.Error())
 				result.Failed++
 			}
 			if l.Log != nil {

@@ -2,6 +2,7 @@ package agent
 
 import (
 	"encoding/json"
+	"errors"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn/fake"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/session"
@@ -150,6 +151,25 @@ func TestLoopSendsAssistantTextBeforeToolResult(t *testing.T) {
 	})
 	loop := Loop{Connection: model, Model: "test", MaxSteps: 3, Execute: func(string, []byte) (string, error) { return "contents", nil }}
 	if _, err := loop.Run(t.Context(), "check"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestLoopKeepsToolOutputWhenTheToolFails(t *testing.T) {
+	model := fake.New(nil, []fake.Step{
+		{Events: []conn.Event{{Type: conn.ToolCallDone, CallID: "sh-1", Name: "shell", Arguments: []byte(`{"command":"go test"}`)}, {Type: conn.Final, Status: conn.Completed}}},
+		{Check: func(request conn.Request) error {
+			last := request.Items[len(request.Items)-1]
+			if !last.IsError || last.Output != "--- FAIL: TestSum\nexit status 1" {
+				t.Errorf("result=%#v", last)
+			}
+			return nil
+		}, Events: []conn.Event{{Type: conn.Final, Status: conn.Completed}}},
+	})
+	loop := Loop{Connection: model, Model: "test", MaxSteps: 3, Execute: func(string, []byte) (string, error) {
+		return "--- FAIL: TestSum\n", errors.New("exit status 1")
+	}}
+	if _, err := loop.Run(t.Context(), "fix"); err != nil {
 		t.Fatal(err)
 	}
 }

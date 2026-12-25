@@ -16,7 +16,7 @@ type Registry struct {
 }
 
 func (r Registry) Definitions() []conn.Tool {
-	return []conn.Tool{{Name: "read_file", Description: "Read a text file inside the working directory", Schema: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"},"offset":{"type":"integer"},"limit":{"type":"integer"}},"required":["path"]}`)}, {Name: "list_files", Description: "List files inside the working directory", Schema: json.RawMessage(`{"type":"object","properties":{"glob":{"type":"string"}},"required":["glob"]}`)}, {Name: "search", Description: "Search text with a regular expression", Schema: json.RawMessage(`{"type":"object","properties":{"query":{"type":"string"},"glob":{"type":"string"}},"required":["query"]}`)}, {Name: "edit_file", Description: "Replace one exact text occurrence in a file after reading it", Schema: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"},"old_text":{"type":"string"},"new_text":{"type":"string"}},"required":["path","old_text","new_text"]}`)}, {Name: "shell", Description: "Run a shell command in the working directory", Schema: json.RawMessage(`{"type":"object","properties":{"command":{"type":"string"},"timeout_seconds":{"type":"integer"}},"required":["command"]}`)}}
+	return []conn.Tool{{Name: "read_file", Description: "Read a text file inside the working directory", Schema: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"},"offset":{"type":"integer"},"limit":{"type":"integer"}},"required":["path"]}`)}, {Name: "list_files", Description: "List files inside the working directory", Schema: json.RawMessage(`{"type":"object","properties":{"glob":{"type":"string"}},"required":["glob"]}`)}, {Name: "search", Description: "Search text with a regular expression", Schema: json.RawMessage(`{"type":"object","properties":{"query":{"type":"string"},"glob":{"type":"string"}},"required":["query"]}`)}, {Name: "edit_file", Description: "Replace one exact text occurrence in a file after reading it; an empty old_text creates a new file", Schema: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"},"old_text":{"type":"string"},"new_text":{"type":"string"}},"required":["path","old_text","new_text"]}`)}, {Name: "shell", Description: "Run a shell command in the working directory", Schema: json.RawMessage(`{"type":"object","properties":{"command":{"type":"string"},"timeout_seconds":{"type":"integer"}},"required":["command"]}`)}}
 }
 func (r *Registry) Execute(name string, args []byte) (string, error) {
 	return r.ExecuteContext(context.Background(), name, args)
@@ -78,7 +78,10 @@ func (r *Registry) ExecuteContext(ctx context.Context, name string, args []byte)
 			return "", err
 		}
 		delete(r.ReadHashes, path)
-		return "", nil
+		if !read {
+			return "created " + stringValue(input, "path"), nil
+		}
+		return "edited " + stringValue(input, "path"), nil
 	case "shell":
 		timeout := time.Duration(intValue(input, "timeout_seconds")) * time.Second
 		out, err := RunShell(ctx, r.Root, stringValue(input, "command"), timeout)

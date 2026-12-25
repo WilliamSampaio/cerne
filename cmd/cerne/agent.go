@@ -496,7 +496,7 @@ func runAgentInteractive(stdout, stderr io.Writer, home, resumeID string) int {
 		if name == "shell" {
 			fmt.Fprintf(stderr, "Shell in %s: %v (timeout: %v seconds)\n", cwd, input["command"], input["timeout_seconds"])
 		} else if name == "edit_file" {
-			fmt.Fprintf(stderr, "--- %v\n+++ %v\n@@\n-%v\n+%v\n", input["path"], input["path"], input["old"], input["new"])
+			fmt.Fprintf(stderr, "--- %v\n+++ %v\n@@\n-%v\n+%v\n", input["path"], input["path"], input["old_text"], input["new_text"])
 		}
 		fmt.Fprint(stderr, "Approve? [y] yes, [a] allow for this session, [n] no: ")
 		if !scanner.Scan() {

@@ -39,8 +39,8 @@ func TestRegistryEditRequiresLastReadAndDetectsChanges(t *testing.T) {
 	if err != nil || !strings.Contains(string(data), "new") {
 		t.Fatalf("file=%q err=%v", data, err)
 	}
-	if _, err := registry.Execute("edit_file", []byte(`{"path":"created.txt","old_text":"","new_text":"created"}`)); err != nil {
-		t.Fatal(err)
+	if out, err := registry.Execute("edit_file", []byte(`{"path":"created.txt","old_text":"","new_text":"created"}`)); err != nil || out != "created created.txt" {
+		t.Fatalf("out=%q err=%v", out, err)
 	}
 	if _, err := os.Stat(filepath.Join(root, "created.txt")); err != nil {
 		t.Fatal(err)
