@@ -80,7 +80,8 @@ func Login(ctx context.Context, config LoginConfig) (Credential, error) {
 	if browser == nil {
 		browser = OpenBrowser
 	}
-	if err := browser(address); err != nil {
+	// With the address already shown, a browser that does not open is not fatal: the person opens it by hand.
+	if err := browser(address); err != nil && config.OnURL == nil {
 		return Credential{}, fmt.Errorf("browser unavailable: %w", err)
 	}
 	timer := time.NewTimer(5 * time.Minute)

@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
@@ -84,7 +85,8 @@ func TestAgentFlowDoesNotExposeSecrets(t *testing.T) {
 	}()
 	setupInputIsTerminal = func() bool { return true }
 	agentLogin = func(ctx context.Context, home string, _ func(string) error) (openai.Credential, error) {
-		return openai.Login(ctx, openai.LoginConfig{Home: home, AuthBase: server.URL, HTTP: server.Client(), Browser: func(address string) error {
+		// The browser fails after the callback: with the address shown (OnURL), login must keep waiting (scenario 2).
+		return openai.Login(ctx, openai.LoginConfig{Home: home, AuthBase: server.URL, HTTP: server.Client(), OnURL: func(string) {}, Browser: func(address string) error {
 			parsed, err := url.Parse(address)
 			if err != nil {
 				return err
@@ -93,10 +95,11 @@ func TestAgentFlowDoesNotExposeSecrets(t *testing.T) {
 			nonce <- query.Get("nonce")
 			callback := query.Get("redirect_uri") + "?state=" + url.QueryEscape(query.Get("state")) + "&code=" + url.QueryEscape(authCode) + "&client_id=fake-client"
 			response, err := server.Client().Get(callback)
-			if err == nil {
-				response.Body.Close()
+			if err != nil {
+				return err
 			}
-			return err
+			response.Body.Close()
+			return errors.New("no browser")
 		}})
 	}
 	agentDiscover = func(ctx context.Context, _ string, _ *http.Client) (openai.Discovery, error) {

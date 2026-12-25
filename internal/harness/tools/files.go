@@ -58,6 +58,9 @@ func ListFiles(root, pattern string) ([]string, error) {
 			return err
 		}
 		rel, _ := filepath.Rel(root, path)
+		if info.Mode()&os.ModeSymlink != 0 {
+			return nil // A link may point outside the working directory (FR-021).
+		}
 		if info.IsDir() {
 			if rel == ".git" || strings.HasPrefix(rel, ".git"+string(filepath.Separator)) {
 				return filepath.SkipDir
