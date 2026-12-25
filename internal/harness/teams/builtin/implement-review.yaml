@@ -1,0 +1,8 @@
+description: Implements a change and has it reviewed against the acceptance criteria.
+capabilities: [implementation]
+coordination: script
+steps:
+  - role: assistant
+    instruction: Implement the goal. Report what you changed and how you checked it.
+  - role: reviewer
+    instruction: Check the change against each acceptance criterion with evidence, then deliver.

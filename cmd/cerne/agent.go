@@ -93,6 +93,8 @@ func runAgent(args []string, stdout, stderr io.Writer, messages localizer, home 
 		return runAgentSessions(args[1:], stdout, stderr, home)
 	case "roles":
 		return runAgentRoles(args[1:], stdout, stderr, home)
+	case "teams":
+		return runAgentTeams(args[1:], stdout, stderr, home)
 	default:
 		return runAgentPrompt(args, stdout, stderr, home)
 	}

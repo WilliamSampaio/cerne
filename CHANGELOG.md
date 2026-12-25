@@ -16,6 +16,9 @@ All notable changes to Cerne are documented in this file. This project follows
 
 ### Changed
 
+- New dependency `go.yaml.in/yaml/v3` (MIT and Apache-2.0, no further dependencies) to read agent teams and,
+  later, flows: they are YAML with nested lists and must refuse unknown keys, which a hand-written reader would
+  do poorly. Role headers keep their small built-in reader.
 - Extracted `internal/filelock` and `internal/proctree` for reuse by the harness. Existing delegation
   and runtime contracts remain unchanged.
 
