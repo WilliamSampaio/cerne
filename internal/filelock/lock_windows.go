@@ -1,12 +1,11 @@
 //go:build windows
 
-package delegation
+package filelock
 
 import (
 	"errors"
-	"os"
-
 	"golang.org/x/sys/windows"
+	"os"
 )
 
 func lockFile(file *os.File, exclusive bool) error {
@@ -16,7 +15,7 @@ func lockFile(file *os.File, exclusive bool) error {
 	}
 	err := windows.LockFileEx(windows.Handle(file.Fd()), flags, 0, 1, 0, &windows.Overlapped{})
 	if errors.Is(err, windows.ERROR_LOCK_VIOLATION) || errors.Is(err, windows.ERROR_IO_PENDING) {
-		return errLocked
+		return ErrLocked
 	}
 	return err
 }

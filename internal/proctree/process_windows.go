@@ -1,6 +1,6 @@
 //go:build windows
 
-package runtimeexec
+package proctree
 
 import (
 	"os/exec"
@@ -10,7 +10,7 @@ import (
 )
 
 // runTree executa command em um Job Object, que encerra todos os processos ao ser fechado.
-func runTree(command *exec.Cmd) error {
+func Run(command *exec.Cmd) error {
 	job, err := windows.CreateJobObject(nil, nil)
 	if err != nil {
 		return err

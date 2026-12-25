@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/WilliamSampaio/cerne-cli/internal/proctree"
 	"os"
 	"strings"
 	"unicode"
@@ -46,7 +47,7 @@ func Models(ctx context.Context, name string, declared []string) ([]Model, error
 	stdout := &limitedBuffer{limit: maxOutput}
 	stderr := &tailBuffer{limit: maxDiagnostic}
 	command := externalCommand(ctx, path, adapter.models.args, dir, adapter.models.input, stdout, stderr)
-	err = runTree(command)
+	err = proctree.Run(command)
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}

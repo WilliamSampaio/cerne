@@ -1,6 +1,6 @@
 //go:build !windows
 
-package runtimeexec
+package proctree
 
 import (
 	"os"
@@ -17,7 +17,7 @@ type processInfo struct {
 }
 
 // runTree executa command em um grupo próprio e encerra o que restar do grupo ao final.
-func runTree(command *exec.Cmd) error {
+func Run(command *exec.Cmd) error {
 	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	var mu sync.Mutex
 	tracked := make(map[int]processInfo)
@@ -52,7 +52,7 @@ func runTree(command *exec.Cmd) error {
 		signalProcess(process, syscall.SIGKILL)
 	}
 	// SIGKILL é assíncrono; aguarda a saída sem ultrapassar o prazo já usado pelo WaitDelay.
-	deadline := cancelledAt.Add(killDelay)
+	deadline := cancelledAt.Add(5 * time.Second)
 	for len(tracked) > 0 && time.Now().Before(deadline) {
 		for pid, process := range tracked {
 			current, err := processByPID(pid)

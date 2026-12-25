@@ -4,6 +4,7 @@ package runtimeexec
 import (
 	"context"
 	"errors"
+	"github.com/WilliamSampaio/cerne-cli/internal/proctree"
 	"io"
 	"os"
 	"os/exec"
@@ -156,7 +157,7 @@ func Run(ctx context.Context, name string, declared []string, request Request) (
 	if adapter.environment != nil {
 		command.Env = append(command.Env, adapter.environment(request)...)
 	}
-	err = runTree(command)
+	err = proctree.Run(command)
 	result := Result{Diagnostic: strings.TrimSpace(strings.ToValidUTF8(string(stderr.data), ""))}
 	if results != nil {
 		results.finish()
