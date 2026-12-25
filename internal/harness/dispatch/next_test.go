@@ -217,6 +217,17 @@ func TestBlockedApprovalAndStopPause(t *testing.T) {
 	}
 }
 
+func TestReturnedWithoutReturnsToPausesAsBlocked(t *testing.T) {
+	s := newSim(t, "steps:\n  a: {requires: x, deliverable: d}\n", nil)
+	if b := s.run(func(string) string { return "returned" }); b.Pause == nil || b.Pause.Reason != "blocked" || b.Pause.TaskID != "a.1" {
+		t.Fatalf("pause=%+v", b.Pause)
+	}
+	s.decide("blocked", "stop", "a.1")
+	if b := s.run(completed); b.Finished != "stopped" {
+		t.Fatalf("finished=%q", b.Finished)
+	}
+}
+
 func TestBudgetWarnsPausesAndRetriesAfterAnIncrease(t *testing.T) {
 	s := newSim(t, "limits: {budget: 100}\nsteps:\n  a: {requires: x, deliverable: d}\n  b: {requires: x, depends_on: [a], deliverable: d}\n", nil)
 	s.step()

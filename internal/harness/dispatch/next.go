@@ -70,6 +70,8 @@ func Next(b board.Board, options Options) []Action {
 				}
 				actions = append(actions, create(&b, step.ID, reason, "", inputs))
 			}
+		case t.State == "returned" && step.ReturnsTo == "":
+			return pause("blocked", t.ID) // nowhere to send it back: the person answers or stops
 		case t.State == "returned":
 			target := b.Latest(step.ReturnsTo)
 			// Each "one more" the person allows raises both the step's and the flow's limit by one.
