@@ -175,6 +175,7 @@ Workspace e repositórios:
   workflow    Inicializa o workflow declarado no workspace
 
 Chat e agentes:
+  agent       Harness experimental de agente ChatGPT
   triage      Tria mensagens do chat e delega o fluxo
   skill       Instala skills do Cerne no workspace ou para o usuário
   pipeline    Mostra os fluxos e papéis usados pela triagem
@@ -345,8 +346,9 @@ Efeitos:
   Somente leitura. Não exige workspace inicializado e não lê nem grava
   nenhum arquivo.
 `,
-	"command.missing":                          "erro: informe um comando\nuso: cerne <setup|init|restore|doctor|status|link|unlink|workflow|context|skill|triage|pipeline|runtime|delegate|config|completion|uninstall>\n",
-	"command.unknown":                          "erro: comando desconhecido\nuso: cerne <setup|init|restore|doctor|status|link|unlink|workflow|context|skill|triage|pipeline|runtime|delegate|config|completion|uninstall>\n",
+	"command.missing":                          "erro: informe um comando\nuso: cerne <setup|init|restore|doctor|status|link|unlink|workflow|context|skill|triage|pipeline|runtime|delegate|config|agent|completion|uninstall>\n",
+	"command.unknown":                          "erro: comando desconhecido\nuso: cerne <setup|init|restore|doctor|status|link|unlink|workflow|context|skill|triage|pipeline|runtime|delegate|config|agent|completion|uninstall>\n",
+	"completion.desc.agent":                    "Harness experimental de agente ChatGPT",
 	"completion.desc.uninstall":                "Remove o Cerne deste computador",
 	"completion.desc.setup":                    "Guia a configuração do workspace e do chat",
 	"completion.desc.setup.plain":              "Usa escolhas por número",

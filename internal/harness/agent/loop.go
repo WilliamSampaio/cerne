@@ -1,0 +1,115 @@
+package agent
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/session"
+	"strings"
+)
+
+type Result struct {
+	Text     string
+	Steps    int
+	Rejected int
+}
+type Loop struct {
+	Connection          conn.Connection
+	Model, Instructions string
+	Tools               []conn.Tool
+	MaxSteps            int
+	Execute             func(string, []byte) (string, error)
+	Log                 *session.Log
+	Turn                int
+}
+
+func (l Loop) Run(ctx context.Context, user string) (Result, error) {
+	if l.MaxSteps <= 0 {
+		l.MaxSteps = 50
+	}
+	items := []conn.Item{{Type: conn.UserText, Text: user}}
+	if l.Log != nil {
+		if err := l.Log.Append("user_message", l.Turn, map[string]any{"text": user}); err != nil {
+			return Result{}, fmt.Errorf("agent-session-write-failed: %w", err)
+		}
+	}
+	var result Result
+	for step := 0; step < l.MaxSteps; step++ {
+		var deltas strings.Builder
+		var calls []conn.Event
+		var final conn.Event
+		err := l.Connection.Stream(ctx, conn.Request{Model: l.Model, Instructions: l.Instructions, Tools: l.Tools, Items: items}, func(event conn.Event) error {
+			switch event.Type {
+			case conn.TextDelta:
+				deltas.WriteString(event.Text)
+			case conn.ToolCallDone:
+				calls = append(calls, event)
+			case conn.Final:
+				final = event
+			}
+			return nil
+		})
+		if err != nil {
+			return result, err
+		}
+		if l.Log != nil {
+			if err := l.Log.Append("model_response", l.Turn, map[string]any{"status": final.Status, "items": calls}); err != nil {
+				return result, fmt.Errorf("agent-session-write-failed: %w", err)
+			}
+		}
+		result.Steps = step + 1
+		result.Text += deltas.String()
+		if final.Status == conn.Incomplete {
+			if l.Log != nil {
+				ids := make([]string, 0, len(calls))
+				for _, call := range calls {
+					ids = append(ids, call.CallID)
+				}
+				_ = l.Log.Append("tool_calls_rejected", l.Turn, map[string]any{"call_ids": ids, "reason": "incomplete_response"})
+			}
+			result.Rejected = len(calls)
+			return result, nil
+		}
+		if final.Status == conn.Failed {
+			return result, fmt.Errorf("agent-model-failed: %s", final.ErrorCode)
+		}
+		if len(calls) == 0 {
+			return result, nil
+		}
+		for _, call := range calls {
+			if l.Log != nil {
+				if err := l.Log.Append("approval", l.Turn, map[string]any{"call_id": call.CallID, "decision": "approved", "source": "policy"}); err != nil {
+					return result, fmt.Errorf("agent-session-write-failed: %w", err)
+				}
+				if err := l.Log.Append("tool_call_started", l.Turn, map[string]any{"call_id": call.CallID, "name": call.Name, "input": call.Arguments}); err != nil {
+					return result, fmt.Errorf("agent-session-write-failed: %w", err)
+				}
+			}
+			args := call.Arguments
+			if len(args) == 0 {
+				args = []byte(`{}`)
+			}
+			output := ""
+			var toolErr error
+			if l.Execute != nil {
+				output, toolErr = l.Execute(call.Name, args)
+			}
+			if toolErr != nil {
+				output = toolErr.Error()
+			}
+			if l.Log != nil {
+				if err := l.Log.Append("tool_call_finished", l.Turn, map[string]any{"call_id": call.CallID, "status": map[bool]string{true: "failed", false: "succeeded"}[toolErr != nil], "output": output}); err != nil {
+					return result, fmt.Errorf("agent-session-write-failed: %w", err)
+				}
+			}
+			items = append(items, conn.Item{Type: conn.ToolCall, CallID: call.CallID, Name: call.Name, Arguments: args}, conn.Item{Type: conn.ToolResult, CallID: call.CallID, Output: output, IsError: toolErr != nil})
+		}
+	}
+	return result, fmt.Errorf("max steps exceeded")
+}
+func ToolArguments(event conn.Event) map[string]any {
+	var value map[string]any
+	_ = json.Unmarshal(event.Arguments, &value)
+	return value
+}

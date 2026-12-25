@@ -114,6 +114,11 @@ func runLocalized(args []string, stdout, stderr io.Writer, messages localizer, h
 		return runDelegate(args[1:], stdout, stderr, messages, home)
 	case "config":
 		return runConfig(args[1:], stdout, stderr, messages, home)
+	case "agent":
+		if len(args) == 1 && !setupInputIsTerminal() {
+			return commandUsageError(stderr, messages, "command.unknown")
+		}
+		return runAgent(args[1:], stdout, stderr, messages, home)
 	case "uninstall":
 		return runUninstall(args[1:], stdout, stderr, messages, home)
 	case "completion":

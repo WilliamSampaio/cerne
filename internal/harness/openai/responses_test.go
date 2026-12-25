@@ -1,0 +1,66 @@
+package openai
+
+import (
+	"bufio"
+	"encoding/json"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+func TestResponsesBodyAndSSECompletion(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Fatal(err)
+		}
+		for _, key := range []string{"background", "conversation", "max_output_tokens", "metadata", "temperature", "truncation", "previous_response_id"} {
+			if _, ok := body[key]; ok {
+				t.Errorf("forbidden field %s", key)
+			}
+		}
+		if body["store"] != false || body["stream"] != true {
+			t.Errorf("stream flags: %#v", body)
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.WriteHeader(200)
+		for _, event := range []string{`{"type":"response.output_text.delta","delta":"hello"}`, `{"type":"response.completed","response":{"usage":{"input_tokens":2,"output_tokens":1}}}`} {
+			w.Write([]byte("event: " + eventType(event) + "\ndata: " + event + "\n\n"))
+		}
+	}))
+	defer server.Close()
+	client := New(ClientConfig{APIBase: server.URL, HTTP: server.Client(), Token: "token"})
+	var events []conn.Event
+	err := client.Stream(t.Context(), conn.Request{Model: "model", Instructions: "fixed", Items: []conn.Item{{Type: conn.UserText, Text: "hi"}}}, func(e conn.Event) error { events = append(events, e); return nil })
+	if err != nil || len(events) != 2 || events[0].Text != "hello" || events[1].Status != conn.Completed {
+		t.Fatalf("%#v %v", events, err)
+	}
+}
+
+func TestResponsesIncompleteDoesNotProduceToolCalls(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.Write([]byte("data: {\"type\":\"response.function_call_arguments.done\",\"call_id\":\"a\",\"name\":\"shell\",\"arguments\":\"{}\"}\n\ndata: {\"type\":\"response.incomplete\"}\n\n"))
+	}))
+	defer server.Close()
+	client := New(ClientConfig{APIBase: server.URL, HTTP: server.Client(), Token: "token"})
+	var events []conn.Event
+	if err := client.Stream(t.Context(), conn.Request{Model: "m"}, func(e conn.Event) error { events = append(events, e); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 2 || events[0].Type != conn.ToolCallDone || events[1].Status != conn.Incomplete {
+		t.Fatalf("%#v", events)
+	}
+}
+func eventType(data string) string {
+	var value struct {
+		Type string `json:"type"`
+	}
+	_ = json.Unmarshal([]byte(data), &value)
+	return value.Type
+}
+
+var _ = bufio.ErrInvalidUnreadByte
+var _ = strings.NewReader

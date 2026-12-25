@@ -25,6 +25,7 @@ var topLevelCompletionItems = []completionItem{
 	{"context", "completion.desc.context"},
 	{"skill", "completion.desc.skill"},
 	{"config", "completion.desc.config"},
+	{"agent", "completion.desc.agent"},
 	{"triage", "completion.desc.triage"},
 	{"pipeline", "completion.desc.pipeline"},
 	{"runtime", "completion.desc.runtime"},

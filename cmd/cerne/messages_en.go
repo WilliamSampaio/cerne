@@ -509,6 +509,7 @@ Workspace and repositories:
   workflow    Initializes the workflow declared by the workspace
 
 Chat and agents:
+  agent       Experimental ChatGPT agent harness
   triage      Triages chat messages and delegates their flow
   skill       Installs Cerne skills in the workspace or for the user
   pipeline    Shows the flows and roles used by triage
@@ -679,8 +680,9 @@ Effects:
   Read-only. Does not require an initialized workspace and does not read or
   write any file.
 `,
-	"command.missing":                          "error: provide a command\nusage: cerne <setup|init|restore|doctor|status|link|unlink|workflow|context|skill|triage|pipeline|runtime|delegate|config|completion|uninstall>\n",
-	"command.unknown":                          "error: unknown command\nusage: cerne <setup|init|restore|doctor|status|link|unlink|workflow|context|skill|triage|pipeline|runtime|delegate|config|completion|uninstall>\n",
+	"command.missing":                          "error: provide a command\nusage: cerne <setup|init|restore|doctor|status|link|unlink|workflow|context|skill|triage|pipeline|runtime|delegate|config|agent|completion|uninstall>\n",
+	"command.unknown":                          "error: unknown command\nusage: cerne <setup|init|restore|doctor|status|link|unlink|workflow|context|skill|triage|pipeline|runtime|delegate|config|agent|completion|uninstall>\n",
+	"completion.desc.agent":                    "Experimental ChatGPT agent harness",
 	"completion.desc.uninstall":                "Removes Cerne from this computer",
 	"completion.desc.setup":                    "Guides workspace and chat setup",
 	"completion.desc.setup.plain":              "Uses numbered choices",

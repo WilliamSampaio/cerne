@@ -1,0 +1,313 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+
+	harnessagent "github.com/WilliamSampaio/cerne-cli/internal/harness/agent"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/openai"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/session"
+	harnesstools "github.com/WilliamSampaio/cerne-cli/internal/harness/tools"
+)
+
+var agentLogin = func(ctx context.Context, home string, browser func(string) error) (openai.Credential, error) {
+	return openai.Login(ctx, openai.LoginConfig{Home: home, Browser: browser})
+}
+var agentBrowser = openai.OpenBrowser
+var agentDiscover = openai.Discover
+
+const agentHelpEN = `Experimental: cerne agent may change in a minor release.
+
+Usage:
+  cerne agent login
+  cerne agent logout
+  cerne agent models [--set SLUG] [--json]
+  cerne agent [--prompt TEXT] [--model SLUG] [--json]
+
+Sign in with ChatGPT to let Cerne use eligible requests from your ChatGPT plan.
+`
+const agentHelpPT = `Experimental: cerne agent pode mudar em uma versão minor.
+
+Uso:
+  cerne agent login
+  cerne agent logout
+  cerne agent models [--set SLUG] [--json]
+  cerne agent [--prompt TEXTO] [--model SLUG] [--json]
+
+Continue com ChatGPT para usar solicitações elegíveis do seu plano ChatGPT.
+`
+
+func runAgent(args []string, stdout, stderr io.Writer, messages localizer, home string) int {
+	pt := string(messages.language) == "pt-BR"
+	if len(args) == 0 && setupInputIsTerminal() {
+		return runAgentInteractive(stdout, stderr, home)
+	}
+	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
+		fmt.Fprint(stdout, agentText(pt))
+		return 0
+	}
+	switch args[0] {
+	case "login":
+		return runAgentLogin(args[1:], stdout, stderr, home)
+	case "logout":
+		return runAgentLogout(args[1:], stdout, stderr, home)
+	case "models":
+		return runAgentModels(args[1:], stdout, stderr, home)
+	default:
+		return runAgentPrompt(args, stdout, stderr, home)
+	}
+}
+
+func agentText(pt bool) string {
+	if pt {
+		return agentHelpPT
+	}
+	return agentHelpEN
+}
+
+func runAgentLogin(args []string, stdout, stderr io.Writer, home string) int {
+	if len(args) != 0 {
+		fmt.Fprintln(stderr, "error: agent login takes no arguments")
+		return 2
+	}
+	if !setupInputIsTerminal() {
+		fmt.Fprintln(stderr, "error: cerne agent login needs a terminal")
+		return 2
+	}
+	fmt.Fprintln(stderr, "Continue with ChatGPT")
+	credential, err := agentLogin(context.Background(), home, agentBrowser)
+	if err != nil {
+		fmt.Fprintln(stderr, "error: login failed:", safeAgentError(err))
+		return 4
+	}
+	fmt.Fprintf(stdout, "Connected ChatGPT account: %s\n", displayAccount(credential))
+	return 0
+}
+
+func runAgentLogout(args []string, stdout, stderr io.Writer, home string) int {
+	if len(args) != 0 {
+		fmt.Fprintln(stderr, "error: agent logout takes no arguments")
+		return 2
+	}
+	store := openai.NewStore(home)
+	credentials, err := store.List()
+	if err != nil || len(credentials) == 0 {
+		fmt.Fprintln(stderr, "warning: no ChatGPT connection")
+		return 0
+	}
+	credential := credentials[0]
+	discovery, discoveryErr := agentDiscover(context.Background(), "https://auth.openai.com", nil)
+	if discoveryErr == nil {
+		revokeErr := store.Logout(context.Background(), openai.OAuthConfig{Discovery: discovery, ClientID: credential.ClientID}, credential.ClientID)
+		if revokeErr != nil {
+			fmt.Fprintln(stderr, "warning: remote revocation was not confirmed")
+		}
+	} else {
+		_ = store.RemoveTokens(credential.ClientID)
+		fmt.Fprintln(stderr, "warning: remote revocation was not confirmed")
+	}
+	fmt.Fprintln(stdout, "Logged out of ChatGPT")
+	return 0
+}
+
+func runAgentModels(args []string, stdout, stderr io.Writer, home string) int {
+	jsonOutput, modelSet := false, ""
+	for i := 0; i < len(args); i++ {
+		switch args[i] {
+		case "--json":
+			jsonOutput = true
+		case "--set":
+			if i+1 >= len(args) {
+				fmt.Fprintln(stderr, "error: --set needs a model")
+				return 2
+			}
+			i++
+			modelSet = args[i]
+		default:
+			fmt.Fprintln(stderr, "error: unknown agent models option", args[i])
+			return 2
+		}
+	}
+	store := openai.NewStore(home)
+	credentials, err := store.List()
+	if err != nil || len(credentials) == 0 {
+		fmt.Fprintln(stderr, "error: no ChatGPT connection")
+		return 4
+	}
+	client := openai.New(openai.ClientConfig{APIBase: "https://api.openai.com/v1", Token: credentials[0].AccessToken})
+	models, err := client.Models(context.Background())
+	if err != nil {
+		fmt.Fprintln(stderr, "error:", safeAgentError(err))
+		return 4
+	}
+	if modelSet != "" {
+		found := false
+		for _, model := range models {
+			if model.Slug == modelSet {
+				found = true
+				break
+			}
+		}
+		if !found {
+			fmt.Fprintln(stderr, "error: model unavailable")
+			return 3
+		}
+		if err := os.WriteFile(filepath.Join(store.Root, "default-model"), []byte(modelSet), 0o600); err != nil {
+			return 1
+		}
+	}
+	if jsonOutput {
+		_ = json.NewEncoder(stdout).Encode(map[string]any{"schema_version": 1, "default": modelSetOrDefault(store), "models": models})
+		return 0
+	}
+	for _, model := range models {
+		fmt.Fprintln(stdout, model.Slug)
+	}
+	return 0
+}
+
+func runAgentPrompt(args []string, stdout, stderr io.Writer, home string) int {
+	var prompt, model string
+	maxSteps := 50
+	allow := map[string]bool{}
+	jsonOutput := false
+	for i := 0; i < len(args); i++ {
+		switch args[i] {
+		case "--prompt":
+			if i+1 >= len(args) {
+				fmt.Fprintln(stderr, "error: --prompt needs text")
+				return 2
+			}
+			i++
+			prompt = args[i]
+		case "--model":
+			if i+1 >= len(args) {
+				return 2
+			}
+			i++
+			model = args[i]
+		case "--max-steps":
+			if i+1 >= len(args) {
+				return 2
+			}
+			i++
+			if _, err := fmt.Sscan(args[i], &maxSteps); err != nil || maxSteps < 1 || maxSteps > 200 {
+				return 2
+			}
+		case "--allow":
+			if i+1 >= len(args) {
+				return 2
+			}
+			i++
+			for _, value := range strings.Split(args[i], ",") {
+				switch value {
+				case "edit":
+					allow["edit_file"] = true
+				case "shell":
+					allow["shell"] = true
+				case "":
+				default:
+					return 2
+				}
+			}
+		case "--json":
+			jsonOutput = true
+		default:
+			fmt.Fprintln(stderr, "error: unknown agent option", args[i])
+			return 2
+		}
+	}
+	if prompt == "" {
+		fmt.Fprintln(stderr, "error: --prompt is required without a terminal")
+		return 2
+	}
+	store := openai.NewStore(home)
+	credentials, err := store.List()
+	if err != nil || len(credentials) == 0 {
+		fmt.Fprintln(stderr, "error: no ChatGPT connection")
+		return 4
+	}
+	if model == "" {
+		model = modelSetOrDefault(store)
+	}
+	if model == "" {
+		fmt.Fprintln(stderr, "error: choose a model with --model or agent models --set")
+		return 2
+	}
+	client := openai.New(openai.ClientConfig{APIBase: "https://api.openai.com/v1", Token: credentials[0].AccessToken})
+	registry := harnesstools.Registry{Root: mustCWD(), Policy: harnesstools.Policy{Allow: allow}}
+	log, logErr := session.Create(filepath.Join(store.Root, "sessions"))
+	if logErr != nil {
+		fmt.Fprintln(stderr, "error: cannot create agent session")
+		return 1
+	}
+	defer log.Close()
+	instructions := harnessagent.Instructions(registry.Root)
+	_ = log.Append("session_started", 0, map[string]any{"cwd": registry.Root, "mode": "generic", "provider": "openai", "model": model, "instructions": instructions, "tools": registry.Definitions()})
+	loop := harnessagent.Loop{Connection: client, Model: model, Instructions: instructions, Tools: registry.Definitions(), MaxSteps: maxSteps, Execute: registry.Execute}
+	loop.Log = log
+	result, err := loop.Run(context.Background(), prompt)
+	final := result.Text
+	_ = log.Append("turn_finished", 1, map[string]any{"outcome": "completed", "steps": result.Steps})
+	if err != nil {
+		fmt.Fprintln(stderr, "error:", safeAgentError(err))
+		return 6
+	}
+	if jsonOutput {
+		_ = json.NewEncoder(stdout).Encode(map[string]any{"schema_version": 1, "status": "completed", "model": model, "final_text": final})
+	} else {
+		fmt.Fprintln(stdout)
+	}
+	return 0
+}
+
+func runAgentInteractive(stdout, stderr io.Writer, home string) int {
+	scanner := bufio.NewScanner(setupInput())
+	for {
+		fmt.Fprint(stderr, "> ")
+		if !scanner.Scan() {
+			return 0
+		}
+		line := strings.TrimSpace(scanner.Text())
+		if line == "/exit" || line == "" {
+			if line == "/exit" {
+				return 0
+			}
+			continue
+		}
+		if code := runAgentPrompt([]string{"--prompt", line}, stdout, stderr, home); code != 0 {
+			return code
+		}
+	}
+}
+func mustCWD() string {
+	cwd, err := os.Getwd()
+	if err != nil {
+		return "."
+	}
+	return cwd
+}
+
+func modelSetOrDefault(store openai.Store) string {
+	data, _ := os.ReadFile(filepath.Join(store.Root, "default-model"))
+	return strings.TrimSpace(string(data))
+}
+func displayAccount(credential openai.Credential) string {
+	if credential.Email != "" {
+		return credential.Email
+	}
+	return credential.Subject
+}
+func safeAgentError(err error) string {
+	value := err.Error()
+	for _, secret := range []string{"access_token", "refresh_token", "code_verifier"} {
+		value = strings.ReplaceAll(value, secret, "[redacted]")
+	}
+	return value
+}
