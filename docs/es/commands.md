@@ -618,8 +618,8 @@ conexión y borra los tokens.
 `cerne agent` inicia una conversación en la terminal. `cerne agent --prompt "tarea" --model SLUG` ejecuta
 una tarea; `--json` devuelve un resultado estructurado. `cerne agent sessions` enumera sesiones y
 `cerne agent --resume ID` continúa una. `--repo NOMBRE` elige un repositorio registrado. Sin esa opción,
-se usa el único repositorio o la raíz del workspace si hay varios; fuera de un workspace, se usa la carpeta
-actual.
+se usa el repositorio en el que estás; en la raíz del workspace, el único repositorio o la propia raíz si
+hay varios. Fuera de un workspace, se usa la carpeta actual.
 
 Leer archivos no requiere aprobación. Para editar y ejecutar shell en la terminal, `y` aprueba una vez,
 `a` permite la herramienta durante la sesión y Enter o `n` rechaza. `--prompt` no pregunta; usa

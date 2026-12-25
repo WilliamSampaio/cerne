@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -107,8 +108,32 @@ func LoadExecutable(ctx context.Context, executable, cwd, repo string) (Result, 
 		}
 		return Result{}, ErrRepoUnknown
 	}
-	if len(result.Repositories) == 1 {
+	if path := containing(result.Repositories, cwd); path != "" {
+		result.CWD = path // started inside a repository: work there, as with --repo
+	} else if len(result.Repositories) == 1 {
 		result.CWD = result.Repositories[0].Path
 	}
 	return result, nil
+}
+
+// containing returns the path of the repository that holds dir, the deepest one if they nest, or "".
+func containing(repositories []Repository, dir string) string {
+	real := func(path string) string {
+		if resolved, err := filepath.EvalSymlinks(path); err == nil {
+			return resolved
+		}
+		return filepath.Clean(path)
+	}
+	dir = real(dir)
+	best := ""
+	for _, repository := range repositories {
+		rel, err := filepath.Rel(real(repository.Path), dir)
+		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+			continue
+		}
+		if len(repository.Path) > len(best) {
+			best = repository.Path
+		}
+	}
+	return best
 }

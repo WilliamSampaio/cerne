@@ -16,6 +16,8 @@ All notable changes to Cerne are documented in this file. This project follows
 - `cerne agent` teams: YAML teams in `leader`, `single` or `script` mode from `.cerne/teams`,
   `~/.cerne/agent/teams` or the built-in `implement-review`; `cerne agent teams`; `--team` with `--criteria`
   and `--input`; a `deliver` tool whose delivery is checked against the criteria; `delegate` with `team`.
+- `cerne agent` started inside a registered repository works in that repository, as with `--repo`; from the
+  workspace root it keeps using the only repository, or the root when there are several.
 
 ### Changed
 

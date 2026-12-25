@@ -105,3 +105,31 @@ func TestLoadContextBadJSONAndTimeout(t *testing.T) {
 		t.Fatalf("timeout result=%#v err=%v", result, err)
 	}
 }
+
+func TestLoadContextWorksInTheRepositoryItStartedIn(t *testing.T) {
+	root := t.TempDir()
+	app, api := filepath.Join(root, "app"), filepath.Join(root, "api")
+	inner := filepath.Join(api, "internal", "x")
+	for _, dir := range []string{app, inner, filepath.Join(root, "apiary")} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fixture := filepath.Join(t.TempDir(), "ctx.json")
+	data := fmt.Sprintf(`{"schema_version":1,"status":"healthy","workspace":{"name":"example","root":%q},"knowledge":{},"repositories":[{"name":"app","path":%q},{"name":"api","path":%q}],"problems":[]}`, root, app, api)
+	if err := os.WriteFile(fixture, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CERNE_WSCTX_CHILD", "1")
+	t.Setenv("CERNE_WSCTX_FIXTURE", fixture)
+	binary, _ := os.Executable()
+	for cwd, want := range map[string]string{root: root, api: api, inner: api, filepath.Join(root, "apiary"): root} {
+		result, err := LoadExecutable(context.Background(), binary, cwd, "")
+		if err != nil || result.CWD != want || result.Root != root {
+			t.Errorf("cwd %s: result=%#v err=%v, want %s", cwd, result, err, want)
+		}
+	}
+	if result, _ := LoadExecutable(context.Background(), binary, inner, "app"); result.CWD != app {
+		t.Errorf("--repo app from inside api gave %s", result.CWD)
+	}
+}

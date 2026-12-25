@@ -606,9 +606,9 @@ when available and removes its tokens.
 
 `cerne agent` starts a conversation in a terminal. `cerne agent --prompt "task" --model SLUG` runs one task;
 add `--json` for a structured result. Use `cerne agent sessions` to list sessions and
-`cerne agent --resume ID` to continue one. `--repo NAME` selects a registered repository; otherwise the
-only repository, or the workspace root when there are several, becomes the working directory. Outside a
-workspace, the current directory is used.
+`cerne agent --resume ID` to continue one. `--repo NAME` selects a registered repository. Without it, the
+repository you are in becomes the working directory; at the workspace root, the only repository, or the
+root itself when there are several. Outside a workspace, the current directory is used.
 
 Reading files needs no approval. Editing and shell commands ask in a terminal: `y` approves once, `a`
 approves that tool for the session, and Enter or `n` refuses. A task run with `--prompt` cannot ask; use

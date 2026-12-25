@@ -610,8 +610,8 @@ usam o plano ChatGPT e compartilham o limite com outros aplicativos. `cerne agen
 `cerne agent` inicia a conversa no terminal. `cerne agent --prompt "tarefa" --model SLUG` executa uma tarefa;
 `--json` devolve o resultado estruturado. `cerne agent sessions` lista as sessões e
 `cerne agent --resume ID` continua uma delas. `--repo NOME` seleciona um repositório registrado. Sem essa
-opção, o único repositório é a pasta de trabalho; havendo vários, é a raiz do workspace. Fora de um
-workspace, usa a pasta atual.
+opção, a pasta de trabalho é o repositório em que você está; na raiz do workspace, é o único repositório
+ou, havendo vários, a própria raiz. Fora de um workspace, usa a pasta atual.
 
 Leituras não exigem aprovação. Para edição e shell no terminal, `y` aprova uma vez, `a` libera a ferramenta
 na sessão e Enter ou `n` recusa. `--prompt` não faz perguntas; `--allow edit,shell` autoriza essas ferramentas
