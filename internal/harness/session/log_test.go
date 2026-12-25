@@ -1,10 +1,12 @@
 package session
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -70,5 +72,49 @@ func TestReadRejectsSequenceGapAndFutureVersion(t *testing.T) {
 		if err == nil || len(events) != 1 {
 			t.Fatalf("%s: %v %v", second, events, err)
 		}
+	}
+}
+
+func TestLogRecordsTheAgentOfEachEvent(t *testing.T) {
+	log, err := Create(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer log.Close()
+	if err := log.Append("user_message", 1, map[string]string{"text": "hi"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := log.As("a1").Append("user_message", 1, map[string]string{"text": "task"}); err != nil {
+		t.Fatal(err)
+	}
+	events, _, err := Read(log.Path)
+	if err != nil || len(events) != 2 || events[0].Agent != "main" || events[1].Agent != "a1" {
+		t.Fatalf("%+v %v", events, err)
+	}
+}
+
+func TestLogAppendFromManyAgentsKeepsTheSequence(t *testing.T) {
+	log, err := Create(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer log.Close()
+	var wg sync.WaitGroup
+	for agent := range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			view := log.As(fmt.Sprintf("a%d", agent))
+			for range 25 {
+				if err := view.Append("model_response", 1, map[string]string{}); err != nil {
+					t.Error(err)
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	events, warning, err := Read(log.Path)
+	if err != nil || warning != "" || len(events) != 200 {
+		t.Fatalf("events=%d warning=%q err=%v", len(events), warning, err)
 	}
 }

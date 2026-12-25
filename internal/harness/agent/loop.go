@@ -51,6 +51,10 @@ func (l Loop) Run(ctx context.Context, user string) (Result, error) {
 			return Result{}, fmt.Errorf("%w: %w", ErrSessionWrite, err)
 		}
 	}
+	toolNames := make([]string, 0, len(l.Tools))
+	for _, tool := range l.Tools {
+		toolNames = append(toolNames, tool.Name)
+	}
 	var result Result
 	compacted := false
 	for step := 0; step < l.MaxSteps; step++ {
@@ -64,7 +68,7 @@ func (l Loop) Run(ctx context.Context, user string) (Result, error) {
 				if err != nil || warning != "" {
 					return result, fmt.Errorf("agent-session-invalid: %v %s", err, warning)
 				}
-				itemSeq = session.Project(events).ItemSeq
+				itemSeq = session.ProjectAgent(events, l.Log.Agent()).ItemSeq
 				if len(itemSeq) != len(before) {
 					return result, fmt.Errorf("agent-session-invalid: projection mismatch")
 				}
@@ -189,7 +193,9 @@ func (l Loop) Run(ctx context.Context, user string) (Result, error) {
 		}
 		for _, call := range calls {
 			decision, source := "approved", "policy"
-			if l.Authorize != nil {
+			if !offered(toolNames, call.Name) {
+				decision = "refused" // FR-009: a tool the model was not offered, or invented, never runs.
+			} else if l.Authorize != nil {
 				decision, source = l.Authorize(call.Name, call.Arguments)
 			}
 			if l.Log != nil {

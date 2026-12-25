@@ -57,3 +57,35 @@ func TestProjectionPrunesToolOutputAtOriginalPosition(t *testing.T) {
 		t.Fatalf("projection=%#v", projection)
 	}
 }
+
+func TestProjectAgentUsesOnlyItsOwnEvents(t *testing.T) {
+	log, err := Create(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer log.Close()
+	sub := log.As("a1")
+	for _, step := range []struct {
+		log  *Log
+		kind string
+		data any
+	}{
+		{log, "session_started", map[string]any{"instructions": "main rules", "model": "m"}},
+		{log, "user_message", map[string]string{"text": "main asks"}},
+		{sub, "subagent_started", map[string]any{"parent": "main", "instructions": "explorer rules", "model": "s"}},
+		{sub, "user_message", map[string]string{"text": "find it"}},
+		{log, "user_message", map[string]string{"text": "main again"}},
+	} {
+		if err := step.log.Append(step.kind, 1, step.data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	events, _, _ := Read(log.Path)
+	main, child := Project(events), ProjectAgent(events, "a1")
+	if main.Instructions != "main rules" || len(main.Items) != 2 || main.Items[1].Text != "main again" {
+		t.Fatalf("main=%+v", main)
+	}
+	if child.Instructions != "explorer rules" || child.Model != "s" || len(child.Items) != 1 || child.Items[0].Text != "find it" {
+		t.Fatalf("child=%+v", child)
+	}
+}

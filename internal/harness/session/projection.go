@@ -16,7 +16,17 @@ type Projection struct {
 	ItemSeq      []int
 }
 
-func Project(events []Event) Projection {
+// Project rebuilds the main agent's conversation.
+func Project(events []Event) Projection { return ProjectAgent(events, "main") }
+
+// ProjectAgent rebuilds one agent's conversation from its own events only.
+func ProjectAgent(all []Event, agent string) Projection {
+	var events []Event
+	for _, event := range all {
+		if event.Agent == agent || event.Agent == "" && agent == "main" {
+			events = append(events, event)
+		}
+	}
 	var result Projection
 	add := func(item conn.Item, seq int) {
 		result.Items = append(result.Items, item)
@@ -61,7 +71,7 @@ func Project(events []Event) Projection {
 			continue
 		}
 		switch event.Type {
-		case "session_started":
+		case "session_started", "subagent_started":
 			var data struct {
 				Model        string      `json:"model"`
 				CWD          string      `json:"cwd"`

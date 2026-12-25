@@ -13,9 +13,38 @@ type Registry struct {
 	Root       string
 	Policy     Policy
 	ReadHashes map[string]string
+	// Access limits the tools offered and run: read, run or write. Empty means write (spec 035).
+	Access string
 }
 
+// MinimumAccess is the access level a tool needs (spec 036, FR-008).
+func MinimumAccess(tool string) string {
+	switch tool {
+	case "shell":
+		return "run"
+	case "edit_file":
+		return "write"
+	}
+	return "read"
+}
+
+func allows(access, tool string) bool {
+	rank := map[string]int{"read": 0, "run": 1, "write": 2, "": 2}
+	return rank[MinimumAccess(tool)] <= rank[access]
+}
+
+// Definitions lists the tools this registry's access offers.
 func (r Registry) Definitions() []conn.Tool {
+	var offered []conn.Tool
+	for _, tool := range allDefinitions() {
+		if allows(r.Access, tool.Name) {
+			offered = append(offered, tool)
+		}
+	}
+	return offered
+}
+
+func allDefinitions() []conn.Tool {
 	return []conn.Tool{{Name: "read_file", Description: "Read a text file inside the working directory", Schema: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"},"offset":{"type":"integer"},"limit":{"type":"integer"}},"required":["path"]}`)}, {Name: "list_files", Description: "List files inside the working directory", Schema: json.RawMessage(`{"type":"object","properties":{"glob":{"type":"string"}},"required":["glob"]}`)}, {Name: "search", Description: "Search text with a regular expression", Schema: json.RawMessage(`{"type":"object","properties":{"query":{"type":"string"},"glob":{"type":"string"}},"required":["query"]}`)}, {Name: "edit_file", Description: "Replace one exact text occurrence in a file after reading it; an empty old_text creates a new file", Schema: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"},"old_text":{"type":"string"},"new_text":{"type":"string"}},"required":["path","old_text","new_text"]}`)}, {Name: "shell", Description: "Run a shell command in the working directory", Schema: json.RawMessage(`{"type":"object","properties":{"command":{"type":"string"},"timeout_seconds":{"type":"integer"}},"required":["command"]}`)}}
 }
 func (r *Registry) Execute(name string, args []byte) (string, error) {
@@ -30,6 +59,9 @@ func (r *Registry) ExecuteContext(ctx context.Context, name string, args []byte)
 
 // ExecuteApproved runs a call whose approval was already decided, for example by the person at the terminal.
 func (r *Registry) ExecuteApproved(ctx context.Context, name string, args []byte) (string, error) {
+	if !allows(r.Access, name) {
+		return "", fmt.Errorf("tool %s is above this agent's %s access", name, r.Access)
+	}
 	var input map[string]any
 	if err := json.Unmarshal(args, &input); err != nil {
 		return "", err

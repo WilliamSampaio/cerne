@@ -12,7 +12,7 @@ import (
 
 func TestLoopRepeatsUntilNoToolCalls(t *testing.T) {
 	model := fake.New(nil, []fake.Step{{Events: []conn.Event{{Type: conn.ToolCallDone, CallID: "x", Name: "read_file", Arguments: []byte(`{"path":"a"}`)}, {Type: conn.Final, Status: conn.Completed}}}, {Events: []conn.Event{{Type: conn.TextDelta, Text: "done"}, {Type: conn.Final, Status: conn.Completed}}}})
-	loop := Loop{Connection: model, Model: "test", Instructions: "fixed", MaxSteps: 3, Execute: func(name string, args []byte) (string, error) { return "ok", nil }}
+	loop := Loop{Connection: model, Model: "test", Instructions: "fixed", MaxSteps: 3, Tools: testTools, Execute: func(name string, args []byte) (string, error) { return "ok", nil }}
 	result, err := loop.Run(t.Context(), "fix")
 	if err != nil || result.Text != "done" || result.Steps != 2 {
 		t.Fatalf("%#v %v", result, err)
@@ -117,7 +117,7 @@ func TestLoopIncompleteRejectsCalls(t *testing.T) {
 			return nil
 		}, Events: []conn.Event{{Type: conn.Final, Status: conn.Completed}}},
 	})
-	loop := Loop{Connection: model, Model: "test", MaxSteps: 2, Execute: func(string, []byte) (string, error) { t.Fatal("tool executed"); return "", nil }}
+	loop := Loop{Connection: model, Model: "test", MaxSteps: 2, Tools: testTools, Execute: func(string, []byte) (string, error) { t.Fatal("tool executed"); return "", nil }}
 	result, err := loop.Run(t.Context(), "hi")
 	if err != nil || result.Rejected != 1 || result.Steps != 2 || len(model.Requests()) != 2 {
 		t.Fatalf("%#v %v", result, err)
@@ -149,7 +149,7 @@ func TestLoopSendsAssistantTextBeforeToolResult(t *testing.T) {
 			return nil
 		}, Events: []conn.Event{{Type: conn.Final, Status: conn.Completed}}},
 	})
-	loop := Loop{Connection: model, Model: "test", MaxSteps: 3, Execute: func(string, []byte) (string, error) { return "contents", nil }}
+	loop := Loop{Connection: model, Model: "test", MaxSteps: 3, Tools: testTools, Execute: func(string, []byte) (string, error) { return "contents", nil }}
 	if _, err := loop.Run(t.Context(), "check"); err != nil {
 		t.Fatal(err)
 	}
@@ -166,10 +166,12 @@ func TestLoopKeepsToolOutputWhenTheToolFails(t *testing.T) {
 			return nil
 		}, Events: []conn.Event{{Type: conn.Final, Status: conn.Completed}}},
 	})
-	loop := Loop{Connection: model, Model: "test", MaxSteps: 3, Execute: func(string, []byte) (string, error) {
+	loop := Loop{Connection: model, Model: "test", MaxSteps: 3, Tools: testTools, Execute: func(string, []byte) (string, error) {
 		return "--- FAIL: TestSum\n", errors.New("exit status 1")
 	}}
 	if _, err := loop.Run(t.Context(), "fix"); err != nil {
 		t.Fatal(err)
 	}
 }
+
+var testTools = []conn.Tool{{Name: "read_file"}, {Name: "shell"}}

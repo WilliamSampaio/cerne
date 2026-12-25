@@ -14,24 +14,41 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 )
 
 type Event struct {
-	V    int             `json:"v"`
-	Seq  int             `json:"seq"`
-	Time string          `json:"time,omitempty"`
-	Type string          `json:"type"`
-	Turn int             `json:"turn,omitempty"`
-	Data json.RawMessage `json:"data,omitempty"`
+	V    int    `json:"v"`
+	Seq  int    `json:"seq"`
+	Time string `json:"time,omitempty"`
+	Type string `json:"type"`
+	// Agent is "main" or a subagent id; empty in spec 035 logs means "main".
+	Agent string          `json:"agent,omitempty"`
+	Turn  int             `json:"turn,omitempty"`
+	Data  json.RawMessage `json:"data,omitempty"`
 }
 
+// Log is a session log seen by one agent. As gives the same log to another agent of the session.
 type Log struct {
 	ID, Path string
-	file     *os.File
-	next     int
-	unlock   func()
+	agent    string
+	w        *writer
 }
+
+// writer is shared by every agent of the session: one file, one lock, one sequence.
+type writer struct {
+	mu     sync.Mutex
+	file   *os.File
+	next   int
+	unlock func()
+}
+
+// As returns the log of another agent of the same session.
+func (l *Log) As(agent string) *Log { return &Log{ID: l.ID, Path: l.Path, agent: agent, w: l.w} }
+
+// Agent names the agent this log writes for.
+func (l *Log) Agent() string { return l.agent }
 
 // ErrBusy means another process holds the session: two writers would repeat sequence numbers.
 var ErrBusy = errors.New("agent-session-busy")
@@ -68,52 +85,59 @@ func Create(directory string) (*Log, error) {
 		unlock()
 		return nil, err
 	}
-	return &Log{ID: id, Path: path, file: file, next: 1, unlock: unlock}, nil
+	return &Log{ID: id, Path: path, agent: "main", w: &writer{file: file, next: 1, unlock: unlock}}, nil
 }
 
 func (l *Log) Append(kind string, turn int, data any) error {
-	if l.file == nil {
-		return errors.New("session log closed")
-	}
 	raw, err := json.Marshal(data)
 	if err != nil {
 		return err
 	}
-	event := Event{V: 1, Seq: l.next, Time: time.Now().UTC().Format("2006-01-02T15:04:05.000Z"), Type: kind, Turn: turn, Data: raw}
+	w := l.w
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.file == nil {
+		return errors.New("session log closed")
+	}
+	event := Event{V: 1, Seq: w.next, Time: time.Now().UTC().Format("2006-01-02T15:04:05.000Z"), Type: kind, Agent: l.agent, Turn: turn, Data: raw}
 	line, err := json.Marshal(event)
 	if err != nil {
 		return err
 	}
 	line = append(line, '\n')
-	if _, err = l.file.Write(line); err != nil {
+	if _, err = w.file.Write(line); err != nil {
 		return err
 	}
 	if mustSync(kind) {
-		if err = l.file.Sync(); err != nil {
+		if err = w.file.Sync(); err != nil {
 			return err
 		}
 	}
-	l.next++
+	w.next++
 	return nil
 }
 
 func mustSync(kind string) bool {
 	switch kind {
-	case "session_started", "session_resumed", "approval", "tool_call_started", "tool_call_interrupted", "compaction", "turn_finished", "error":
+	case "session_started", "session_resumed", "subagent_started", "subagent_finished", "subagent_interrupted", "approval", "tool_call_started", "tool_call_interrupted", "compaction", "turn_finished", "error":
 		return true
 	}
 	return false
 }
 
+// Close closes the session log for every agent.
 func (l *Log) Close() error {
-	if l.file == nil {
+	w := l.w
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.file == nil {
 		return nil
 	}
-	err := l.file.Close()
-	l.file = nil
-	if l.unlock != nil {
-		l.unlock()
-		l.unlock = nil
+	err := w.file.Close()
+	w.file = nil
+	if w.unlock != nil {
+		w.unlock()
+		w.unlock = nil
 	}
 	return err
 }

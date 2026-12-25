@@ -63,8 +63,8 @@ func Resume(path string) (_ *Log, _ Projection, err error) {
 	if err != nil {
 		return nil, Projection{}, err
 	}
-	log := &Log{ID: strings.TrimSuffix(filepath.Base(path), ".jsonl"), Path: path, file: file, next: len(events) + 1, unlock: unlock}
-	pending := map[string]bool{}
+	log := &Log{ID: strings.TrimSuffix(filepath.Base(path), ".jsonl"), Path: path, agent: "main", w: &writer{file: file, next: len(events) + 1, unlock: unlock}}
+	pending := map[string]string{} // call id -> agent
 	for _, event := range events {
 		var data struct {
 			CallID string `json:"call_id"`
@@ -72,17 +72,20 @@ func Resume(path string) (_ *Log, _ Projection, err error) {
 		_ = json.Unmarshal(event.Data, &data)
 		switch event.Type {
 		case "tool_call_started":
-			pending[data.CallID] = true
+			pending[data.CallID] = event.Agent
 		case "tool_call_finished", "tool_call_interrupted":
 			delete(pending, data.CallID)
 		}
 	}
-	for id := range pending {
-		if err := log.Append("tool_call_interrupted", 0, map[string]string{"call_id": id}); err != nil {
+	for id, agent := range pending {
+		if agent == "" {
+			agent = "main"
+		}
+		if err := log.As(agent).Append("tool_call_interrupted", 0, map[string]string{"call_id": id}); err != nil {
 			log.Close()
 			return nil, Projection{}, err
 		}
-		events = append(events, Event{V: 1, Seq: log.next - 1, Type: "tool_call_interrupted", Data: json.RawMessage(fmt.Sprintf(`{"call_id":%q}`, id))})
+		events = append(events, Event{V: 1, Seq: log.w.next - 1, Type: "tool_call_interrupted", Agent: agent, Data: json.RawMessage(fmt.Sprintf(`{"call_id":%q}`, id))})
 	}
 	if err := log.Append("session_resumed", 0, map[string]any{"pid": os.Getpid()}); err != nil {
 		log.Close()
