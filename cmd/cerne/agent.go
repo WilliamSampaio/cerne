@@ -416,12 +416,14 @@ func openAgentSession(home string, options agentOptions, stdout, stderr io.Write
 	if log != nil {
 		// A resumed session keeps its role, access, limits and model; spec 035 logs have none and keep 035 behaviour.
 		runtime.Root, runtime.WorkRoot, runtime.Context = previous.CWD, previous.WorkRoot, wsctx.Result{Mode: "generic"}
+		_ = json.Unmarshal(previous.Context, &runtime.Context)
 		if runtime.WorkRoot == "" {
 			runtime.WorkRoot = previous.CWD
 		}
 		runtime.Limits = harnessagent.Limits{MaxSteps: options.limits.MaxSteps}
 		_ = json.Unmarshal(previous.Limits, &runtime.Limits)
 		role = roles.Role{Name: previous.Role, Access: previous.Access, Skills: previous.Skills}
+		runtime.SubagentsBefore = previous.Subagents
 		model = previous.Model
 	} else {
 		contextResult, err := agentContext(context.Background(), mustCWD(), options.repo)

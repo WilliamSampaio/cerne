@@ -49,6 +49,8 @@ type Runtime struct {
 	Limits        Limits
 	Scheduler     *Scheduler
 	Warn          func(string)
+	// SubagentsBefore is how many subagents a resumed session already created, so new ids do not repeat.
+	SubagentsBefore int
 
 	asking    sync.Mutex
 	mu        sync.Mutex

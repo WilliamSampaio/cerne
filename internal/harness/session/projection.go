@@ -14,10 +14,14 @@ type Projection struct {
 	Role, Access, WorkRoot string
 	Skills                 []string
 	Limits                 json.RawMessage
-	Instructions           string
-	Tools                  []conn.Tool
-	Items                  []conn.Item
-	ItemSeq                []int
+	// Context is the context_loaded data of the session.
+	Context json.RawMessage
+	// Subagents counts the subagents the whole session created; set by Resume.
+	Subagents    int
+	Instructions string
+	Tools        []conn.Tool
+	Items        []conn.Item
+	ItemSeq      []int
 }
 
 // Project rebuilds the main agent's conversation.
@@ -92,6 +96,8 @@ func ProjectAgent(all []Event, agent string) Projection {
 			result.Role, result.Access, result.WorkRoot, result.Skills, result.Limits = data.Role, data.Access, data.WorkRoot, data.Skills, data.Limits
 			result.Instructions = data.Instructions
 			result.Tools = data.Tools
+		case "context_loaded":
+			result.Context = event.Data
 		case "user_message":
 			var data struct {
 				Text string `json:"text"`

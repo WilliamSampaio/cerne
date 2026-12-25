@@ -39,7 +39,7 @@ func (r *Runtime) delegate(ctx context.Context, parent Agent, arguments []byte) 
 	}
 	r.mu.Lock()
 	r.created++
-	id := fmt.Sprintf("a%d", r.created)
+	id := fmt.Sprintf("a%d", r.SubagentsBefore+r.created)
 	r.mu.Unlock()
 	child := Agent{ID: id, Role: role.Name, Depth: parent.Depth + 1, Access: EffectiveAccess(role.Access, parent.Access, input.Access)}
 	model := r.Model(role.Model)

@@ -325,3 +325,15 @@ func TestApprovalAsksOnceAtATimeAndSessionApprovalStaysWithTheAgent(t *testing.T
 		t.Fatalf("overlap=%d asked=%v", overlap.Load(), asked)
 	}
 }
+
+func TestResumedSessionsContinueSubagentIDs(t *testing.T) {
+	r, log := testRuntime(t, DefaultLimits, func(string, conn.Request) []conn.Event { return done("x") })
+	r.SubagentsBefore = 2
+	if _, err := r.delegate(t.Context(), Agent{ID: "main", Access: "write"}, []byte(`{"role":"explorer","task":"x"}`)); err != nil {
+		t.Fatal(err)
+	}
+	events, _, _ := session.Read(log.Path)
+	if events[0].Type != "subagent_started" || events[0].Agent != "a3" {
+		t.Fatalf("first event=%+v", events[0])
+	}
+}

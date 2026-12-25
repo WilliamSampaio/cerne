@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -65,6 +67,8 @@ func Resume(path string) (_ *Log, _ Projection, err error) {
 	}
 	log := &Log{ID: strings.TrimSuffix(filepath.Base(path), ".jsonl"), Path: path, agent: "main", w: &writer{file: file, next: len(events) + 1, unlock: unlock}}
 	pending := map[string]string{} // call id -> agent
+	running := map[string]bool{}   // subagents without subagent_finished
+	subagents := 0
 	for _, event := range events {
 		var data struct {
 			CallID string `json:"call_id"`
@@ -75,9 +79,22 @@ func Resume(path string) (_ *Log, _ Projection, err error) {
 			pending[data.CallID] = event.Agent
 		case "tool_call_finished", "tool_call_interrupted":
 			delete(pending, data.CallID)
+		case "subagent_started":
+			running[event.Agent] = true
+			subagents++
+		case "subagent_finished", "subagent_interrupted":
+			delete(running, event.Agent)
 		}
 	}
-	for id, agent := range pending {
+	// A subagent cut off by the crash is marked, never run again; its delegate call is interrupted below (FR-020).
+	for _, agent := range slices.Sorted(maps.Keys(running)) {
+		if err := log.As(agent).Append("subagent_interrupted", 0, map[string]any{}); err != nil {
+			log.Close()
+			return nil, Projection{}, err
+		}
+	}
+	for _, id := range slices.Sorted(maps.Keys(pending)) {
+		agent := pending[id]
 		if agent == "" {
 			agent = "main"
 		}
@@ -92,7 +109,7 @@ func Resume(path string) (_ *Log, _ Projection, err error) {
 		return nil, Projection{}, err
 	}
 	projection := Project(events)
-	projection.Warning = warning
+	projection.Warning, projection.Subagents = warning, subagents
 	return log, projection, nil
 }
 

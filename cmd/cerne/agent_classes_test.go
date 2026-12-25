@@ -18,7 +18,9 @@ func classesTestSetup(t *testing.T, steps []fake.Step) string {
 	home := promptTestSetup(t, nil)
 	model := fake.New([]conn.Model{{Slug: "big"}, {Slug: "tiny"}, {Slug: "mid"}}, steps)
 	agentConnection = func(string) conn.Connection { return model }
-	agentContext = func(_ context.Context, cwd, _ string) (wsctx.Result, error) { return wsctx.Result{Mode: "generic", CWD: cwd}, nil }
+	agentContext = func(_ context.Context, cwd, _ string) (wsctx.Result, error) {
+		return wsctx.Result{Mode: "generic", CWD: cwd}, nil
+	}
 	useAgentCWD(t, t.TempDir())
 	return home
 }
