@@ -26,3 +26,18 @@ func TestLoopIncompleteRejectsCalls(t *testing.T) {
 		t.Fatalf("%#v %v", result, err)
 	}
 }
+
+func TestLoopStreamsTextAndRejectsInterruptedStream(t *testing.T) {
+	model := fake.New(nil, []fake.Step{{Events: []conn.Event{{Type: conn.TextDelta, Text: "Olá"}, {Type: conn.Final, Status: conn.Completed}}}})
+	var streamed string
+	loop := Loop{Connection: model, Model: "test", OnText: func(delta string) error { streamed += delta; return nil }}
+	result, err := loop.Run(t.Context(), "Diga olá")
+	if err != nil || streamed != "Olá" || result.Text != streamed {
+		t.Fatalf("stream=%q result=%#v err=%v", streamed, result, err)
+	}
+
+	interrupted := fake.New(nil, []fake.Step{{Events: []conn.Event{{Type: conn.Final, Status: conn.StreamInterrupted}}}})
+	if _, err := (Loop{Connection: interrupted, Model: "test"}).Run(t.Context(), "hello"); err == nil {
+		t.Fatal("interrupted stream reported success")
+	}
+}

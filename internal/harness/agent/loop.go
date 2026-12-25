@@ -20,6 +20,7 @@ type Loop struct {
 	Tools               []conn.Tool
 	MaxSteps            int
 	Execute             func(string, []byte) (string, error)
+	OnText              func(string) error
 	Log                 *session.Log
 	Turn                int
 }
@@ -43,6 +44,9 @@ func (l Loop) Run(ctx context.Context, user string) (Result, error) {
 			switch event.Type {
 			case conn.TextDelta:
 				deltas.WriteString(event.Text)
+				if l.OnText != nil {
+					return l.OnText(event.Text)
+				}
 			case conn.ToolCallDone:
 				calls = append(calls, event)
 			case conn.Final:
@@ -73,6 +77,9 @@ func (l Loop) Run(ctx context.Context, user string) (Result, error) {
 		}
 		if final.Status == conn.Failed {
 			return result, fmt.Errorf("agent-model-failed: %s", final.ErrorCode)
+		}
+		if final.Status != conn.Completed {
+			return result, fmt.Errorf("agent-stream-interrupted")
 		}
 		if len(calls) == 0 {
 			return result, nil

@@ -256,6 +256,9 @@ func runAgentPrompt(args []string, stdout, stderr io.Writer, home string) int {
 	_ = log.Append("session_started", 0, map[string]any{"cwd": registry.Root, "mode": "generic", "provider": "openai", "model": model, "instructions": instructions, "tools": registry.Definitions()})
 	loop := harnessagent.Loop{Connection: client, Model: model, Instructions: instructions, Tools: registry.Definitions(), MaxSteps: maxSteps, Execute: registry.Execute}
 	loop.Log = log
+	if !jsonOutput {
+		loop.OnText = func(delta string) error { _, err := io.WriteString(stdout, delta); return err }
+	}
 	result, err := loop.Run(context.Background(), prompt)
 	final := result.Text
 	_ = log.Append("turn_finished", 1, map[string]any{"outcome": "completed", "steps": result.Steps})
