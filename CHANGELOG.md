@@ -3,6 +3,18 @@
 All notable changes to Cerne are documented in this file. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+
+- Experimental `cerne agent`: ChatGPT login, model selection, interactive and one-task conversations,
+  confined file and shell tools, session resume, workspace context, and structured JSON results.
+
+### Changed
+
+- Extracted `internal/filelock` and `internal/proctree` for reuse by the harness. Existing delegation
+  and runtime contracts remain unchanged.
+
 ## 0.23.0 - 2026-12-23
 
 ### Changed

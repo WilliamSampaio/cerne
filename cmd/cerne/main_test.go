@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/wsctx"
 	"github.com/WilliamSampaio/cerne-cli/internal/localization"
 	"github.com/WilliamSampaio/cerne-cli/internal/workspace"
 )
@@ -24,6 +26,9 @@ var workflowToolBuildError error
 var workflowToolBuildOutput []byte
 
 func TestMain(m *testing.M) {
+	if os.Getenv("CERNE_RESUME_CHILD") == "1" {
+		os.Exit(m.Run())
+	}
 	var err error
 	testBinaryDir, err = os.MkdirTemp("", "cerne-cli-tests-")
 	if err != nil {
@@ -42,6 +47,9 @@ func TestMain(m *testing.M) {
 			_ = os.RemoveAll(testBinaryDir)
 			os.Exit(1)
 		}
+	}
+	agentContext = func(ctx context.Context, cwd, repo string) (wsctx.Result, error) {
+		return wsctx.LoadExecutable(ctx, cliBinary, cwd, repo)
 	}
 	status := m.Run()
 	if err := os.RemoveAll(testBinaryDir); err != nil {

@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	harnessagent "github.com/WilliamSampaio/cerne-cli/internal/harness/agent"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn"
@@ -164,7 +165,12 @@ func runAgentModels(args []string, stdout, stderr io.Writer, home string) int {
 		fmt.Fprintln(stderr, "error: no ChatGPT connection")
 		return 4
 	}
-	client := agentConnection(credentials[0].AccessToken)
+	token, err := agentToken(context.Background(), store, credentials[0])
+	if err != nil {
+		fmt.Fprintln(stderr, "error:", safeAgentError(err))
+		return 4
+	}
+	client := &agentRetryConnection{store: store, credential: credentials[0], token: token, connection: agentConnection(token)}
 	models, err := client.Models(context.Background())
 	if err != nil {
 		fmt.Fprintln(stderr, "error:", safeAgentError(err))
@@ -197,10 +203,10 @@ func runAgentModels(args []string, stdout, stderr io.Writer, home string) int {
 }
 
 func runAgentPrompt(args []string, stdout, stderr io.Writer, home string) int {
-	return runAgentPromptSession(args, stdout, stderr, home, nil)
+	return runAgentPromptSession(args, stdout, stderr, home, nil, nil, nil, context.Background())
 }
 
-func runAgentPromptSession(args []string, stdout, stderr io.Writer, home string, sessionID *string) int {
+func runAgentPromptSession(args []string, stdout, stderr io.Writer, home string, sessionID *string, approve func(string, []byte, string) (string, string), readHashes map[string]string, turnContext context.Context) int {
 	var prompt, model, resumeID, repo string
 	maxSteps := 50
 	allow := map[string]bool{}
@@ -329,7 +335,12 @@ func runAgentPromptSession(args []string, stdout, stderr io.Writer, home string,
 		fmt.Fprintln(stderr, "error: choose a model with --model or agent models --set")
 		return 2
 	}
-	client := agentConnection(credentials[0].AccessToken)
+	token, err := agentToken(context.Background(), store, credentials[0])
+	if err != nil {
+		fmt.Fprintln(stderr, "error:", safeAgentError(err))
+		return 4
+	}
+	client := &agentRetryConnection{store: store, credential: credentials[0], token: token, connection: agentConnection(token)}
 	contextResult := wsctx.Result{Mode: "generic", CWD: mustCWD()}
 	if resumed == nil {
 		contextResult, err = agentContext(context.Background(), contextResult.CWD, repo)
@@ -347,7 +358,7 @@ func runAgentPromptSession(args []string, stdout, stderr io.Writer, home string,
 			fmt.Fprintln(stderr, "warning:", contextResult.Warning)
 		}
 	}
-	registry := harnesstools.Registry{Root: contextResult.CWD, Policy: harnesstools.Policy{Allow: allow}}
+	registry := harnesstools.Registry{Root: contextResult.CWD, Policy: harnesstools.Policy{Allow: allow}, ReadHashes: readHashes}
 	if resumed != nil {
 		events, _, _ := session.Read(resumed.Path)
 		var meta struct {
@@ -384,9 +395,22 @@ func runAgentPromptSession(args []string, stdout, stderr io.Writer, home string,
 		instructions = previous.Instructions
 	}
 	loop := harnessagent.Loop{Connection: client, Model: model, Instructions: instructions, Tools: registry.Definitions(), MaxSteps: maxSteps, Execute: registry.Execute}
-	loop.Authorize = func(name string, _ []byte) (string, string) {
+	approvedOnce := false
+	loop.Authorize = func(name string, arguments []byte) (string, string) {
 		decision := registry.Policy.Decision(name, false)
+		if decision.Decision == "refused" && approve != nil {
+			decision.Decision, decision.Source = approve(name, arguments, registry.Root)
+			approvedOnce = decision.Decision != "refused"
+		}
 		return decision.Decision, decision.Source
+	}
+	loop.ExecuteContext = func(ctx context.Context, name string, arguments []byte) (string, error) {
+		if approvedOnce {
+			registry.Policy.Allow[name] = true
+			defer delete(registry.Policy.Allow, name)
+			approvedOnce = false
+		}
+		return registry.ExecuteContext(ctx, name, arguments)
 	}
 	if resumed != nil {
 		loop.History = previous.Items
@@ -396,12 +420,14 @@ func runAgentPromptSession(args []string, stdout, stderr io.Writer, home string,
 	if !jsonOutput {
 		loop.OnText = func(delta string) error { _, err := io.WriteString(stdout, delta); return err }
 	}
-	result, err := loop.Run(context.Background(), prompt)
+	result, err := loop.Run(turnContext, prompt)
 	final := result.Text
 	status := "completed"
 	code, errorCode, hint := 0, "", ""
 	if err != nil {
-		if errors.Is(err, harnessagent.ErrMaxSteps) {
+		if errors.Is(err, context.Canceled) {
+			status, code = "interrupted", 130
+		} else if errors.Is(err, harnessagent.ErrMaxSteps) {
 			status = "max_steps"
 		} else {
 			status = "failed"
@@ -452,7 +478,39 @@ func agentPromptFailure(err error) (int, string, string) {
 
 func runAgentInteractive(stdout, stderr io.Writer, home, resumeID string) int {
 	scanner := bufio.NewScanner(setupInput())
+	signals, stopSignals := processSignals()
+	defer stopSignals()
+	approvedForSession := map[string]bool{}
+	readHashes := map[string]string{}
+	approve := func(name string, arguments []byte, cwd string) (string, string) {
+		if approvedForSession[name] {
+			return "approved_for_session", "user"
+		}
+		var input map[string]any
+		_ = json.Unmarshal(arguments, &input)
+		if name == "shell" {
+			fmt.Fprintf(stderr, "Shell in %s: %v (timeout: %v seconds)\n", cwd, input["command"], input["timeout_seconds"])
+		} else if name == "edit_file" {
+			fmt.Fprintf(stderr, "--- %v\n+++ %v\n@@\n-%v\n+%v\n", input["path"], input["path"], input["old"], input["new"])
+		}
+		fmt.Fprint(stderr, "Approve? [y] yes, [a] allow for this session, [n] no: ")
+		if !scanner.Scan() {
+			return "refused", "user"
+		}
+		switch strings.ToLower(strings.TrimSpace(scanner.Text())) {
+		case "y":
+			return "approved", "user"
+		case "a":
+			approvedForSession[name] = true
+			return "approved_for_session", "user"
+		default:
+			return "refused", "user"
+		}
+	}
 	for {
+		if code := signals.ExitCode(); code != 0 {
+			return code
+		}
 		fmt.Fprint(stderr, "> ")
 		if !scanner.Scan() {
 			return 0
@@ -468,7 +526,11 @@ func runAgentInteractive(stdout, stderr io.Writer, home, resumeID string) int {
 		if resumeID != "" {
 			args = append(args, "--resume", resumeID)
 		}
-		if code := runAgentPromptSession(args, stdout, stderr, home, &resumeID); code != 0 {
+		if code := runAgentPromptSession(args, stdout, stderr, home, &resumeID, approve, readHashes, signals.Operation()); code != 0 {
+			if code == 130 && signals.ExitCode() == 0 {
+				fmt.Fprintln(stderr, "Interrupted turn")
+				continue
+			}
 			return code
 		}
 	}
@@ -498,4 +560,65 @@ func safeAgentError(err error) string {
 		value = strings.ReplaceAll(value, secret, "[redacted]")
 	}
 	return value
+}
+
+func agentToken(ctx context.Context, store openai.Store, credential openai.Credential) (string, error) {
+	if credential.RefreshToken == "" || credential.AccessExpiresAt.IsZero() || time.Now().Before(credential.AccessExpiresAt.Add(-60*time.Second)) {
+		return credential.AccessToken, nil
+	}
+	discovery, err := agentDiscover(ctx, "https://auth.openai.com", nil)
+	if err != nil {
+		return "", err
+	}
+	updated, err := store.Refresh(ctx, openai.OAuthConfig{Discovery: discovery, ClientID: credential.ClientID}, credential.ClientID)
+	if err != nil {
+		return "", err
+	}
+	return updated.AccessToken, nil
+}
+
+type agentRetryConnection struct {
+	store      openai.Store
+	credential openai.Credential
+	token      string
+	connection conn.Connection
+}
+
+func (c *agentRetryConnection) refresh(ctx context.Context) error {
+	if c.credential.RefreshToken == "" {
+		return &conn.Error{Category: conn.LoginRequired}
+	}
+	discovery, err := agentDiscover(ctx, "https://auth.openai.com", nil)
+	if err != nil {
+		return err
+	}
+	updated, err := c.store.RefreshAfterUnauthorized(ctx, openai.OAuthConfig{Discovery: discovery, ClientID: c.credential.ClientID}, c.credential.ClientID, c.token)
+	if err != nil {
+		return err
+	}
+	c.token = updated.AccessToken
+	c.connection = agentConnection(c.token)
+	return nil
+}
+
+func (c *agentRetryConnection) Models(ctx context.Context) ([]conn.Model, error) {
+	models, err := c.connection.Models(ctx)
+	if !conn.IsCategory(err, conn.LoginRequired) {
+		return models, err
+	}
+	if err := c.refresh(ctx); err != nil {
+		return nil, err
+	}
+	return c.connection.Models(ctx)
+}
+
+func (c *agentRetryConnection) Stream(ctx context.Context, request conn.Request, emit func(conn.Event) error) error {
+	err := c.connection.Stream(ctx, request, emit)
+	if !conn.IsCategory(err, conn.LoginRequired) {
+		return err
+	}
+	if err := c.refresh(ctx); err != nil {
+		return err
+	}
+	return c.connection.Stream(ctx, request, emit)
 }

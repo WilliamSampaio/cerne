@@ -2,7 +2,11 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -10,6 +14,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/openai"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/session"
 	"github.com/WilliamSampaio/cerne-cli/internal/localization"
 	"github.com/WilliamSampaio/cerne-cli/internal/skillinstall"
 )
@@ -182,5 +188,57 @@ func TestUninstallBinaryLeavesLinksAndWindowsForThePerson(t *testing.T) {
 	t.Setenv("PATH", filepath.Dir(link))
 	if remove, manual, _ := uninstallBinary("linux"); remove != "" || manual != link {
 		t.Fatalf("link = %q %q", remove, manual)
+	}
+}
+
+func TestUninstallPlansAgentSessionsAndRevokesConnection(t *testing.T) {
+	home := t.TempDir()
+	store := openai.NewStore(home)
+	if err := store.Save(openai.Credential{ClientID: "fake-client", Subject: "fake-subject", RefreshToken: "fake-refresh"}); err != nil {
+		t.Fatal(err)
+	}
+	log, err := session.Create(filepath.Join(store.Root, "sessions"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := log.Append("session_started", 0, map[string]any{"cwd": t.TempDir(), "model": "fake-model"}); err != nil {
+		t.Fatal(err)
+	}
+	id := log.ID
+	if err := log.Close(); err != nil {
+		t.Fatal(err)
+	}
+	var revocations int
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		revocations++
+		if r.FormValue("token") != "fake-refresh" {
+			t.Errorf("revoke token mismatch")
+		}
+		w.WriteHeader(200)
+	}))
+	defer server.Close()
+	oldDiscover, oldExecutable := agentDiscover, uninstallExecutable
+	defer func() { agentDiscover, uninstallExecutable = oldDiscover, oldExecutable }()
+	agentDiscover = func(context.Context, string, *http.Client) (openai.Discovery, error) {
+		return openai.Discovery{RevocationEndpoint: server.URL}, nil
+	}
+	uninstallExecutable = func() (string, error) { return "", errors.New("test binary stays") }
+	var stdout, stderr bytes.Buffer
+	if code := runUninstall([]string{"--dry-run"}, &stdout, &stderr, localizer{language: localization.English}, home); code != 0 || !strings.Contains(stdout.String(), id) || !strings.Contains(stdout.String(), filepath.Join(home, ".cerne", "agent")) {
+		t.Fatalf("dry run code=%d stdout=%s stderr=%s", code, stdout.String(), stderr.String())
+	}
+	if revocations != 0 {
+		t.Fatal("dry run revoked")
+	}
+	if _, err := store.Load("fake-client"); err != nil {
+		t.Fatal(err)
+	}
+	stdout.Reset()
+	stderr.Reset()
+	if code := runUninstall([]string{"--yes"}, &stdout, &stderr, localizer{language: localization.English}, home); code != 0 || revocations != 1 {
+		t.Fatalf("uninstall code=%d revocations=%d stderr=%s", code, revocations, stderr.String())
+	}
+	if _, err := os.Stat(store.Root); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("agent data remains: %v", err)
 	}
 }

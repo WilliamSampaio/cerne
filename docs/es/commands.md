@@ -608,6 +608,28 @@ puede crear el registro, el agente no se inicia.
 Estado 0: completado o ayuda. Estado 1: rechazado, no completado o con un registro de auditoría incompleto.
 Estado 2: uso inválido.
 
+## `cerne agent` (experimental)
+
+`cerne agent login` inicia **Continue with ChatGPT** en el navegador de este equipo. Las solicitudes
+elegibles usan el plan ChatGPT y comparten su límite con otras aplicaciones. `cerne agent models` lista los
+modelos; `cerne agent models --set SLUG` elige el predeterminado. `cerne agent logout` intenta revocar la
+conexión y borra los tokens.
+
+`cerne agent` inicia una conversación en la terminal. `cerne agent --prompt "tarea" --model SLUG` ejecuta
+una tarea; `--json` devuelve un resultado estructurado. `cerne agent sessions` enumera sesiones y
+`cerne agent --resume ID` continúa una. `--repo NOMBRE` elige un repositorio registrado. Sin esa opción,
+se usa el único repositorio o la raíz del workspace si hay varios; fuera de un workspace, se usa la carpeta
+actual.
+
+Leer archivos no requiere aprobación. Para editar y ejecutar shell en la terminal, `y` aprueba una vez,
+`a` permite la herramienta durante la sesión y Enter o `n` rechaza. `--prompt` no pregunta; usa
+`--allow edit,shell` para autorizar antes de ejecutar. `--allow shell` permite comandos de shell que empiezan
+en la carpeta de trabajo, pero pueden acceder a otras rutas permitidas al usuario: úsalo solo con tareas de confianza. `--max-steps N` limita las solicitudes
+al modelo por turno (1–200; predeterminado 50).
+
+Las credenciales y sesiones se guardan en archivos privados en `~/.cerne/agent` y se eliminan con
+`cerne uninstall`. Gestiona el uso del plan en https://chatgpt.com/settings/usage.
+
 ## `cerne uninstall [--dry-run|--yes]`
 
 Elimina Cerne de este ordenador: el hook y los permisos en los chats, las skills instaladas para todos los

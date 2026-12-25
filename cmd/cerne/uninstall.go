@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -11,9 +12,12 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/WilliamSampaio/cerne-cli/internal/chathook"
 	"github.com/WilliamSampaio/cerne-cli/internal/delegation"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/openai"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/session"
 	"github.com/WilliamSampaio/cerne-cli/internal/prompt"
 	"github.com/WilliamSampaio/cerne-cli/internal/skillinstall"
 )
@@ -24,6 +28,7 @@ type uninstallPlan struct {
 	skills, unsure, changed  []skillinstall.Installed
 	folder                   string
 	entries, own, unknown    []string
+	agentSessions            []string
 	binary, manual, otherCLI string
 }
 
@@ -133,6 +138,15 @@ func planUninstall(stderr io.Writer, messages localizer, home string) (uninstall
 			case name == "audit" || name == "locks" || name == "config.json" || name == "delegation.json" ||
 				strings.HasPrefix(name, "triage-seen-") || strings.HasPrefix(name, ".cerne-") && strings.HasSuffix(name, ".tmp"):
 				plan.entries = append(plan.entries, path)
+			case name == "agent" && entry.IsDir():
+				listed, err := session.List(filepath.Join(path, "sessions"))
+				if err != nil {
+					return plan, renderDelegationFailure(stderr, messages, delegation.Failure{Code: "settings-unsafe", Path: path, Err: err})
+				}
+				for _, item := range listed {
+					plan.agentSessions = append(plan.agentSessions, item.ID)
+				}
+				plan.entries = append(plan.entries, path)
 			default:
 				plan.unknown = append(plan.unknown, path)
 			}
@@ -198,6 +212,9 @@ func renderUninstall(out io.Writer, plan uninstallPlan, pt bool) {
 		remove = append(remove, item.Path)
 	}
 	remove = append(remove, plan.entries...)
+	for _, id := range plan.agentSessions {
+		remove = append(remove, setupText(pt, "Agent session: ", "Sessão do agente: ")+id)
+	}
 	if plan.binary != "" {
 		remove = append(remove, plan.binary)
 	}
@@ -247,6 +264,27 @@ func applyUninstall(plan uninstallPlan, stdout, stderr io.Writer, messages local
 		setupLine(stdout, "✓", fmt.Sprintf(setupText(pt, "Skills removed: %d", "Skills removidas: %d"), len(plan.skills)))
 	}
 	if plan.folder != "" {
+		if slices.Contains(plan.entries, filepath.Join(plan.folder, "agent")) {
+			store := openai.NewStore(home)
+			credentials, err := store.List()
+			if err != nil {
+				return failed(store.Root, err)
+			}
+			if len(credentials) > 0 {
+				ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+				discovery, discoverErr := agentDiscover(ctx, "https://auth.openai.com", nil)
+				for _, credential := range credentials {
+					if discoverErr == nil {
+						if err := store.Logout(ctx, openai.OAuthConfig{Discovery: discovery, ClientID: credential.ClientID}, credential.ClientID); err != nil {
+							fmt.Fprintln(stderr, "warning: agent token revocation was not confirmed")
+						}
+					} else {
+						fmt.Fprintln(stderr, "warning: agent token revocation was not confirmed")
+					}
+				}
+				cancel()
+			}
+		}
 		// Disconnecting the chats may have created the settings and lock files.
 		for _, name := range []string{"delegation.json", "locks"} {
 			if path := filepath.Join(plan.folder, name); !slices.Contains(plan.entries, path) {
@@ -297,6 +335,7 @@ the program itself, in this order. Projects are never changed.
 
 --dry-run only shows the list. --yes does not ask, and keeps your own flows and roles
 and the skills that cannot be checked. Skills you changed are always kept.
+Agent connections are revoked when possible; agent sessions and credentials are removed.
 On Windows, the program is left for you to delete.
 
 Refusal exits with status 0. Failures exit with status 1 and keep the program, so you
@@ -317,6 +356,7 @@ e o próprio programa, nesta ordem. Os projetos nunca são alterados.
 
 --dry-run só mostra a lista. --yes não pergunta e mantém seus próprios fluxos e papéis
 e as skills que não podem ser conferidas. Skills alteradas por você são sempre mantidas.
+As conexões do agente são revogadas quando possível; sessões e credenciais são removidas.
 No Windows, o programa fica para você apagar.
 
 Recusar termina com status 0. Falhas terminam com status 1 e mantêm o programa, para você

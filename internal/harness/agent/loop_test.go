@@ -41,3 +41,19 @@ func TestLoopStreamsTextAndRejectsInterruptedStream(t *testing.T) {
 		t.Fatal("interrupted stream reported success")
 	}
 }
+
+func TestLoopSendsAssistantTextBeforeToolResult(t *testing.T) {
+	model := fake.New(nil, []fake.Step{
+		{Events: []conn.Event{{Type: conn.TextDelta, Text: "checking"}, {Type: conn.ToolCallDone, CallID: "read-1", Name: "read_file", Arguments: []byte(`{"path":"a"}`)}, {Type: conn.Final, Status: conn.Completed}}},
+		{Check: func(request conn.Request) error {
+			if len(request.Items) != 4 || request.Items[1].Type != conn.AssistantText || request.Items[1].Text != "checking" {
+				t.Errorf("items=%#v", request.Items)
+			}
+			return nil
+		}, Events: []conn.Event{{Type: conn.Final, Status: conn.Completed}}},
+	})
+	loop := Loop{Connection: model, Model: "test", MaxSteps: 3, Execute: func(string, []byte) (string, error) { return "contents", nil }}
+	if _, err := loop.Run(t.Context(), "check"); err != nil {
+		t.Fatal(err)
+	}
+}

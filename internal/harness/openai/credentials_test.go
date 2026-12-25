@@ -3,12 +3,14 @@ package openai
 import (
 	"context"
 	"encoding/json"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
 	"testing"
+	"time"
 )
 
 func TestStoreWritesPrivateCredentialAndKeepsInstallID(t *testing.T) {
@@ -77,5 +79,25 @@ func TestRefreshRotatesTokenUnderStoreLock(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(store.Root, "locks", "client.lock")); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestRefreshInvalidGrantClearsTokens(t *testing.T) {
+	store := NewStore(t.TempDir())
+	if err := store.Save(Credential{ClientID: "client", Subject: "subject", AccessToken: "expired-access", RefreshToken: "invalid-refresh", AccessExpiresAt: time.Now().Add(-time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"error":{"code":"invalid_grant"}}`))
+	}))
+	defer server.Close()
+	_, err := store.Refresh(context.Background(), OAuthConfig{Discovery: Discovery{TokenEndpoint: server.URL}, ClientID: "client", HTTP: server.Client()}, "client")
+	if !conn.IsCategory(err, conn.LoginRequired) {
+		t.Fatalf("err=%v", err)
+	}
+	saved, err := store.Load("client")
+	if err != nil || saved.AccessToken != "" || saved.RefreshToken != "" || saved.ClientID != "client" {
+		t.Fatalf("saved=%#v err=%v", saved, err)
 	}
 }

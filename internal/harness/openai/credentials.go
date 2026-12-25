@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/WilliamSampaio/cerne-cli/internal/filelock"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn"
 	"github.com/WilliamSampaio/cerne-cli/internal/privatefile"
 	"os"
 	"path/filepath"
@@ -162,6 +163,14 @@ func (s Store) RemoveTokens(clientID string) error {
 	return s.Save(credential)
 }
 func (s Store) Refresh(ctx context.Context, oauth OAuthConfig, clientID string) (Credential, error) {
+	return s.refresh(ctx, oauth, clientID, "")
+}
+
+func (s Store) RefreshAfterUnauthorized(ctx context.Context, oauth OAuthConfig, clientID, rejectedToken string) (Credential, error) {
+	return s.refresh(ctx, oauth, clientID, rejectedToken)
+}
+
+func (s Store) refresh(ctx context.Context, oauth OAuthConfig, clientID, rejectedToken string) (Credential, error) {
 	lock, err := filelock.Lock(filepath.Join(s.Root, "locks", clientID+".lock"), true, 30*time.Second)
 	if err != nil {
 		return Credential{}, err
@@ -171,11 +180,16 @@ func (s Store) Refresh(ctx context.Context, oauth OAuthConfig, clientID string) 
 	if err != nil {
 		return Credential{}, err
 	}
-	if credential.AccessToken != "" && time.Now().Before(credential.AccessExpiresAt.Add(-60*time.Second)) {
+	if rejectedToken != "" && credential.AccessToken != rejectedToken || rejectedToken == "" && credential.AccessToken != "" && time.Now().Before(credential.AccessExpiresAt.Add(-60*time.Second)) {
 		return credential, nil
 	}
 	token, err := oauth.Refresh(ctx, credential.RefreshToken)
 	if err != nil {
+		if conn.IsCategory(err, conn.LoginRequired) {
+			if removeErr := s.RemoveTokens(clientID); removeErr != nil {
+				err = errors.Join(err, removeErr)
+			}
+		}
 		return Credential{}, fmt.Errorf("refresh: %w", err)
 	}
 	credential.AccessToken = token.AccessToken

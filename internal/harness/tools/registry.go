@@ -5,18 +5,23 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn"
+	"os"
 	"time"
 )
 
 type Registry struct {
-	Root   string
-	Policy Policy
+	Root       string
+	Policy     Policy
+	ReadHashes map[string]string
 }
 
 func (r Registry) Definitions() []conn.Tool {
-	return []conn.Tool{{Name: "read_file", Description: "Read a text file inside the working directory", Schema: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"},"offset":{"type":"integer"},"limit":{"type":"integer"}},"required":["path"]}`)}, {Name: "list_files", Description: "List files inside the working directory", Schema: json.RawMessage(`{"type":"object","properties":{"glob":{"type":"string"}},"required":["glob"]}`)}, {Name: "search", Description: "Search text with a regular expression", Schema: json.RawMessage(`{"type":"object","properties":{"query":{"type":"string"},"glob":{"type":"string"}},"required":["query"]}`)}, {Name: "edit_file", Description: "Replace one exact text occurrence in a file", Schema: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"},"old":{"type":"string"},"new":{"type":"string"},"hash":{"type":"string"}},"required":["path","old","new","hash"]}`)}, {Name: "shell", Description: "Run a shell command in the working directory", Schema: json.RawMessage(`{"type":"object","properties":{"command":{"type":"string"},"timeout_seconds":{"type":"integer"}},"required":["command"]}`)}}
+	return []conn.Tool{{Name: "read_file", Description: "Read a text file inside the working directory", Schema: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"},"offset":{"type":"integer"},"limit":{"type":"integer"}},"required":["path"]}`)}, {Name: "list_files", Description: "List files inside the working directory", Schema: json.RawMessage(`{"type":"object","properties":{"glob":{"type":"string"}},"required":["glob"]}`)}, {Name: "search", Description: "Search text with a regular expression", Schema: json.RawMessage(`{"type":"object","properties":{"query":{"type":"string"},"glob":{"type":"string"}},"required":["query"]}`)}, {Name: "edit_file", Description: "Replace one exact text occurrence in a file after reading it", Schema: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"},"old_text":{"type":"string"},"new_text":{"type":"string"}},"required":["path","old_text","new_text"]}`)}, {Name: "shell", Description: "Run a shell command in the working directory", Schema: json.RawMessage(`{"type":"object","properties":{"command":{"type":"string"},"timeout_seconds":{"type":"integer"}},"required":["command"]}`)}}
 }
-func (r Registry) Execute(name string, args []byte) (string, error) {
+func (r *Registry) Execute(name string, args []byte) (string, error) {
+	return r.ExecuteContext(context.Background(), name, args)
+}
+func (r *Registry) ExecuteContext(ctx context.Context, name string, args []byte) (string, error) {
 	var input map[string]any
 	if err := json.Unmarshal(args, &input); err != nil {
 		return "", err
@@ -27,7 +32,19 @@ func (r Registry) Execute(name string, args []byte) (string, error) {
 	}
 	switch name {
 	case "read_file":
-		return ReadFile(r.Root, stringValue(input, "path"), intValue(input, "offset"), intValue(input, "limit"))
+		path := stringValue(input, "path")
+		text, hash, err := ReadFileWithHash(r.Root, path, intValue(input, "offset"), intValue(input, "limit"))
+		if err == nil {
+			if r.ReadHashes == nil {
+				r.ReadHashes = map[string]string{}
+			}
+			resolved, resolveErr := Resolve(r.Root, path)
+			if resolveErr != nil {
+				return "", resolveErr
+			}
+			r.ReadHashes[resolved] = hash
+		}
+		return text, err
 	case "list_files":
 		value, err := ListFiles(r.Root, stringValue(input, "glob"))
 		return stringJSON(value, err)
@@ -35,10 +52,32 @@ func (r Registry) Execute(name string, args []byte) (string, error) {
 		value, err := Search(r.Root, stringValue(input, "query"), stringValue(input, "glob"))
 		return stringJSON(value, err)
 	case "edit_file":
-		return "", EditFile(r.Root, stringValue(input, "path"), stringValue(input, "old"), stringValue(input, "new"), stringValue(input, "hash"))
+		path, err := Resolve(r.Root, stringValue(input, "path"))
+		if err != nil {
+			return "", err
+		}
+		oldText, newText := stringValue(input, "old_text"), stringValue(input, "new_text")
+		if _, ok := input["old_text"]; !ok {
+			oldText = stringValue(input, "old")
+		}
+		if _, ok := input["new_text"]; !ok {
+			newText = stringValue(input, "new")
+		}
+		hash, read := r.ReadHashes[path]
+		if !read {
+			if _, err := os.Stat(path); err == nil || !os.IsNotExist(err) {
+				return "", fmt.Errorf("read file before editing")
+			}
+			hash = FileHash(nil)
+		}
+		if err := EditFile(r.Root, stringValue(input, "path"), oldText, newText, hash); err != nil {
+			return "", err
+		}
+		delete(r.ReadHashes, path)
+		return "", nil
 	case "shell":
 		timeout := time.Duration(intValue(input, "timeout_seconds")) * time.Second
-		out, err := RunShell(context.Background(), r.Root, stringValue(input, "command"), timeout)
+		out, err := RunShell(ctx, r.Root, stringValue(input, "command"), timeout)
 		return out, err
 	}
 	return "", fmt.Errorf("unknown tool %s", name)

@@ -18,6 +18,8 @@ func classify(status int, body []byte) error {
 	switch {
 	case status == 401:
 		category = conn.LoginRequired
+	case code == "invalid_grant" || code == "refresh_token_reused" || code == "invalid_token":
+		category = conn.LoginRequired
 	case status == 403 && code == "subscription_sharing_user_not_eligible":
 		category = conn.NotEligible
 	case code == "subscription_sharing_invalid_user":

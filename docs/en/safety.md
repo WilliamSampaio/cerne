@@ -3,6 +3,12 @@
 **English** · [Português (Brasil)](../pt-BR/safety.md) · [Español](../es/safety.md)
 
 - `doctor` and `status` are read-only.
+- `cerne agent` sends prompts and file contents it reads to the connected model. It asks before editing or
+  running shell in a terminal; `--prompt` refuses those tools unless `--allow edit,shell` authorizes them.
+  `--allow shell` is broad permission: commands start in the working directory but can access other paths
+  with your user permissions. Credentials and session
+  logs are stored privately in `~/.cerne/agent`, outside code and knowledge repositories. Eligible use of a
+  ChatGPT Plus plan shares its limit with other apps; manage usage at https://chatgpt.com/settings/usage.
 - `link` updates only `knowledge/cerne.json` after all validations pass.
 - Workflow setup uses fixed arguments, no shell, a reduced environment, a temporary provider
   HOME/profile, and disables OpenSpec telemetry. It receives no code repository path and does not log raw

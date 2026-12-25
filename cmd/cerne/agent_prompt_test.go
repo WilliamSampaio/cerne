@@ -4,10 +4,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn/fake"
@@ -154,5 +157,43 @@ func TestAgentPromptUsageValidation(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	if code := runAgent(nil, &stdout, &stderr, localizer{}, t.TempDir()); code != 2 {
 		t.Fatalf("no terminal code=%d", code)
+	}
+}
+
+func TestAgentPromptRetriesUnauthorizedWithRotatedToken(t *testing.T) {
+	home := t.TempDir()
+	store := openai.NewStore(home)
+	if err := store.Save(openai.Credential{ClientID: "test-client", Subject: "test-subject", AccessToken: "old-token", RefreshToken: "old-refresh", AccessExpiresAt: time.Now().Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	var refreshes int
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		refreshes++
+		_ = json.NewEncoder(w).Encode(openai.TokenResponse{AccessToken: "new-token", RefreshToken: "new-refresh", ExpiresIn: 3600})
+	}))
+	defer server.Close()
+	oldConnection, oldDiscover, oldContext := agentConnection, agentDiscover, agentContext
+	defer func() { agentConnection, agentDiscover, agentContext = oldConnection, oldDiscover, oldContext }()
+	agentDiscover = func(context.Context, string, *http.Client) (openai.Discovery, error) {
+		return openai.Discovery{TokenEndpoint: server.URL}, nil
+	}
+	agentContext = func(_ context.Context, cwd, repo string) (wsctx.Result, error) {
+		return wsctx.Result{Mode: "generic", CWD: cwd}, nil
+	}
+	oldModel := fake.New(nil, []fake.Step{{Err: &conn.Error{Category: conn.LoginRequired, Code: "unauthorized"}}})
+	newModel := fake.New(nil, []fake.Step{{Events: []conn.Event{{Type: conn.TextDelta, Text: "recovered"}, {Type: conn.Final, Status: conn.Completed}}}})
+	agentConnection = func(token string) conn.Connection {
+		if token == "old-token" {
+			return oldModel
+		}
+		if token == "new-token" {
+			return newModel
+		}
+		t.Errorf("unexpected token")
+		return newModel
+	}
+	var stdout, stderr bytes.Buffer
+	if code := runAgent([]string{"--prompt", "hello", "--model", "fake-model"}, &stdout, &stderr, localizer{}, home); code != 0 || refreshes != 1 || !strings.Contains(stdout.String(), "recovered") {
+		t.Fatalf("code=%d refreshes=%d stdout=%s stderr=%s", code, refreshes, stdout.String(), stderr.String())
 	}
 }

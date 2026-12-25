@@ -27,6 +27,7 @@ type Loop struct {
 	Tools               []conn.Tool
 	MaxSteps            int
 	Execute             func(string, []byte) (string, error)
+	ExecuteContext      func(context.Context, string, []byte) (string, error)
 	Authorize           func(string, []byte) (decision, source string)
 	OnText              func(string) error
 	History             []conn.Item
@@ -100,6 +101,9 @@ func (l Loop) Run(ctx context.Context, user string) (Result, error) {
 		if final.Status != conn.Completed {
 			return result, fmt.Errorf("agent-stream-interrupted")
 		}
+		if deltas.Len() > 0 {
+			items = append(items, conn.Item{Type: conn.AssistantText, Text: deltas.String()})
+		}
 		if len(calls) == 0 {
 			return result, nil
 		}
@@ -134,7 +138,9 @@ func (l Loop) Run(ctx context.Context, user string) (Result, error) {
 			}
 			output := ""
 			var toolErr error
-			if l.Execute != nil {
+			if l.ExecuteContext != nil {
+				output, toolErr = l.ExecuteContext(ctx, call.Name, args)
+			} else if l.Execute != nil {
 				output, toolErr = l.Execute(call.Name, args)
 			}
 			if toolErr != nil {
@@ -147,6 +153,9 @@ func (l Loop) Run(ctx context.Context, user string) (Result, error) {
 				}
 			}
 			items = append(items, conn.Item{Type: conn.ToolCall, CallID: call.CallID, Name: call.Name, Arguments: args}, conn.Item{Type: conn.ToolResult, CallID: call.CallID, Output: output, IsError: toolErr != nil})
+			if err := ctx.Err(); err != nil {
+				return result, err
+			}
 		}
 	}
 	return result, ErrMaxSteps

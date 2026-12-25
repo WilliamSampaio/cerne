@@ -1,5 +1,13 @@
 # Seguridad y privacidad
 
+- `cerne agent` envía los prompts y el contenido de los archivos que lee al modelo conectado. En la terminal,
+  pide aprobación antes de editar o ejecutar shell; `--prompt` rechaza esas herramientas sin
+  `--allow edit,shell`. `--allow shell` autoriza ampliamente comandos que empiezan en la carpeta de trabajo,
+  pero pueden acceder a otras rutas permitidas al usuario.
+  Las credenciales y sesiones se guardan en archivos privados en `~/.cerne/agent`, fuera de los repositorios.
+  El uso elegible del plan ChatGPT Plus comparte el límite con otras aplicaciones; consulta
+  https://chatgpt.com/settings/usage.
+
 [English](../en/safety.md) · [Português (Brasil)](../pt-BR/safety.md) · **Español**
 
 - `doctor` y `status` son de solo lectura.

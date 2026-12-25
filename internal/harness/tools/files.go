@@ -15,32 +15,37 @@ import (
 const maxReadBytes = 256 << 10
 
 func ReadFile(root, name string, offset, limit int) (string, error) {
+	text, _, err := ReadFileWithHash(root, name, offset, limit)
+	return text, err
+}
+
+func ReadFileWithHash(root, name string, offset, limit int) (string, string, error) {
 	path, err := Resolve(root, name)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if bytes.IndexByte(data, 0) >= 0 {
-		return "", errors.New("binary file")
+		return "", "", errors.New("binary file")
 	}
 	lines := strings.SplitAfter(string(data), "\n")
 	if len(data) > maxReadBytes || len(lines) > 2001 {
-		return "", errors.New("file too large")
+		return "", "", errors.New("file too large")
 	}
 	if offset < 0 || limit < 0 {
-		return "", errors.New("invalid range")
+		return "", "", errors.New("invalid range")
 	}
 	if offset >= len(lines) {
-		return "", nil
+		return "", FileHash(data), nil
 	}
 	end := len(lines)
 	if limit > 0 && offset+limit < end {
 		end = offset + limit
 	}
-	return strings.Join(lines[offset:end], ""), nil
+	return strings.Join(lines[offset:end], ""), FileHash(data), nil
 }
 func ListFiles(root, pattern string) ([]string, error) {
 	if strings.HasPrefix(pattern, "**/") {
