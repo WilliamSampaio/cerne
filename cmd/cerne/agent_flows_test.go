@@ -155,13 +155,15 @@ func TestFlowConsoleAsksAPauseUntilTheAnswerIsValid(t *testing.T) {
 	var out bytes.Buffer
 	console := newFlowConsole(&out)
 	console.listen(in)
-	// type sends a line once a question waits for it, so the line is not taken as a command.
+	// typeLine sends a line once a new question waits for it, so the line is not taken as a command.
+	var answered chan string
 	typeLine := func(line string) {
 		for {
 			console.mu.Lock()
-			waiting := console.pending != nil
+			question := console.pending
 			console.mu.Unlock()
-			if waiting {
+			if question != nil && question != answered {
+				answered = question
 				break
 			}
 			time.Sleep(time.Millisecond)
