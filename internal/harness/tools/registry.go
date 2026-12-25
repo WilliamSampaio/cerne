@@ -22,13 +22,17 @@ func (r *Registry) Execute(name string, args []byte) (string, error) {
 	return r.ExecuteContext(context.Background(), name, args)
 }
 func (r *Registry) ExecuteContext(ctx context.Context, name string, args []byte) (string, error) {
+	if r.Policy.Decision(name, false).Decision == "refused" {
+		return "", fmt.Errorf("tool approval refused")
+	}
+	return r.ExecuteApproved(ctx, name, args)
+}
+
+// ExecuteApproved runs a call whose approval was already decided, for example by the person at the terminal.
+func (r *Registry) ExecuteApproved(ctx context.Context, name string, args []byte) (string, error) {
 	var input map[string]any
 	if err := json.Unmarshal(args, &input); err != nil {
 		return "", err
-	}
-	decision := r.Policy.Decision(name, false)
-	if decision.Decision == "refused" {
-		return "", fmt.Errorf("tool approval refused")
 	}
 	switch name {
 	case "read_file":

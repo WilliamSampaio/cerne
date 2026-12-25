@@ -20,7 +20,11 @@ type Result struct {
 	Usage     conn.Usage
 }
 
-var ErrMaxSteps = errors.New("max steps exceeded")
+var (
+	ErrMaxSteps          = errors.New("max steps exceeded")
+	ErrSessionWrite      = errors.New("agent-session-write-failed")
+	ErrStreamInterrupted = errors.New("agent-stream-interrupted")
+)
 
 type Loop struct {
 	Connection          conn.Connection
@@ -44,7 +48,7 @@ func (l Loop) Run(ctx context.Context, user string) (Result, error) {
 	items := append(append([]conn.Item(nil), l.History...), conn.Item{Type: conn.UserText, Text: user})
 	if l.Log != nil {
 		if err := l.Log.Append("user_message", l.Turn, map[string]any{"text": user}); err != nil {
-			return Result{}, fmt.Errorf("agent-session-write-failed: %w", err)
+			return Result{}, fmt.Errorf("%w: %w", ErrSessionWrite, err)
 		}
 	}
 	var result Result
@@ -107,7 +111,7 @@ func (l Loop) Run(ctx context.Context, user string) (Result, error) {
 						}
 					}
 					if err := l.Log.Append("compaction", l.Turn, map[string]any{"phase": action.Phase, "replaced_seq": seqs, "summary": action.Summary, "markers": markers}); err != nil {
-						return result, fmt.Errorf("agent-session-write-failed: %w", err)
+						return result, fmt.Errorf("%w: %w", ErrSessionWrite, err)
 					}
 				}
 			}
@@ -141,7 +145,7 @@ func (l Loop) Run(ctx context.Context, user string) (Result, error) {
 				responseItems = append(responseItems, map[string]any{"type": "tool_call", "call_id": call.CallID, "name": call.Name, "arguments": call.Arguments})
 			}
 			if err := l.Log.Append("model_response", l.Turn, map[string]any{"status": final.Status, "items": responseItems}); err != nil {
-				return result, fmt.Errorf("agent-session-write-failed: %w", err)
+				return result, fmt.Errorf("%w: %w", ErrSessionWrite, err)
 			}
 		}
 		result.Steps = step + 1
@@ -156,7 +160,7 @@ func (l Loop) Run(ctx context.Context, user string) (Result, error) {
 					ids = append(ids, call.CallID)
 				}
 				if err := l.Log.Append("tool_calls_rejected", l.Turn, map[string]any{"call_ids": ids, "reason": "incomplete_response"}); err != nil {
-					return result, fmt.Errorf("agent-session-write-failed: %w", err)
+					return result, fmt.Errorf("%w: %w", ErrSessionWrite, err)
 				}
 			}
 			result.Rejected += len(calls)
@@ -175,7 +179,7 @@ func (l Loop) Run(ctx context.Context, user string) (Result, error) {
 			return result, fmt.Errorf("agent-model-failed: %s", final.ErrorCode)
 		}
 		if final.Status != conn.Completed {
-			return result, fmt.Errorf("agent-stream-interrupted")
+			return result, ErrStreamInterrupted
 		}
 		if deltas.Len() > 0 {
 			items = append(items, conn.Item{Type: conn.AssistantText, Text: deltas.String()})
@@ -190,14 +194,14 @@ func (l Loop) Run(ctx context.Context, user string) (Result, error) {
 			}
 			if l.Log != nil {
 				if err := l.Log.Append("approval", l.Turn, map[string]any{"call_id": call.CallID, "decision": decision, "source": source}); err != nil {
-					return result, fmt.Errorf("agent-session-write-failed: %w", err)
+					return result, fmt.Errorf("%w: %w", ErrSessionWrite, err)
 				}
 			}
 			if decision == "refused" {
 				result.Rejected++
 				if l.Log != nil {
 					if err := l.Log.Append("tool_call_finished", l.Turn, map[string]any{"call_id": call.CallID, "status": "refused", "output": "refused"}); err != nil {
-						return result, fmt.Errorf("agent-session-write-failed: %w", err)
+						return result, fmt.Errorf("%w: %w", ErrSessionWrite, err)
 					}
 				}
 				items = append(items, conn.Item{Type: conn.ToolCall, CallID: call.CallID, Name: call.Name, Arguments: call.Arguments}, conn.Item{Type: conn.ToolResult, CallID: call.CallID, Output: "refused", IsError: true})
@@ -205,7 +209,7 @@ func (l Loop) Run(ctx context.Context, user string) (Result, error) {
 			}
 			if l.Log != nil {
 				if err := l.Log.Append("tool_call_started", l.Turn, map[string]any{"call_id": call.CallID, "name": call.Name, "input": call.Arguments}); err != nil {
-					return result, fmt.Errorf("agent-session-write-failed: %w", err)
+					return result, fmt.Errorf("%w: %w", ErrSessionWrite, err)
 				}
 			}
 			args := call.Arguments
@@ -226,7 +230,7 @@ func (l Loop) Run(ctx context.Context, user string) (Result, error) {
 			}
 			if l.Log != nil {
 				if err := l.Log.Append("tool_call_finished", l.Turn, map[string]any{"call_id": call.CallID, "status": map[bool]string{true: "failed", false: "succeeded"}[toolErr != nil], "output": output}); err != nil {
-					return result, fmt.Errorf("agent-session-write-failed: %w", err)
+					return result, fmt.Errorf("%w: %w", ErrSessionWrite, err)
 				}
 			}
 			items = append(items, conn.Item{Type: conn.ToolCall, CallID: call.CallID, Name: call.Name, Arguments: args}, conn.Item{Type: conn.ToolResult, CallID: call.CallID, Output: output, IsError: toolErr != nil})

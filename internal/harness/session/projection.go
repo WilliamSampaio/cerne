@@ -9,6 +9,7 @@ import (
 
 type Projection struct {
 	Warning      string
+	Model, CWD   string
 	Instructions string
 	Tools        []conn.Tool
 	Items        []conn.Item
@@ -62,10 +63,13 @@ func Project(events []Event) Projection {
 		switch event.Type {
 		case "session_started":
 			var data struct {
+				Model        string      `json:"model"`
+				CWD          string      `json:"cwd"`
 				Instructions string      `json:"instructions"`
 				Tools        []conn.Tool `json:"tools"`
 			}
 			_ = json.Unmarshal(event.Data, &data)
+			result.Model, result.CWD = data.Model, data.CWD
 			result.Instructions = data.Instructions
 			result.Tools = data.Tools
 		case "user_message":

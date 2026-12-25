@@ -56,3 +56,17 @@ func TestRegistryShellUsesTurnCancellation(t *testing.T) {
 		t.Fatalf("err=%v", err)
 	}
 }
+
+func TestExecuteApprovedRunsWithoutChangingThePolicy(t *testing.T) {
+	registry := &Registry{Root: t.TempDir()}
+	args := []byte(`{"path":"a.txt","old_text":"","new_text":"x"}`)
+	if _, err := registry.ExecuteContext(t.Context(), "edit_file", args); err == nil {
+		t.Fatal("edit ran without approval")
+	}
+	if out, err := registry.ExecuteApproved(t.Context(), "edit_file", args); err != nil || out != "created a.txt" {
+		t.Fatalf("out=%q err=%v", out, err)
+	}
+	if registry.Policy.Allow != nil {
+		t.Fatalf("policy changed: %v", registry.Policy.Allow)
+	}
+}

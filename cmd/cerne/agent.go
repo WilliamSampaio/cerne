@@ -203,248 +203,186 @@ func runAgentModels(args []string, stdout, stderr io.Writer, home string) int {
 }
 
 func runAgentPrompt(args []string, stdout, stderr io.Writer, home string) int {
-	return runAgentPromptSession(args, stdout, stderr, home, nil, nil, nil, context.Background())
-}
-
-func runAgentPromptSession(args []string, stdout, stderr io.Writer, home string, sessionID *string, approve func(string, []byte, string) (string, string), readHashes map[string]string, turnContext context.Context) int {
-	var prompt, model, resumeID, repo string
-	maxSteps := 50
-	allow := map[string]bool{}
-	jsonOutput := false
-	for i := 0; i < len(args); i++ {
-		switch args[i] {
-		case "--prompt":
-			if i+1 >= len(args) {
-				fmt.Fprintln(stderr, "error: --prompt needs text")
-				return 2
-			}
-			i++
-			prompt = args[i]
-		case "--model":
-			if i+1 >= len(args) {
-				return 2
-			}
-			i++
-			model = args[i]
-		case "--resume":
-			if i+1 >= len(args) {
-				return 2
-			}
-			i++
-			resumeID = args[i]
-			if resumeID == "" {
-				return 2
-			}
-		case "--repo":
-			if i+1 >= len(args) {
-				return 2
-			}
-			i++
-			repo = args[i]
-			if repo == "" {
-				return 2
-			}
-		case "--max-steps":
-			if i+1 >= len(args) {
-				return 2
-			}
-			i++
-			parsed, err := strconv.Atoi(args[i])
-			if err != nil || parsed < 1 || parsed > 200 {
-				return 2
-			}
-			maxSteps = parsed
-		case "--allow":
-			if i+1 >= len(args) {
-				return 2
-			}
-			i++
-			for _, value := range strings.Split(args[i], ",") {
-				switch value {
-				case "edit":
-					allow["edit_file"] = true
-				case "shell":
-					allow["shell"] = true
-				case "":
-				default:
-					return 2
-				}
-			}
-		case "--json":
-			jsonOutput = true
-		default:
-			fmt.Fprintln(stderr, "error: unknown agent option", args[i])
-			return 2
-		}
+	options, code := parseAgentOptions(args, stderr)
+	if code != 0 {
+		return code
 	}
-	if prompt == "" {
+	if options.prompt == "" {
 		fmt.Fprintln(stderr, "error: --prompt is required without a terminal")
 		return 2
 	}
-	if resumeID != "" && (model != "" || repo != "") {
-		fmt.Fprintln(stderr, "error: --resume cannot be combined with --model or --repo")
-		return 2
+	agentSession, code := openAgentSession(home, options, stdout, stderr, nil)
+	if code != 0 {
+		return code
 	}
-	if resumeID != "" {
-		for _, c := range resumeID {
-			if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-') {
-				fmt.Fprintln(stderr, "error: invalid session ID")
-				return 2
+	defer agentSession.Close()
+	return runAgentTurn(context.Background(), agentSession, options, stdout, stderr)
+}
+
+type agentOptions struct {
+	prompt, model, resumeID, repo string
+	maxSteps                      int
+	allow                         map[string]bool
+	json                          bool
+}
+
+func parseAgentOptions(args []string, stderr io.Writer) (agentOptions, int) {
+	options := agentOptions{maxSteps: 50, allow: map[string]bool{}}
+	usage := func(format string, values ...any) (agentOptions, int) {
+		fmt.Fprintf(stderr, "error: "+format+"\n", values...)
+		return options, 2
+	}
+	for i := 0; i < len(args); i++ {
+		flag := args[i]
+		if flag == "--json" {
+			options.json = true
+			continue
+		}
+		target := map[string]*string{"--prompt": &options.prompt, "--model": &options.model, "--resume": &options.resumeID, "--repo": &options.repo}[flag]
+		if target == nil && flag != "--max-steps" && flag != "--allow" {
+			return usage("unknown agent option %s", flag)
+		}
+		if i+1 >= len(args) || args[i+1] == "" {
+			return usage("%s needs a value", flag)
+		}
+		i++
+		value := args[i]
+		switch flag {
+		case "--max-steps":
+			parsed, err := strconv.Atoi(value)
+			if err != nil || parsed < 1 || parsed > 200 {
+				return usage("--max-steps must be a number from 1 to 200")
 			}
+			options.maxSteps = parsed
+		case "--allow":
+			for _, tool := range strings.Split(value, ",") {
+				switch tool {
+				case "edit":
+					options.allow["edit_file"] = true
+				case "shell":
+					options.allow["shell"] = true
+				case "":
+				default:
+					return usage("--allow takes edit, shell or both, not %q", tool)
+				}
+			}
+		default:
+			*target = value
 		}
 	}
-	var resumed *session.Log
+	if options.resumeID != "" && (options.model != "" || options.repo != "") {
+		return usage("--resume cannot be combined with --model or --repo")
+	}
+	for _, c := range options.resumeID {
+		if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-') {
+			return usage("invalid session ID")
+		}
+	}
+	return options, 0
+}
+
+type agentApprover func(name string, arguments []byte, cwd string) (decision, source string)
+
+// openAgentSession resolves the connection, model, working directory and tools once and holds the session lock.
+func openAgentSession(home string, options agentOptions, stdout, stderr io.Writer, approve agentApprover) (*harnessagent.Session, int) {
+	var log *session.Log
 	var previous session.Projection
-	if resumeID != "" {
-		path := filepath.Join(home, ".cerne", "agent", "sessions", resumeID+".jsonl")
+	if options.resumeID != "" {
+		path := filepath.Join(home, ".cerne", "agent", "sessions", options.resumeID+".jsonl")
 		if _, err := os.Stat(path); os.IsNotExist(err) {
 			fmt.Fprintln(stderr, "error: agent-session-not-found")
-			return 3
+			return nil, 3
 		}
 		var err error
-		resumed, previous, err = session.Resume(path)
+		log, previous, err = session.Resume(path)
 		if errors.Is(err, session.ErrBusy) {
 			fmt.Fprintln(stderr, "error: agent-session-busy: the session is open in another process")
-			return 6
+			return nil, 6
 		}
 		if err != nil {
 			fmt.Fprintln(stderr, "error:", err)
-			return 1
+			return nil, 1
 		}
-		defer resumed.Close()
 		if previous.Warning != "" {
 			fmt.Fprintln(stderr, "warning:", previous.Warning)
 		}
 	}
+	fail := func(code int, message ...any) (*harnessagent.Session, int) {
+		if log != nil {
+			log.Close()
+		}
+		fmt.Fprintln(stderr, message...)
+		return nil, code
+	}
 	store := openai.NewStore(home)
 	credentials, err := store.List()
 	if err != nil || len(credentials) == 0 {
-		fmt.Fprintln(stderr, "error: no ChatGPT connection")
-		return 4
+		return fail(4, "error: no ChatGPT connection")
 	}
-	if model == "" {
+	model := options.model
+	if log != nil {
+		model = previous.Model
+	} else if model == "" {
 		model = modelSetOrDefault(store)
 	}
-	if resumed != nil {
-		events, _, _ := session.Read(resumed.Path)
-		if len(events) > 0 {
-			var meta struct {
-				Model string `json:"model"`
-			}
-			_ = json.Unmarshal(events[0].Data, &meta)
-			model = meta.Model
-		}
-	}
 	if model == "" {
-		fmt.Fprintln(stderr, "error: choose a model with --model or agent models --set")
-		return 2
+		return fail(2, "error: choose a model with --model or agent models --set")
 	}
 	token, err := agentToken(context.Background(), store, credentials[0])
 	if err != nil {
-		fmt.Fprintln(stderr, "error:", safeAgentError(err))
-		return 4
+		return fail(4, "error:", safeAgentError(err))
 	}
 	client := &agentRetryConnection{store: store, credential: credentials[0], token: token, connection: agentConnection(token)}
-	contextResult := wsctx.Result{Mode: "generic", CWD: mustCWD()}
-	if resumed == nil {
-		contextResult, err = agentContext(context.Background(), contextResult.CWD, repo)
+	registry := &harnesstools.Registry{Root: previous.CWD, Policy: harnesstools.Policy{Allow: options.allow}}
+	if log == nil {
+		contextResult, err := agentContext(context.Background(), mustCWD(), options.repo)
 		if err != nil {
-			fmt.Fprintln(stderr, "error:", err)
+			code := 1
 			if err == wsctx.ErrRepoUnknown {
-				return 3
+				code = 3
+			} else if err == wsctx.ErrNoWorkspace {
+				code = 2
 			}
-			if err == wsctx.ErrNoWorkspace {
-				return 2
-			}
-			return 1
+			return fail(code, "error:", err)
 		}
 		if contextResult.Warning != "" {
 			fmt.Fprintln(stderr, "warning:", contextResult.Warning)
 		}
-	}
-	registry := harnesstools.Registry{Root: contextResult.CWD, Policy: harnesstools.Policy{Allow: allow}, ReadHashes: readHashes}
-	if resumed != nil {
-		events, _, _ := session.Read(resumed.Path)
-		var meta struct {
-			CWD string `json:"cwd"`
+		registry.Root = contextResult.CWD
+		if log, err = session.Create(filepath.Join(store.Root, "sessions")); err != nil {
+			return fail(1, "error: cannot create agent session")
 		}
-		if len(events) > 0 {
-			_ = json.Unmarshal(events[0].Data, &meta)
-			registry.Root = meta.CWD
+		if log.Append("session_started", 0, map[string]any{"cwd": registry.Root, "mode": contextResult.Mode, "workspace": contextResult.WorkspaceName, "repo": options.repo, "provider": "openai", "model": model, "instructions": harnessagent.Instructions(registry.Root, contextResult), "tools": registry.Definitions()}) != nil ||
+			log.Append("context_loaded", 0, contextResult) != nil {
+			return fail(1, "error: agent-session-write-failed")
 		}
 	}
-	log, logErr := resumed, error(nil)
-	if log == nil {
-		log, logErr = session.Create(filepath.Join(store.Root, "sessions"))
-	}
-	if logErr != nil {
-		fmt.Fprintln(stderr, "error: cannot create agent session")
-		return 1
-	}
-	defer log.Close()
-	if sessionID != nil {
-		*sessionID = log.ID
-	}
-	instructions := harnessagent.Instructions(registry.Root, contextResult)
-	if resumed == nil {
-		if err := log.Append("session_started", 0, map[string]any{"cwd": registry.Root, "mode": contextResult.Mode, "workspace": contextResult.WorkspaceName, "repo": repo, "provider": "openai", "model": model, "instructions": instructions, "tools": registry.Definitions()}); err != nil {
-			fmt.Fprintln(stderr, "error: agent-session-write-failed")
-			return 1
-		}
-		if err := log.Append("context_loaded", 0, contextResult); err != nil {
-			fmt.Fprintln(stderr, "error: agent-session-write-failed")
-			return 1
-		}
-	} else {
-		instructions = previous.Instructions
-	}
-	loop := harnessagent.Loop{Connection: client, Model: model, Instructions: instructions, Tools: registry.Definitions(), MaxSteps: maxSteps, Execute: registry.Execute, ContextWindow: agentContextWindow(client, model)}
-	approvedOnce := false
+	loop := harnessagent.Loop{Connection: client, Model: model, MaxSteps: options.maxSteps, ContextWindow: agentContextWindow(client, model), ExecuteContext: registry.ExecuteApproved}
 	loop.Authorize = func(name string, arguments []byte) (string, string) {
 		decision := registry.Policy.Decision(name, false)
 		if decision.Decision == "refused" && approve != nil {
-			decision.Decision, decision.Source = approve(name, arguments, registry.Root)
-			approvedOnce = decision.Decision != "refused"
+			return approve(name, arguments, registry.Root)
 		}
 		return decision.Decision, decision.Source
 	}
-	loop.ExecuteContext = func(ctx context.Context, name string, arguments []byte) (string, error) {
-		if approvedOnce {
-			registry.Policy.Allow[name] = true
-			defer delete(registry.Policy.Allow, name)
-			approvedOnce = false
-		}
-		return registry.ExecuteContext(ctx, name, arguments)
-	}
-	if resumed != nil {
-		loop.History = previous.Items
-		loop.Tools = previous.Tools
-	}
-	loop.Log = log
-	loop.Turn = agentNextTurn(log.Path)
-	if !jsonOutput {
+	if !options.json {
 		loop.OnText = func(delta string) error { _, err := io.WriteString(stdout, delta); return err }
 	}
-	result, err := loop.Run(turnContext, prompt)
-	final := result.Text
-	status := "completed"
+	return &harnessagent.Session{Loop: loop, Log: log}, 0
+}
+
+func runAgentTurn(ctx context.Context, agentSession *harnessagent.Session, options agentOptions, stdout, stderr io.Writer) int {
+	result, status, err := agentSession.Turn(ctx, options.prompt)
 	code, errorCode, hint := 0, "", ""
-	if err != nil {
-		if errors.Is(err, context.Canceled) {
-			status, code = "interrupted", 130
-		} else if errors.Is(err, harnessagent.ErrMaxSteps) {
-			status = "max_steps"
-		} else {
-			status = "failed"
-			code, errorCode, hint = agentPromptFailure(err)
-		}
+	switch status {
+	case "interrupted":
+		code = 130
+	case "failed":
+		errorCode = harnessagent.ErrorCode(err)
+		code, hint = agentFailureExit(errorCode)
 	}
-	if appendErr := log.Append("turn_finished", loop.Turn, map[string]any{"outcome": status, "steps": result.Steps, "error_code": errorCode}); appendErr != nil {
-		fmt.Fprintln(stderr, "error: agent-session-write-failed")
-		return 1
-	}
-	if jsonOutput {
-		value := map[string]any{"schema_version": 1, "status": status, "session_id": log.ID, "model": model, "final_text": final, "steps": result.Steps, "tool_calls": map[string]int{"total": result.ToolCalls, "refused": result.Rejected, "failed": result.Failed}, "usage": result.Usage}
+	if options.json {
+		value := map[string]any{"schema_version": 1, "status": status, "session_id": agentSession.Log.ID, "model": agentSession.Loop.Model, "final_text": result.Text, "steps": result.Steps, "tool_calls": map[string]int{"total": result.ToolCalls, "refused": result.Rejected, "failed": result.Failed}, "usage": result.Usage}
 		if status == "failed" {
 			value["error"] = map[string]string{"code": errorCode, "message": safeAgentError(err), "hint": hint}
 		}
@@ -455,29 +393,24 @@ func runAgentPromptSession(args []string, stdout, stderr io.Writer, home string,
 		fmt.Fprintln(stdout)
 	}
 	if status == "failed" {
-		newCommandOutput(stdout, stderr, outputOptions{JSON: jsonOutput}).Error(errorCode, "error: "+safeAgentError(err), hint)
+		newCommandOutput(stdout, stderr, outputOptions{JSON: options.json}).Error(errorCode, "error: "+safeAgentError(err), hint)
 	}
 	return code
 }
 
-func agentPromptFailure(err error) (int, string, string) {
-	switch {
-	case conn.IsCategory(err, conn.UsageLimit):
-		return 6, "agent-usage-limit", "Manage usage: https://chatgpt.com/settings/usage"
-	case conn.IsCategory(err, conn.Unavailable):
-		return 6, "agent-service-unavailable", "Manage usage: https://chatgpt.com/settings/usage"
-	case conn.IsCategory(err, conn.Network):
-		return 6, "agent-network-error", ""
-	case conn.IsCategory(err, conn.LoginRequired):
-		return 4, "agent-login-required", "Run cerne agent login"
-	case conn.IsCategory(err, conn.NotEligible):
-		return 4, "agent-plan-not-eligible", ""
-	case strings.Contains(err.Error(), "agent-session-write-failed"):
-		return 1, "agent-session-write-failed", ""
-	case strings.Contains(err.Error(), "agent-stream-interrupted"):
-		return 6, "agent-stream-interrupted", ""
+// agentFailureExit gives the exit code and hint for an error code (contract of spec 035).
+func agentFailureExit(errorCode string) (int, string) {
+	switch errorCode {
+	case "agent-usage-limit", "agent-service-unavailable":
+		return 6, "Manage usage: https://chatgpt.com/settings/usage"
+	case "agent-network-error", "agent-stream-interrupted":
+		return 6, ""
+	case "agent-login-required":
+		return 4, "Run cerne agent login"
+	case "agent-plan-not-eligible":
+		return 4, ""
 	default:
-		return 1, "agent-model-failed", ""
+		return 1, ""
 	}
 }
 
@@ -486,7 +419,6 @@ func runAgentInteractive(stdout, stderr io.Writer, home, resumeID string) int {
 	signals, stopSignals := processSignals()
 	defer stopSignals()
 	approvedForSession := map[string]bool{}
-	readHashes := map[string]string{}
 	approve := func(name string, arguments []byte, cwd string) (string, string) {
 		if approvedForSession[name] {
 			return "approved_for_session", "user"
@@ -512,6 +444,20 @@ func runAgentInteractive(stdout, stderr io.Writer, home, resumeID string) int {
 			return "refused", "user"
 		}
 	}
+	var args []string
+	if resumeID != "" {
+		args = []string{"--resume", resumeID}
+	}
+	options, code := parseAgentOptions(args, stderr)
+	if code != 0 {
+		return code
+	}
+	var agentSession *harnessagent.Session
+	defer func() {
+		if agentSession != nil {
+			agentSession.Close()
+		}
+	}()
 	for {
 		if code := signals.ExitCode(); code != 0 {
 			return code
@@ -521,17 +467,20 @@ func runAgentInteractive(stdout, stderr io.Writer, home, resumeID string) int {
 			return 0
 		}
 		line := strings.TrimSpace(scanner.Text())
-		if line == "/exit" || line == "" {
-			if line == "/exit" {
-				return 0
-			}
+		if line == "/exit" {
+			return 0
+		}
+		if line == "" {
 			continue
 		}
-		args := []string{"--prompt", line}
-		if resumeID != "" {
-			args = append(args, "--resume", resumeID)
+		// The session opens with the first message, so an empty visit leaves no log behind.
+		if agentSession == nil {
+			if agentSession, code = openAgentSession(home, options, stdout, stderr, approve); code != 0 {
+				return code
+			}
 		}
-		if code := runAgentPromptSession(args, stdout, stderr, home, &resumeID, approve, readHashes, signals.Operation()); code != 0 {
+		options.prompt = line
+		if code := runAgentTurn(signals.Operation(), agentSession, options, stdout, stderr); code != 0 {
 			if code == 130 && signals.ExitCode() == 0 {
 				fmt.Fprintln(stderr, "Interrupted turn")
 				continue
@@ -547,18 +496,6 @@ var mustCWD = func() string {
 		return "."
 	}
 	return cwd
-}
-
-// agentNextTurn numbers the turn by the user messages already in the log, so resumed sessions keep counting.
-func agentNextTurn(path string) int {
-	events, _, _ := session.Read(path)
-	turn := 1
-	for _, event := range events {
-		if event.Type == "user_message" {
-			turn++
-		}
-	}
-	return turn
 }
 
 // agentContextWindow reads the model's window from the listing; 0 makes compaction use its conservative default.
