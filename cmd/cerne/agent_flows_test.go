@@ -184,3 +184,24 @@ func TestFlowConsoleAsksAPauseUntilTheAnswerIsValid(t *testing.T) {
 		t.Fatal("ended input still answered")
 	}
 }
+
+func TestFlowConsoleRedrawsInPlaceButNotOverAQuestion(t *testing.T) {
+	var out bytes.Buffer
+	console := newFlowConsole(&out)
+	console.ansi = true
+	b := board.Board{Goal: "g", Tasks: []board.Task{{ID: "look.1", Team: "looker", State: "running"}}}
+	console.draw(b)
+	lines := strings.Count(out.String(), "\n")
+	out.Reset()
+	b.Tasks[0].State = "completed"
+	console.draw(b)
+	if !strings.HasPrefix(out.String(), fmt.Sprintf("\x1b[%dA\x1b[J", lines)) || !strings.Contains(out.String(), "completed") {
+		t.Fatalf("redraw=%q", out.String())
+	}
+	out.Reset()
+	console.pending = make(chan string, 1)
+	console.draw(b)
+	if out.Len() != 0 {
+		t.Fatalf("drew over a question: %q", out.String())
+	}
+}

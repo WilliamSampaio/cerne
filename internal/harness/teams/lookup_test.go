@@ -43,6 +43,16 @@ func TestBuiltinTeamIsValid(t *testing.T) {
 	}
 }
 
+func TestBuiltinSingleTeamsCoverTheGenericFlow(t *testing.T) {
+	set := Load("", "", exists)
+	for name, want := range map[string][2]string{"explore": {"research", "explorer"}, "plan": {"planning", "planner"}, "review": {"review", "reviewer"}} {
+		team, ok := set.Find(name)
+		if !ok || team.Coordination != "single" || len(team.Capabilities) != 1 || team.Capabilities[0] != want[0] || team.Roles[0] != want[1] {
+			t.Errorf("%s=%+v", name, team)
+		}
+	}
+}
+
 func mustBuiltin(t *testing.T) []byte {
 	data, err := builtin.ReadFile("builtin/implement-review.yaml")
 	if err != nil {

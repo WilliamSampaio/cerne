@@ -70,7 +70,7 @@ func TestLoadRefusesLinksOutsideTheOrigin(t *testing.T) {
 }
 
 func TestBuiltinRolesMatchTheSpec(t *testing.T) {
-	want := map[string][2]string{"assistant": {"write", "default"}, "explorer": {"read", "small"}, "reviewer": {"run", "default"}}
+	want := map[string][2]string{"assistant": {"write", "default"}, "explorer": {"read", "small"}, "reviewer": {"run", "default"}, "planner": {"read", "large"}}
 	set := Load("", "")
 	for name, levels := range want {
 		role, ok := set.Find(name)
