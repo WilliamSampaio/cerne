@@ -9,6 +9,10 @@ All notable changes to Cerne are documented in this file. This project follows
 
 - Experimental `cerne agent`: ChatGPT login, model selection, interactive and one-task conversations,
   confined file and shell tools, session resume, workspace context, and structured JSON results.
+- `cerne agent` roles and subagents: Markdown roles from `.cerne/roles`, `~/.cerne/agent/roles` or the
+  built-in `assistant`, `explorer` and `reviewer`; `cerne agent roles`; `--role`; a `delegate` tool with
+  parallel subagents limited by depth, concurrency, steps and time; per-agent access and approvals; skills
+  loaded on demand; model classes with `cerne agent models --set SLUG --class small|default|large`.
 
 ### Changed
 

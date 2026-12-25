@@ -614,7 +614,27 @@ Reading files needs no approval. Editing and shell commands ask in a terminal: `
 approves that tool for the session, and Enter or `n` refuses. A task run with `--prompt` cannot ask; use
 `--allow edit,shell` to authorize those tools in advance. `--allow shell` permits shell commands that start
 in the working directory but can access other paths with your user permissions. Use it only for tasks you trust. `--max-steps N` limits model
-requests in a turn (1–200; default 50).
+requests in a turn for each agent (1–200; default 50).
+
+**Roles and subagents.** A role is a Markdown file with a short header: `description` (required), `access`
+(`read`, `run` or `write`; default `read`), `model` (`small`, `default` or `large`; default `default`) and
+`skills`, followed by the instructions. Cerne looks for roles in `.cerne/roles` (at the workspace root inside a
+Cerne workspace), then in `~/.cerne/agent/roles`, then among the built-in `assistant`, `explorer` and
+`reviewer`; the first match wins. `cerne agent roles [--json]` lists them and explains invalid files.
+`--role NAME` starts the session in a role (default `assistant`); tools above the role's access are not
+offered to the model.
+
+The agent can hand a task to a subagent with the `delegate` tool. The subagent sees only its role and the
+task, never more access than the role, the caller or the request allows, and returns a summary of at most
+8 KiB. Calls in one answer run in parallel. Approval questions show the role and level of the agent that
+asks; `a` allows a tool only for that agent, while `--allow` applies to all of them. Ctrl-C stops every
+agent. Limits per session: `--max-depth` (1–3, default 2), `--max-agents` working at once (1–16, default 4)
+and `--subagent-timeout` (1m–2h, default 15m). A resumed session keeps its role and limits and marks
+interrupted subagents without running them again.
+
+`cerne agent models --set SLUG --class small|default|large` binds a model to a class; without `--class` it
+binds `default`. Roles use their class's model, an unbound class uses `default`, and `--model` changes only
+the main agent.
 
 Credentials and session logs are private files in `~/.cerne/agent`; they are removed by `cerne uninstall`.
 Manage ChatGPT plan usage at https://chatgpt.com/settings/usage.

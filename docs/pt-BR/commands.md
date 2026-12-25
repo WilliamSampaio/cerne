@@ -617,7 +617,27 @@ Leituras não exigem aprovação. Para edição e shell no terminal, `y` aprova 
 na sessão e Enter ou `n` recusa. `--prompt` não faz perguntas; `--allow edit,shell` autoriza essas ferramentas
 antes da tarefa. `--allow shell` permite comandos de shell que começam na pasta de trabalho, mas podem acessar
 outros caminhos permitidos ao usuário: use apenas
-em tarefas confiáveis. `--max-steps N` limita as chamadas ao modelo por turno (1–200; padrão 50).
+em tarefas confiáveis. `--max-steps N` limita as chamadas ao modelo por turno, para cada agente (1–200; padrão 50).
+
+**Papéis e subagentes.** Um papel é um arquivo Markdown com um cabeçalho curto: `description` (obrigatório),
+`access` (`read`, `run` ou `write`; padrão `read`), `model` (`small`, `default` ou `large`; padrão `default`) e
+`skills`, seguido das instruções. O Cerne procura papéis em `.cerne/roles` (na raiz do workspace, dentro de um
+workspace Cerne), depois em `~/.cerne/agent/roles` e por fim entre os embutidos `assistant`, `explorer` e
+`reviewer`; vale o primeiro encontrado. `cerne agent roles [--json]` lista os papéis e explica os arquivos
+inválidos. `--role NOME` abre a sessão num papel (padrão `assistant`); ferramentas acima do acesso do papel
+não são oferecidas ao modelo.
+
+O agente pode entregar uma tarefa a um subagente com a ferramenta `delegate`. O subagente vê só o seu papel e
+a tarefa, nunca recebe mais acesso do que o papel, quem chamou ou o pedido permitem, e devolve um resumo de
+até 8 KiB. Chamadas na mesma resposta rodam em paralelo. As perguntas de aprovação mostram o papel e o nível
+de quem pede; `a` libera a ferramenta só para aquele agente, e `--allow` vale para todos. Ctrl-C para todos os
+agentes. Limites por sessão: `--max-depth` (1–3, padrão 2), `--max-agents` trabalhando ao mesmo tempo (1–16,
+padrão 4) e `--subagent-timeout` (1m–2h, padrão 15m). Uma sessão retomada mantém o papel e os limites e marca
+os subagentes interrompidos, sem executá-los de novo.
+
+`cerne agent models --set SLUG --class small|default|large` liga um modelo a uma classe; sem `--class`, liga
+`default`. Os papéis usam o modelo da sua classe, uma classe sem ligação usa `default`, e `--model` muda só o
+agente principal.
 
 Credenciais e sessões ficam em arquivos privados em `~/.cerne/agent` e são removidas por `cerne uninstall`.
 Gerencie o uso do plano em https://chatgpt.com/settings/usage.

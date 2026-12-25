@@ -625,7 +625,27 @@ Leer archivos no requiere aprobación. Para editar y ejecutar shell en la termin
 `a` permite la herramienta durante la sesión y Enter o `n` rechaza. `--prompt` no pregunta; usa
 `--allow edit,shell` para autorizar antes de ejecutar. `--allow shell` permite comandos de shell que empiezan
 en la carpeta de trabajo, pero pueden acceder a otras rutas permitidas al usuario: úsalo solo con tareas de confianza. `--max-steps N` limita las solicitudes
-al modelo por turno (1–200; predeterminado 50).
+al modelo por turno, para cada agente (1–200; predeterminado 50).
+
+**Roles y subagentes.** Un rol es un archivo Markdown con una cabecera corta: `description` (obligatorio),
+`access` (`read`, `run` o `write`; predeterminado `read`), `model` (`small`, `default` o `large`; predeterminado
+`default`) y `skills`, seguida de las instrucciones. Cerne busca roles en `.cerne/roles` (en la raíz del
+workspace, dentro de un workspace Cerne), luego en `~/.cerne/agent/roles` y por último entre los integrados
+`assistant`, `explorer` y `reviewer`; gana el primero encontrado. `cerne agent roles [--json]` los lista y
+explica los archivos inválidos. `--role NOMBRE` abre la sesión en un rol (predeterminado `assistant`); las
+herramientas por encima del acceso del rol no se ofrecen al modelo.
+
+El agente puede entregar una tarea a un subagente con la herramienta `delegate`. El subagente solo ve su rol y
+la tarea, nunca recibe más acceso del que permiten el rol, quien llama o la solicitud, y devuelve un resumen de
+hasta 8 KiB. Las llamadas de una misma respuesta se ejecutan en paralelo. Las preguntas de aprobación muestran
+el rol y el nivel de quien pide; `a` permite la herramienta solo para ese agente y `--allow` vale para todos.
+Ctrl-C detiene a todos los agentes. Límites por sesión: `--max-depth` (1–3, predeterminado 2), `--max-agents`
+trabajando a la vez (1–16, predeterminado 4) y `--subagent-timeout` (1m–2h, predeterminado 15m). Una sesión
+reanudada mantiene su rol y sus límites y marca los subagentes interrumpidos sin ejecutarlos de nuevo.
+
+`cerne agent models --set SLUG --class small|default|large` asocia un modelo a una clase; sin `--class`, asocia
+`default`. Los roles usan el modelo de su clase, una clase sin asociar usa `default` y `--model` cambia solo
+el agente principal.
 
 Las credenciales y sesiones se guardan en archivos privados en `~/.cerne/agent` y se eliminan con
 `cerne uninstall`. Gestiona el uso del plan en https://chatgpt.com/settings/usage.
