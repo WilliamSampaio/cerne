@@ -78,7 +78,12 @@ func TestScriptTeamPassesEachStepOnAndRetriesAnInvalidDelivery(t *testing.T) {
 		t.Error("the step went on after delivering")
 		return done("")
 	})
+	var notices []string
+	r.Notice = func(message string) { notices = append(notices, message) }
 	result, err := r.RunTeam(t.Context(), team, task, "")
+	if want := "[a2 · reviewer · level 1] step 2 of 2 completed"; len(notices) != 4 || notices[3] != want {
+		t.Errorf("notices=%q", notices)
+	}
 	if err != nil || result.Delivery.Status != "completed" || result.Attempts != 2 {
 		t.Fatalf("%+v %v", result, err)
 	}

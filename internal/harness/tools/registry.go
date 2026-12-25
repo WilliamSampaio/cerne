@@ -118,7 +118,15 @@ func (r *Registry) ExecuteApproved(ctx context.Context, name string, args []byte
 		if err := EditFile(r.Root, stringValue(input, "path"), oldText, newText, hash); err != nil {
 			return "", err
 		}
-		delete(r.ReadHashes, path)
+		// The agent knows what it just wrote, so it may edit again without reading (a change by anyone else still fails).
+		if data, err := os.ReadFile(path); err == nil {
+			if r.ReadHashes == nil {
+				r.ReadHashes = map[string]string{}
+			}
+			r.ReadHashes[path] = FileHash(data)
+		} else {
+			delete(r.ReadHashes, path)
+		}
 		if !read {
 			return "created " + stringValue(input, "path"), nil
 		}

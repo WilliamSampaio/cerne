@@ -48,6 +48,16 @@ func TestRegistryEditRequiresLastReadAndDetectsChanges(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(root, "created.txt")); err != nil {
 		t.Fatal(err)
 	}
+	// After its own edit the agent may edit again without reading; a change by someone else still fails.
+	if out, err := registry.Execute("edit_file", []byte(`{"path":"created.txt","old_text":"created","new_text":"again"}`)); err != nil || out != "edited created.txt" {
+		t.Fatalf("second edit out=%q err=%v", out, err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "created.txt"), []byte("outside"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := registry.Execute("edit_file", []byte(`{"path":"created.txt","old_text":"outside","new_text":"x"}`)); err == nil {
+		t.Fatal("edit after an outside change succeeded")
+	}
 }
 
 func TestRegistryShellUsesTurnCancellation(t *testing.T) {

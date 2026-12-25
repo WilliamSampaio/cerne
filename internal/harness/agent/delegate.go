@@ -118,6 +118,13 @@ func (r *Runtime) runSubagent(ctx context.Context, parent Agent, role roles.Role
 	if err := loop.Log.Append("subagent_started", 0, started); err != nil {
 		return subagentRun{agent: child, err: fmt.Errorf("%w: %w", ErrSessionWrite, err)}
 	}
+	label := fmt.Sprintf("[%s · %s · level %d]", child.ID, role.Name, child.Depth)
+	if in.step > 0 {
+		label += fmt.Sprintf(" step %d of %d", in.step, len(in.team.team.Steps))
+	}
+	if r.Notice != nil {
+		r.Notice(label + " started")
+	}
 	runCtx, cancel := context.WithTimeout(ctx, time.Duration(r.Limits.SubagentTimeoutS)*time.Second)
 	defer cancel()
 	result, err := loop.Run(runCtx, task)
@@ -139,6 +146,9 @@ func (r *Runtime) runSubagent(ctx context.Context, parent Agent, role roles.Role
 	}
 	if err := loop.Log.Append("subagent_finished", 0, finished); err != nil {
 		return subagentRun{agent: child, err: fmt.Errorf("%w: %w", ErrSessionWrite, err)}
+	}
+	if r.Notice != nil {
+		r.Notice(label + " " + status)
 	}
 	r.mu.Lock()
 	r.subagents.total++

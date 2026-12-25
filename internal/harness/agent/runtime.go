@@ -55,6 +55,8 @@ type Runtime struct {
 	Limits        Limits
 	Scheduler     *Scheduler
 	Warn          func(string)
+	// Notice, when set, hears when a subagent starts and ends, so a person sees the work go on.
+	Notice func(string)
 	// SubagentsBefore is how many subagents a resumed session already created, so new ids do not repeat.
 	SubagentsBefore int
 

@@ -527,6 +527,7 @@ func openAgentSession(home string, options agentOptions, stdout, stderr io.Write
 	}
 	if !options.json {
 		loop.OnText = func(delta string) error { _, err := io.WriteString(stdout, delta); return err }
+		runtime.Notice = func(message string) { fmt.Fprintln(stderr, message) }
 	}
 	return &agentRun{session: &harnessagent.Session{Loop: loop, Log: log}, runtime: runtime, role: role.Name, team: team}, 0
 }
