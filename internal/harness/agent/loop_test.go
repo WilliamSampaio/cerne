@@ -19,10 +19,19 @@ func TestLoopRepeatsUntilNoToolCalls(t *testing.T) {
 }
 
 func TestLoopIncompleteRejectsCalls(t *testing.T) {
-	model := fake.New(nil, []fake.Step{{Events: []conn.Event{{Type: conn.ToolCallDone, CallID: "x", Name: "shell"}, {Type: conn.Final, Status: conn.Incomplete}}}})
-	loop := Loop{Connection: model, Model: "test", MaxSteps: 1, Execute: func(string, []byte) (string, error) { t.Fatal("tool executed"); return "", nil }}
+	model := fake.New(nil, []fake.Step{
+		{Events: []conn.Event{{Type: conn.ToolCallDone, CallID: "x", Name: "shell"}, {Type: conn.Final, Status: conn.Incomplete}}},
+		{Check: func(request conn.Request) error {
+			last := request.Items[len(request.Items)-1]
+			if last.Type != conn.ToolResult || !last.IsError || last.Output != "rejected" {
+				t.Errorf("items=%#v", request.Items)
+			}
+			return nil
+		}, Events: []conn.Event{{Type: conn.Final, Status: conn.Completed}}},
+	})
+	loop := Loop{Connection: model, Model: "test", MaxSteps: 2, Execute: func(string, []byte) (string, error) { t.Fatal("tool executed"); return "", nil }}
 	result, err := loop.Run(t.Context(), "hi")
-	if err != nil || result.Rejected != 1 {
+	if err != nil || result.Rejected != 1 || result.Steps != 2 || len(model.Requests()) != 2 {
 		t.Fatalf("%#v %v", result, err)
 	}
 }

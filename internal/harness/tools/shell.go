@@ -49,17 +49,31 @@ func safeEnvironment() []string {
 	return out
 }
 
-type limitedOutput struct{ data []byte }
+type limitedOutput struct {
+	data  []byte
+	total int
+}
 
 func (o *limitedOutput) Write(data []byte) (int, error) {
 	const max = 32 << 10
-	if len(o.data) < max {
-		n := max - len(o.data)
-		if n > len(data) {
-			n = len(data)
-		}
-		o.data = append(o.data, data[:n]...)
+	const marker = "\n[output truncated]\n"
+	n := len(data)
+	o.total += n
+	if o.total <= max {
+		o.data = append(o.data, data...)
+		return n, nil
 	}
-	return len(data), nil
+	const head = (max - len(marker)) / 2
+	const tail = max - len(marker) - head
+	combined := append(o.data, data...)
+	o.data = append(append([]byte(nil), combined[:head]...), combined[len(combined)-tail:]...)
+	return n, nil
 }
-func (o *limitedOutput) String() string { return string(o.data) }
+func (o *limitedOutput) String() string {
+	if o.total <= 32<<10 {
+		return string(o.data)
+	}
+	const marker = "\n[output truncated]\n"
+	const head = ((32 << 10) - len(marker)) / 2
+	return string(o.data[:head]) + marker + string(o.data[head:])
+}

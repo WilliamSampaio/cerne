@@ -90,10 +90,21 @@ func (l Loop) Run(ctx context.Context, user string) (Result, error) {
 				for _, call := range calls {
 					ids = append(ids, call.CallID)
 				}
-				_ = l.Log.Append("tool_calls_rejected", l.Turn, map[string]any{"call_ids": ids, "reason": "incomplete_response"})
+				if err := l.Log.Append("tool_calls_rejected", l.Turn, map[string]any{"call_ids": ids, "reason": "incomplete_response"}); err != nil {
+					return result, fmt.Errorf("agent-session-write-failed: %w", err)
+				}
 			}
 			result.Rejected += len(calls)
-			return result, nil
+			if len(calls) == 0 {
+				return result, nil
+			}
+			if deltas.Len() > 0 {
+				items = append(items, conn.Item{Type: conn.AssistantText, Text: deltas.String()})
+			}
+			for _, call := range calls {
+				items = append(items, conn.Item{Type: conn.ToolResult, CallID: call.CallID, Output: "rejected", IsError: true})
+			}
+			continue
 		}
 		if final.Status == conn.Failed {
 			return result, fmt.Errorf("agent-model-failed: %s", final.ErrorCode)
