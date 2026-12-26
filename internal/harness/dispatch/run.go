@@ -37,6 +37,8 @@ type Runner struct {
 	// Ask asks the person to decide a pause; nil without a terminal, so the flow ends paused. It returns false when
 	// the question was cancelled.
 	Ask func(b board.Board) (board.Decision, bool)
+	// CEO, when set, sees a pause before the person and may settle it (spec 039, FR-021); false hands it on.
+	CEO func(ctx context.Context, b board.Board) (board.Decision, bool)
 	// OnChange hears every change of the board, to draw it.
 	OnChange func(board.Board)
 	// Stop, when it receives, stops the flow and cancels the running tasks (/stop).
@@ -114,6 +116,12 @@ func (r *Runner) Run(ctx context.Context) (board.Board, error) {
 		running := b.Running()
 		if b.Pause != nil && len(running) == 0 {
 			decision, ok := r.flagDecision(b)
+			if !ok && r.CEO != nil {
+				decision, ok = r.CEO(ctx, b)
+				if ctx.Err() != nil {
+					return b, ctx.Err()
+				}
+			}
 			if !ok {
 				if r.Ask == nil {
 					return b, nil
@@ -288,6 +296,9 @@ func (r *Runner) decide(b board.Board, decision board.Decision) error {
 	if decision.Value != "" {
 		data["value"] = decision.Value
 	}
+	if decision.DecisionID != "" {
+		data["decision_id"] = decision.DecisionID
+	}
 	if err := r.add("flow_decision", data); err != nil {
 		return err
 	}
@@ -306,7 +317,11 @@ func (r *Runner) decide(b board.Board, decision board.Decision) error {
 		inputs := slices.Clone(task.Inputs)
 		reason := "retry"
 		if decision.Choice == "answer" {
-			inputs, reason = append(inputs, "Answer from the person: "+decision.Value), "answer"
+			from := "the person"
+			if decision.Source == "ceo" {
+				from = "the CEO"
+			}
+			inputs, reason = append(inputs, "Answer from "+from+": "+decision.Value), "answer"
 		}
 		return r.add("task_created", map[string]any{"task_id": board.TaskID(task.Step, task.Attempt+1), "step": task.Step, "attempt": task.Attempt + 1, "team": task.Team, "inputs": nonNil(inputs), "reason": reason})
 	}

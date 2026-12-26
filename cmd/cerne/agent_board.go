@@ -126,6 +126,9 @@ func runAgentFlow(home string, options agentOptions, stdout, stderr io.Writer) i
 	if terminal {
 		runner.Ask = console.decide(ctx)
 	}
+	if run.ceo != nil { // a flow the CEO proposed: it sees failed_twice and blocked first (spec 039, FR-021)
+		runner.CEO = run.ceo.consult(stderr, options.json)
+	}
 	final, err := runner.Run(ctx)
 	console.close()
 	status := final.Finished

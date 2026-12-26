@@ -145,3 +145,57 @@ func TestCEOResearchRoundsAndUnknownIDs(t *testing.T) {
 		}
 	}
 }
+
+// TestCEORetriesAFailedStepOnceThenThePersonDecides: FR-021 on a flow the CEO proposed.
+func TestCEORetriesAFailedStepOnceThenThePersonDecides(t *testing.T) {
+	home := promptTestSetup(t, nil)
+	flowProject(t, strings.Replace(twoStepFlow, "    approval: user\n", "", 1))
+	var mu sync.Mutex
+	consulted, looks := 0, 0
+	agentConnection = func(string) conn.Connection {
+		return fake.Func(func(_ context.Context, request conn.Request) ([]conn.Event, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			role := strings.SplitN(strings.SplitN(request.Instructions, "as the ", 2)[1], " role", 2)[0]
+			first := request.Items[0].Text
+			switch {
+			case role == "ceo" && strings.Contains(first, "paused: failed_twice"):
+				if len(toolResults(request)) > 0 {
+					return []conn.Event{{Type: conn.TextDelta, Text: "retried"}, {Type: conn.Final, Status: conn.Completed}}, nil
+				}
+				consulted++
+				return callEvents("decide", map[string]any{"question": "retry look?", "choice": "retry", "reason": "a flaky read", "task_id": "look.2"}), nil
+			case role == "ceo":
+				return callEvents("propose", map[string]any{"mode": "flow", "flow": map[string]string{"name": "two"}, "goal": "check the thing", "criteria": []string{"verdict"}, "reason": "two stages"}), nil
+			case role == "explorer":
+				looks++
+				return callEvents("deliver", map[string]any{"status": "failed", "summary": "could not read", "artifacts": []string{}, "evidence": []string{}, "open_items": []string{}}), nil
+			}
+			return []conn.Event{{Type: conn.TextDelta, Text: "?"}, {Type: conn.Final, Status: conn.Completed}}, nil
+		})
+	}
+	code, stdout, stderr := ceoRun(t, home, "--prompt", "check the thing", "--model", "m", "--json")
+	var paused struct {
+		SessionID string `json:"session_id"`
+	}
+	if code != 2 || json.Unmarshal([]byte(stdout), &paused) != nil {
+		t.Fatalf("%d %s %s", code, stdout, stderr)
+	}
+	code, stdout, stderr = ceoRun(t, home, "--resume", paused.SessionID, "--approve-plan", "--json")
+	if code != 2 || !strings.Contains(stdout, `"failed_twice"`) {
+		t.Fatalf("the second failed_twice goes to the person: %d %s %s", code, stdout, stderr)
+	}
+	if consulted != 1 || looks < 3 {
+		t.Fatalf("consulted=%d looks=%d", consulted, looks)
+	}
+	events, _, _ := session.Read(filepath.Join(home, ".cerne", "agent", "sessions", paused.SessionID+".jsonl"))
+	found := false
+	for _, event := range events {
+		if event.Type == "flow_decision" && strings.Contains(string(event.Data), `"source":"ceo"`) && strings.Contains(string(event.Data), `"decision_id":"dec-1"`) {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("no flow_decision from the CEO with its decision id")
+	}
+}

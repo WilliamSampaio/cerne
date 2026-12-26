@@ -116,7 +116,7 @@ func (r *Runtime) Prepare(agent Agent, role roles.Role, model string) Loop {
 	offered := registry.Definitions()
 	// Team members never delegate; a leader delegates only to its team's roles (spec 037, FR-015a).
 	extra := r.Extra
-	if agent.ID != "main" || agent.team != nil {
+	if agent.Depth > 0 || agent.team != nil { // the main agent, or the CEO consulted on a flow pause
 		extra = nil
 	}
 	if extra != nil {

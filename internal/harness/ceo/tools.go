@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/board"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn"
 )
 
@@ -121,5 +122,31 @@ func ParseDecision(raw []byte, known func(string) bool) (Decision, error) {
 var (
 	AskResearchDefinition = conn.Tool{Name: AskResearchTool, Description: "Ask Research to find facts with sources about one question, in the project and on the web. Returns a dossier with an id. Up to 2 rounds before you decide.", Schema: json.RawMessage(`{"type":"object","properties":{"question":{"type":"string"},"hypothesis":{"type":"string","description":"optional: what you expect, for Research to confirm or refute"}},"required":["question"]}`)}
 	AskCouncilDefinition  = conn.Tool{Name: AskCouncilTool, Description: "Ask the Council (pragmatist, skeptic, user-advocate) for their recommendations on a decision, with a dossier id. Returns one opinion per member, each with an id.", Schema: json.RawMessage(`{"type":"object","properties":{"question":{"type":"string"},"dossier":{"type":"string","description":"a dossier id from ask_research"},"options":{"type":"array","items":{"type":"string"},"description":"up to 5 options to weigh"}},"required":["question"]}`)}
-	DecideDefinition      = conn.Tool{Name: DecideTool, Description: "Record a decision with the dossier and opinions behind it and the divergences you weighed. Returns the decision id; cite it in propose's decisions.", Schema: json.RawMessage(`{"type":"object","properties":{"question":{"type":"string"},"dossier":{"type":"string"},"opinions":{"type":"array","items":{"type":"string"}},"choice":{"type":"string"},"reason":{"type":"string"},"divergences":{"type":"array","items":{"type":"string"}}},"required":["question","choice","reason"]}`)}
+	DecideDefinition      = conn.Tool{Name: DecideTool, Description: "Record a decision with the dossier and opinions behind it and the divergences you weighed. Returns the decision id; cite it in propose's decisions.", Schema: json.RawMessage(`{"type":"object","properties":{"question":{"type":"string"},"dossier":{"type":"string"},"opinions":{"type":"array","items":{"type":"string"}},"choice":{"type":"string"},"reason":{"type":"string"},"divergences":{"type":"array","items":{"type":"string"}},"task_id":{"type":"string","description":"only for a paused flow task"},"input":{"type":"string","description":"with choice answer: the information the blocked task needs"}},"required":["question","choice","reason"]}`)}
 )
+
+// ceoChoice is what the CEO may choose alone on each pause (FR-021).
+var ceoChoice = map[string]string{"failed_twice": "retry", "blocked": "answer"}
+
+// Allowed tells whether the CEO may settle a flow pause alone (FR-021, contracts/ceo.md "Quem decide"): retry after
+// failed_twice and answer a blocked task, each once per step in the whole flow. Anything else goes to the person.
+func Allowed(b board.Board, reason, choice, taskID string) bool {
+	if b.Pause == nil || b.Pause.Reason != reason || b.Pause.TaskID != taskID || ceoChoice[reason] == "" || ceoChoice[reason] != choice {
+		return false
+	}
+	task := b.Task(taskID)
+	if task == nil {
+		return false
+	}
+	for _, earlier := range b.Decisions {
+		if done := b.Task(earlier.TaskID); earlier.Source == "ceo" && earlier.Choice == choice && done != nil && done.Step == task.Step {
+			return false
+		}
+	}
+	return true
+}
+
+// MayDecide tells whether a pause is one the CEO may still settle alone.
+func MayDecide(b board.Board) bool {
+	return b.Pause != nil && Allowed(b, b.Pause.Reason, ceoChoice[b.Pause.Reason], b.Pause.TaskID)
+}

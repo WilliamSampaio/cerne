@@ -39,6 +39,8 @@ type Decision struct {
 	Source string `json:"source"`
 	TaskID string `json:"task_id,omitempty"`
 	Value  string `json:"value,omitempty"` // the new budget, or the answer to a blocked task
+	// DecisionID is the CEO's decision_recorded behind it, when Source is ceo (spec 039).
+	DecisionID string `json:"decision_id,omitempty"`
 }
 
 // Board is the flow's state as the log tells it.
