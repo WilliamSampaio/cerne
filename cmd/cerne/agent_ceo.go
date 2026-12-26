@@ -19,6 +19,7 @@ import (
 
 // ceoState is the CEO's side of a session (spec 039): the catalog it proposes from and whether this turn proposed.
 type ceoState struct {
+	runtime  *harnessagent.Runtime
 	catalog  ceo.Catalog
 	log      func() *session.Log
 	proposed bool
@@ -35,13 +36,21 @@ type pendingProposal struct {
 
 func newCEOState(runtime *harnessagent.Runtime, home string, budget int) *ceoState {
 	bindings, _ := flows.ReadBindings(agentBindingsPath(home))
-	state := &ceoState{catalog: ceo.Catalog{Teams: runtime.Teams, Flows: flows.Load(runtime.WorkRoot, filepath.Join(openai.NewStore(home).Root, "flows")), Bindings: bindings, Budget: budget},
+	state := &ceoState{runtime: runtime, catalog: ceo.Catalog{Teams: runtime.Teams, Flows: flows.Load(runtime.WorkRoot, filepath.Join(openai.NewStore(home).Root, "flows")), Bindings: bindings, Budget: budget},
 		log: func() *session.Log { return runtime.Log }}
-	runtime.Extra = &harnessagent.ExtraTools{Tools: []conn.Tool{ceo.ProposeDefinition}, Execute: state.execute, Done: func() bool { return state.proposed }}
+	runtime.Extra = &harnessagent.ExtraTools{Tools: []conn.Tool{ceo.ProposeDefinition, ceo.AskResearchDefinition, ceo.AskCouncilDefinition, ceo.DecideDefinition}, Execute: state.execute, Done: func() bool { return state.proposed }}
 	return state
 }
 
-func (s *ceoState) execute(_ context.Context, name string, arguments []byte) (string, error) {
+func (s *ceoState) execute(ctx context.Context, name string, arguments []byte) (string, error) {
+	switch name {
+	case ceo.AskResearchTool:
+		return s.askResearch(ctx, arguments)
+	case ceo.AskCouncilTool:
+		return s.askCouncil(ctx, arguments)
+	case ceo.DecideTool:
+		return s.decide(arguments)
+	}
 	p, flow, err := ceo.Validate(arguments, s.catalog)
 	if err != nil {
 		return "", err
@@ -49,6 +58,11 @@ func (s *ceoState) execute(_ context.Context, name string, arguments []byte) (st
 	events, _, err := session.Read(s.log().Path)
 	if err != nil {
 		return "", err
+	}
+	for _, id := range p.Decisions {
+		if !hasID(events, "decision_recorded", "decision_id", id) {
+			return "", fmt.Errorf("proposal-invalid: no decision %s in this session; record it with decide first", id)
+		}
 	}
 	count, revision := 0, 1
 	if last, ok := lastProposal(events); ok {

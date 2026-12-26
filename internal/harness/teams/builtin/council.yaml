@@ -1,0 +1,4 @@
+description: Three views on a decision, for the CEO only; each member gives its own recommendation.
+capabilities: [council]
+coordination: panel
+roles: [pragmatist, skeptic, user-advocate]

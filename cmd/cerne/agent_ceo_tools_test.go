@@ -1,0 +1,142 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn/fake"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/session"
+)
+
+func callEvents(name string, arguments any) []conn.Event {
+	data, _ := json.Marshal(arguments)
+	return []conn.Event{{Type: conn.ToolCallDone, CallID: name, Name: name, Arguments: data}, {Type: conn.Final, Status: conn.Completed, Usage: conn.Usage{InputTokens: 10, OutputTokens: 2}}}
+}
+
+func deliverWith(key string, value any) []conn.Event {
+	return callEvents("deliver", map[string]any{"status": "completed", "summary": "done", "artifacts": []string{}, "evidence": []string{}, "open_items": []string{}, key: value})
+}
+
+func toolResults(request conn.Request) []string {
+	var out []string
+	for _, item := range request.Items {
+		if item.Type == conn.ToolResult {
+			out = append(out, item.Output)
+		}
+	}
+	return out
+}
+
+// TestCEOResearchesAsksTheCouncilDecidesAndProposes walks the decision path of spec 039 with a fake model per role.
+func TestCEOResearchesAsksTheCouncilDecidesAndProposes(t *testing.T) {
+	home := promptTestSetup(t, nil)
+	var mu sync.Mutex
+	var failures []string
+	fail := func(format string) { mu.Lock(); failures = append(failures, format); mu.Unlock() }
+	agentConnection = func(string) conn.Connection {
+		return fake.Func(func(_ context.Context, request conn.Request) ([]conn.Event, error) {
+			role := strings.SplitN(strings.SplitN(request.Instructions, "as the ", 2)[1], " role", 2)[0]
+			results := toolResults(request)
+			switch role {
+			case "ceo":
+				switch len(results) {
+				case 0:
+					return callEvents("ask_research", map[string]string{"question": "which database?"}), nil
+				case 1:
+					if !strings.Contains(results[0], `"dossier_id":"dos-1"`) || !strings.Contains(results[0], "sqlite is small") {
+						fail("research result: " + results[0])
+					}
+					return callEvents("ask_council", map[string]string{"question": "which database?", "dossier": "dos-1"}), nil
+				case 2:
+					if !strings.Contains(results[1], `"opinion_id":"op-1-skeptic"`) || strings.Count(results[1], `"status":"completed"`) != 3 {
+						fail("council result: " + results[1])
+					}
+					return callEvents("decide", map[string]any{"question": "which database?", "dossier": "dos-1", "opinions": []string{"op-1-skeptic"}, "choice": "sqlite", "reason": "small and enough"}), nil
+				case 3:
+					if !strings.Contains(results[2], "dec-1") {
+						fail("decide result: " + results[2])
+					}
+					return callEvents("propose", map[string]any{"mode": "team", "team": "implement-review", "goal": "use sqlite", "criteria": []string{"tests pass"}, "reason": "decided in dec-1", "decisions": []string{"dec-1"}}), nil
+				}
+			case "researcher":
+				if !slices.ContainsFunc(request.Tools, func(tool conn.Tool) bool { return tool.Name == "web_fetch" }) {
+					fail("researcher has no web_fetch")
+				}
+				if len(results) == 0 { // a fact without a source is refused and goes back to Research
+					return deliverWith("dossier", map[string]any{"question": "which database?", "facts": []map[string]any{{"claim": "sqlite is small"}}}), nil
+				}
+				if !strings.Contains(results[0], "needs a claim and at least one source") {
+					fail("dossier rejection: " + results[0])
+				}
+				return deliverWith("dossier", map[string]any{"question": "which database?", "facts": []map[string]any{{"claim": "sqlite is small", "sources": []string{"https://sqlite.org"}}}, "against": []any{}, "gaps": []string{}, "sources": []any{}}), nil
+			case "pragmatist", "skeptic", "user-advocate":
+				if !strings.Contains(request.Items[0].Text, "sqlite is small") {
+					fail(role + " did not get the dossier")
+				}
+				return deliverWith("opinion", map[string]any{"recommendation": "sqlite", "risks": []string{}, "assumptions": []string{}, "question": nil}), nil
+			}
+			fail("unexpected request from " + role)
+			return []conn.Event{{Type: conn.TextDelta, Text: "?"}, {Type: conn.Final, Status: conn.Completed}}, nil
+		})
+	}
+	useAgentCWD(t, t.TempDir())
+	code, stdout, stderr := ceoRun(t, home, "--prompt", "pick a database and use it", "--model", "m", "--json")
+	if code != 2 || !strings.Contains(stdout, `"plan_approval"`) {
+		t.Fatalf("%d %s %s", code, stdout, stderr)
+	}
+	if len(failures) > 0 {
+		t.Fatal(strings.Join(failures, "\n"))
+	}
+	var result struct {
+		SessionID string `json:"session_id"`
+	}
+	_ = json.Unmarshal([]byte(stdout), &result)
+	events, _, _ := session.Read(filepath.Join(home, ".cerne", "agent", "sessions", result.SessionID+".jsonl"))
+	var kinds []string
+	for _, event := range events {
+		if strings.HasPrefix(event.Type, "research_") || strings.HasPrefix(event.Type, "council_") || event.Type == "decision_recorded" || event.Type == "proposal" {
+			kinds = append(kinds, event.Type)
+		}
+	}
+	if got := strings.Join(kinds, ","); got != "research_started,research_finished,council_started,council_finished,decision_recorded,proposal" {
+		t.Fatal(got)
+	}
+}
+
+func TestCEOResearchRoundsAndUnknownIDs(t *testing.T) {
+	home := promptTestSetup(t, nil)
+	var last string
+	agentConnection = func(string) conn.Connection {
+		return fake.Func(func(_ context.Context, request conn.Request) ([]conn.Event, error) {
+			results := toolResults(request)
+			if !strings.Contains(request.Instructions, "as the ceo role") {
+				return deliverWith("dossier", map[string]any{"question": "q", "facts": []any{}}), nil
+			}
+			switch len(results) {
+			case 0, 1, 2:
+				return callEvents("ask_research", map[string]string{"question": "q"}), nil
+			case 3:
+				return callEvents("decide", map[string]any{"question": "q", "dossier": "dos-9", "choice": "c", "reason": "r"}), nil
+			case 4:
+				return callEvents("propose", map[string]any{"mode": "team", "team": "council", "goal": "g", "criteria": []string{"c"}, "reason": "r"}), nil
+			}
+			last = strings.Join(results[2:], "\n")
+			return []conn.Event{{Type: conn.TextDelta, Text: "ok"}, {Type: conn.Final, Status: conn.Completed}}, nil
+		})
+	}
+	useAgentCWD(t, t.TempDir())
+	if code, stdout, stderr := ceoRun(t, home, "--prompt", "q", "--model", "m", "--json"); code != 0 {
+		t.Fatalf("%d %s %s", code, stdout, stderr)
+	}
+	for _, want := range []string{"research-rounds-exceeded", "no dossier or opinion dos-9", "team council is the CEO's own"} {
+		if !strings.Contains(last, want) {
+			t.Errorf("missing %q in:\n%s", want, last)
+		}
+	}
+}

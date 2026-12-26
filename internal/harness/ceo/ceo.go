@@ -79,8 +79,12 @@ func Validate(raw []byte, c Catalog) (Proposal, flows.Flow, error) {
 		if p.Flow != nil || len(p.Bindings) > 0 {
 			return fail("mode team takes team, not flow or bindings")
 		}
-		if _, ok := c.Teams.Find(p.Team); !ok {
+		team, ok := c.Teams.Find(p.Team)
+		if !ok {
 			return fail("no team named %q; choose one from the catalog", p.Team)
+		}
+		if reservedTeam(team) {
+			return fail("team %s is the CEO's own; use ask_council", p.Team)
 		}
 		return p, flows.Flow{}, nil
 	case "flow":
@@ -137,6 +141,16 @@ func (p Proposal) flow(c Catalog) (flows.Flow, error) {
 	return flow, nil
 }
 
+// reservedTeam tells a team only the CEO uses, such as the Council.
+func reservedTeam(team teams.Team) bool {
+	for _, capability := range team.Capabilities {
+		if reserved[capability] {
+			return true
+		}
+	}
+	return false
+}
+
 func merge(saved, extra map[string]string) map[string]string {
 	out := map[string]string{}
 	for k, v := range saved {
@@ -162,6 +176,9 @@ func Summary(c Catalog) string {
 	var b strings.Builder
 	b.WriteString("\n\n## Catalog\n\nTeams (name: capabilities — description):\n")
 	for _, team := range c.Teams.Teams {
+		if reservedTeam(team) {
+			continue
+		}
 		fmt.Fprintf(&b, "- %s: %s — %s\n", team.Name, strings.Join(team.Capabilities, ", "), team.Description)
 	}
 	b.WriteString("\nFlows (name version — when to use; steps as id(capability)):\n")

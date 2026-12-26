@@ -43,3 +43,27 @@ func TestValidateDelivery(t *testing.T) {
 		t.Fatalf("blocked needs no evidence: %v", problems)
 	}
 }
+
+func TestValidateKind(t *testing.T) {
+	fact := []Claim{{Claim: "x is fast", Sources: []string{"https://example.com"}}}
+	good := Delivery{Status: "completed", Dossier: &Dossier{Question: "q", Facts: fact}}
+	if problems := ValidateKind(good, "dossier"); len(problems) != 0 {
+		t.Fatal(problems)
+	}
+	cases := map[string]Delivery{
+		"missing":        {Status: "completed"},
+		"no source":      {Status: "completed", Dossier: &Dossier{Question: "q", Facts: []Claim{{Claim: "x"}}}},
+		"recommendation": {Status: "completed", Dossier: &Dossier{Question: "q", Facts: fact, Recommendation: []byte(`"use x"`)}},
+	}
+	for name, delivery := range cases {
+		if len(ValidateKind(delivery, "dossier")) == 0 {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	if len(ValidateKind(Delivery{Status: "completed", Opinion: &Opinion{}}, "opinion")) == 0 {
+		t.Error("opinion without recommendation accepted")
+	}
+	if len(ValidateKind(Delivery{Status: "blocked"}, "opinion")) != 0 || len(ValidateKind(Delivery{Status: "completed"}, "")) != 0 {
+		t.Error("only completed deliveries of a kind carry it")
+	}
+}

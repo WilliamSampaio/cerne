@@ -60,8 +60,9 @@ Usage:
 Without --role, --team or --flow you talk with the CEO: it answers, or proposes a team or a flow for you to approve
 ([a] approve, [e] adjust, [r] reject). A team that only reads starts at once. Without a terminal a proposal pauses
 the session (exit 2); approve it with --resume ID --approve-plan. --role assistant keeps the single agent.
-Roles come from .cerne/roles, ~/.cerne/agent/roles or the built-in assistant, explorer and reviewer.
-Teams come from .cerne/teams, ~/.cerne/agent/teams or the built-in explore, plan, implement-review and review.
+Roles come from .cerne/roles, ~/.cerne/agent/roles or the built-in ones (cerne agent roles lists them).
+Teams come from .cerne/teams, ~/.cerne/agent/teams or the built-in explore, plan, implement-review, review
+and council (the CEO's own, through ask_council).
 Flows come from .cerne/flows, ~/.cerne/agent/flows or the built-in generic.
 Limits: --max-depth 1-3 (default 2), --max-agents 1-16 (default 4), --subagent-timeout 1m-2h (default 15m),
 --max-steps 1-200 per agent (default 50).
@@ -95,8 +96,9 @@ Uso:
 Sem --role, --team ou --flow você conversa com o CEO: ele responde, ou propõe uma equipe ou um fluxo para você aprovar
 ([a] aprovar, [e] ajustar, [r] recusar). Uma equipe que só lê começa direto. Sem terminal, a proposta pausa a sessão
 (código 2); aprove com --resume ID --approve-plan. --role assistant mantém o agente único.
-Papéis vêm de .cerne/roles, ~/.cerne/agent/roles ou dos embutidos assistant, explorer e reviewer.
-Equipes vêm de .cerne/teams, ~/.cerne/agent/teams ou das embutidas explore, plan, implement-review e review.
+Papéis vêm de .cerne/roles, ~/.cerne/agent/roles ou dos embutidos (cerne agent roles lista todos).
+Equipes vêm de .cerne/teams, ~/.cerne/agent/teams ou das embutidas explore, plan, implement-review, review
+e council (só do CEO, por ask_council).
 Fluxos vêm de .cerne/flows, ~/.cerne/agent/flows ou do embutido generic.
 Limites: --max-depth 1-3 (padrão 2), --max-agents 1-16 (padrão 4), --subagent-timeout 1m-2h (padrão 15m),
 --max-steps 1-200 por agente (padrão 50).

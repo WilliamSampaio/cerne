@@ -37,7 +37,7 @@ func TestCEOAnswersInTextWithReadOnlyTools(t *testing.T) {
 	if code != 0 || !strings.Contains(stdout, `"mode":"answer"`) || !strings.Contains(stdout, `"role":"ceo"`) {
 		t.Fatalf("%d %s %s", code, stdout, stderr)
 	}
-	if got := strings.Join(tools, ","); got != "read_file,list_files,search,propose" {
+	if got := strings.Join(tools, ","); got != "read_file,list_files,search,propose,ask_research,ask_council,decide" {
 		t.Fatalf("CEO tools: %s", got)
 	}
 }
