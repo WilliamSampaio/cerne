@@ -109,7 +109,7 @@ func ParseDecision(raw []byte, known func(string) bool) (Decision, error) {
 	}
 	for _, id := range append([]string{d.Dossier}, d.Opinions...) {
 		if id != "" && !known(id) {
-			return d, fmt.Errorf("input-invalid: no dossier or opinion %s in this session", id)
+			return d, fmt.Errorf("input-invalid: no dossier or opinion %q in this session; cite ids such as dos-1 or op-1-skeptic, or leave dossier and opinions out", id)
 		}
 	}
 	if d.Input != nil && len([]rune(*d.Input)) > 4000 {
@@ -122,7 +122,7 @@ func ParseDecision(raw []byte, known func(string) bool) (Decision, error) {
 var (
 	AskResearchDefinition = conn.Tool{Name: AskResearchTool, Description: "Ask Research to find facts with sources about one question, in the project and on the web. Returns a dossier with an id. Up to 2 rounds before you decide.", Schema: json.RawMessage(`{"type":"object","properties":{"question":{"type":"string"},"hypothesis":{"type":"string","description":"optional: what you expect, for Research to confirm or refute"}},"required":["question"]}`)}
 	AskCouncilDefinition  = conn.Tool{Name: AskCouncilTool, Description: "Ask the Council (pragmatist, skeptic, user-advocate) for their recommendations on a decision, with a dossier id. Returns one opinion per member, each with an id.", Schema: json.RawMessage(`{"type":"object","properties":{"question":{"type":"string"},"dossier":{"type":"string","description":"a dossier id from ask_research"},"options":{"type":"array","items":{"type":"string"},"description":"up to 5 options to weigh"}},"required":["question"]}`)}
-	DecideDefinition      = conn.Tool{Name: DecideTool, Description: "Record a decision with the dossier and opinions behind it and the divergences you weighed. Returns the decision id; cite it in propose's decisions.", Schema: json.RawMessage(`{"type":"object","properties":{"question":{"type":"string"},"dossier":{"type":"string"},"opinions":{"type":"array","items":{"type":"string"}},"choice":{"type":"string"},"reason":{"type":"string"},"divergences":{"type":"array","items":{"type":"string"}},"task_id":{"type":"string","description":"only for a paused flow task"},"input":{"type":"string","description":"with choice answer: the information the blocked task needs"}},"required":["question","choice","reason"]}`)}
+	DecideDefinition      = conn.Tool{Name: DecideTool, Description: "Record a decision with the dossier and opinions behind it and the divergences you weighed. Returns the decision id; cite it in propose's decisions.", Schema: json.RawMessage(`{"type":"object","properties":{"question":{"type":"string"},"dossier":{"type":"string","description":"optional: a dossier id from ask_research, such as dos-1"},"opinions":{"type":"array","items":{"type":"string"},"description":"optional: opinion ids from ask_council, such as op-1-skeptic"},"choice":{"type":"string"},"reason":{"type":"string"},"divergences":{"type":"array","items":{"type":"string"}},"task_id":{"type":"string","description":"only for a paused flow task"},"input":{"type":"string","description":"with choice answer: the information the blocked task needs"}},"required":["question","choice","reason"]}`)}
 )
 
 // ceoChoice is what the CEO may choose alone on each pause (FR-021).

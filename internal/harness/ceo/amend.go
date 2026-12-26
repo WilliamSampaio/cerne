@@ -3,6 +3,7 @@ package ceo
 import (
 	"encoding/json"
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/board"
@@ -88,13 +89,18 @@ func Amend(b board.Board, raw []byte, set teams.Set) (Amended, error) {
 			if index(step.ID) >= 0 {
 				return Amended{}, fmt.Errorf("amend-invalid: step %s already exists", step.ID)
 			}
+			for _, dep := range step.DependsOn {
+				if index(dep) < 0 {
+					return Amended{}, fmt.Errorf("amend-invalid: depends_on %s is not a step; the steps are %s", dep, strings.Join(stepIDs(flow), ", "))
+				}
+			}
 			if reserved[step.Requires] {
 				return Amended{}, fmt.Errorf("flow-capability-reserved: %s is only the CEO's", step.Requires)
 			}
 			if out.Bindings[step.Requires] == "" {
 				candidates := flows.Candidates(set, step.Requires)
 				if len(candidates) == 0 {
-					return Amended{}, fmt.Errorf("amend-invalid: no team declares %s", step.Requires)
+					return Amended{}, fmt.Errorf("amend-invalid: no team declares %q; requires takes one of %s", step.Requires, strings.Join(capabilities(set, reserved), ", "))
 				}
 				out.Bindings[step.Requires] = candidates[0]
 			}
@@ -143,12 +149,41 @@ func Amend(b board.Board, raw []byte, set teams.Set) (Amended, error) {
 	return out, nil
 }
 
+func stepIDs(flow flows.Flow) []string {
+	var ids []string
+	for _, step := range flow.Steps {
+		ids = append(ids, step.ID)
+	}
+	return ids
+}
+
+// capabilities lists what the teams declare, without the CEO's reserved ones.
+func capabilities(set teams.Set, reserved map[string]bool) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, team := range set.Teams {
+		for _, c := range team.Capabilities {
+			if !seen[c] && !reserved[c] {
+				seen[c] = true
+				out = append(out, c)
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
 // AmendDefinition is the amend tool offered to the CEO during a flow.
 var AmendDefinition = conn.Tool{Name: AmendTool, Description: "Propose a change to the running flow for the person to approve: add or remove a step not started, change a not-started step's deliverable, the goal or the budget.", Schema: json.RawMessage(`{"type":"object","properties":{
 "changes":{"type":"array","items":{"type":"object","properties":{
 "op":{"type":"string","enum":["add_step","remove_step","set_deliverable","set_goal","set_budget"]},
 "id":{"type":"string","description":"the step, for remove_step and set_deliverable"},
-"step":{"type":"object","description":"add_step: {id, requires, depends_on, deliverable, approval}"},
+"step":{"type":"object","description":"for add_step","properties":{
+"id":{"type":"string"},
+"requires":{"type":"string","description":"one capability name a team declares, such as implementation or review"},
+"depends_on":{"type":"array","items":{"type":"string"},"description":"ids of steps in the flow, such as execute"},
+"deliverable":{"type":"string"},
+"approval":{"type":"string","enum":["user"],"description":"user: the person approves before the step writes; leave out for none"}},"required":["id","requires","deliverable"]},
 "text":{"type":"string","description":"the new deliverable or goal"},
 "tokens":{"type":"integer","description":"set_budget: the new budget, 0 for none"}},"required":["op"]}},
 "reason":{"type":"string"}},"required":["changes","reason"]}`)}

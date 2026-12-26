@@ -30,8 +30,8 @@ func TestAmendChangesOnlyStepsNotStarted(t *testing.T) {
 		`{"reason":"r","changes":[{"op":"remove_step","id":"look"}]}`:                                                               "already started",
 		`{"reason":"r","changes":[{"op":"set_deliverable","id":"look","text":"t"}]}`:                                                "already started",
 		`{"reason":"r","changes":[{"op":"remove_step","id":"nope"}]}`:                                                               "no step nope",
-		`{"reason":"r","changes":[{"op":"add_step","step":{"id":"z","requires":"none","deliverable":"d"}}]}`:                        "no team declares none",
-		`{"reason":"r","changes":[{"op":"add_step","step":{"id":"z","requires":"docs","depends_on":["ghost"],"deliverable":"d"}}]}`: "breaks a flow rule",
+		`{"reason":"r","changes":[{"op":"add_step","step":{"id":"z","requires":"none","deliverable":"d"}}]}`:                        `no team declares "none"; requires takes one of docs`,
+		`{"reason":"r","changes":[{"op":"add_step","step":{"id":"z","requires":"docs","depends_on":["ghost"],"deliverable":"d"}}]}`: "depends_on ghost is not a step; the steps are look",
 		`{"reason":"r","changes":[{"op":"add_step","step":{"id":"z","requires":"council","deliverable":"d"}}]}`:                     "flow-capability-reserved",
 		`{"reason":"r","changes":[{"op":"rename"}]}`:                                                                                "op \"rename\"",
 	}

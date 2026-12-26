@@ -147,7 +147,7 @@ func TestCEOResearchRoundsAndUnknownIDs(t *testing.T) {
 	if code, stdout, stderr := ceoRun(t, home, "--prompt", "q", "--model", "m", "--json"); code != 0 {
 		t.Fatalf("%d %s %s", code, stdout, stderr)
 	}
-	for _, want := range []string{"research-rounds-exceeded", "no dossier or opinion dos-9", "team council is the CEO's own"} {
+	for _, want := range []string{"research-rounds-exceeded", `no dossier or opinion "dos-9"`, "team council is the CEO's own"} {
 		if !strings.Contains(last, want) {
 			t.Errorf("missing %q in:\n%s", want, last)
 		}
