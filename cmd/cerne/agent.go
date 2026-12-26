@@ -9,6 +9,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -890,6 +891,10 @@ func runAgentInteractive(stdout, stderr io.Writer, home string, args []string) i
 		if line == "" {
 			continue
 		}
+		if unknownCommand.MatchString(line) { // a typo like /model must not reach the model as a message
+			fmt.Fprintf(stderr, "Unknown command %s. Commands: /exit\n", line)
+			continue
+		}
 		// The session opens with the first message, so an empty visit leaves no log behind.
 		if run == nil {
 			if code = open(); code != 0 {
@@ -926,6 +931,9 @@ func runAgentInteractive(stdout, stderr io.Writer, home string, args []string) i
 		}
 	}
 }
+
+// unknownCommand is a single word after a slash; a path such as /tmp/x or a sentence goes to the agent.
+var unknownCommand = regexp.MustCompile(`^/[A-Za-z-]+$`)
 
 var mustCWD = func() string {
 	cwd, err := os.Getwd()
