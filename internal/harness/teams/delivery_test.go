@@ -54,6 +54,7 @@ func TestValidateKind(t *testing.T) {
 		"missing":        {Status: "completed"},
 		"no source":      {Status: "completed", Dossier: &Dossier{Question: "q", Facts: []Claim{{Claim: "x"}}}},
 		"recommendation": {Status: "completed", Dossier: &Dossier{Question: "q", Facts: fact, Recommendation: []byte(`"use x"`)}},
+		"too large":      {Status: "completed", Dossier: &Dossier{Question: strings.Repeat("q", maxDossier), Facts: fact}},
 	}
 	for name, delivery := range cases {
 		if len(ValidateKind(delivery, "dossier")) == 0 {
@@ -62,6 +63,9 @@ func TestValidateKind(t *testing.T) {
 	}
 	if len(ValidateKind(Delivery{Status: "completed", Opinion: &Opinion{}}, "opinion")) == 0 {
 		t.Error("opinion without recommendation accepted")
+	}
+	if len(ValidateKind(Delivery{Status: "completed", Opinion: &Opinion{Recommendation: strings.Repeat("x", maxOpinion)}}, "opinion")) == 0 {
+		t.Error("opinion over the limit accepted")
 	}
 	if len(ValidateKind(Delivery{Status: "blocked"}, "opinion")) != 0 || len(ValidateKind(Delivery{Status: "completed"}, "")) != 0 {
 		t.Error("only completed deliveries of a kind carry it")
