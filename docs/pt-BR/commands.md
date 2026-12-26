@@ -630,6 +630,26 @@ o fluxo aprovado faz o trabalho, com as aprovações de sempre. `--budget N` lim
 entre ele e o orçamento da proposta. O resultado JSON ganha `mode` (`answer`, `team` ou `flow`) e, em equipe e fluxo,
 a `proposal`. Até a spec 039 o padrão era o agente único `assistant`; use `--role assistant` para ele.
 
+**Pesquisa, Council e decisões.** Antes de propor, o CEO pode chamar `ask_research`: o papel embutido `researcher` lê
+o código e, com `web_fetch`, páginas públicas, e devolve um dossiê de fatos com fontes, o que vai contra eles e as
+lacunas, nunca uma recomendação (até 2 rodadas por decisão). `ask_council` entrega um dossiê à equipe embutida
+`council` (`pragmatist`, `skeptic`, `user-advocate`), uma opinião de cada. `decide` registra a escolha com o dossiê e
+as opiniões em que se apoia; a proposta cita suas decisões e a equipe ou o fluxo aprovado as recebe. Papéis com
+`web: true` leem páginas com `web_fetch`; cada site é perguntado uma vez por sessão e, sem terminal, você libera sites
+com `--allow-host SITE` (repetível) ou todos com `--allow-web`. **Risco do `--allow-web`:** o modelo pode então ler
+qualquer site público, uma página pode trazer instruções escritas para desviá-lo, e uma URL pode levar texto da sessão
+para aquele site. As entregas chegam ao CEO como dados e nada começa sem sua aprovação, mas prefira `--allow-host`
+quando souber os sites.
+
+**Durante e depois de um fluxo proposto pelo CEO.** Um fluxo composto também oferece `[s]` aprovar e salvar, que o
+grava em `~/.cerne/agent/flows/NOME.yaml` e nunca sobre um arquivo existente; depois de três composições inválidas o
+CEO volta ao `generic`. Enquanto o fluxo roda, digite uma mensagem para conversar com o CEO; ele pode propor uma
+mudança nas etapas que ainda não começaram, aplicada só se você responder `y`. Quando uma tarefa falha duas vezes ou
+fica bloqueada, o CEO decide primeiro (repetir uma vez por etapa, ou responder com o que leu); toda outra pausa é sua,
+e o CEO recomenda uma opção. No fim, o CEO resume o que foi entregue, o que ficou aberto e o que recomenda (`summary` e
+`decisions` no JSON). `--resume` reconstrói a conversa, a proposta pendente, as decisões e o quadro; a proposta gravada
+vale mesmo que o catálogo tenha mudado, e uma chamada cortada por uma queda volta ao CEO como interrompida.
+
 **Papéis e subagentes.** Um papel é um arquivo Markdown com um cabeçalho curto: `description` (obrigatório),
 `access` (`read`, `run` ou `write`; padrão `read`), `model` (`small`, `default` ou `large`; padrão `default`) e
 `skills`, seguido das instruções. O Cerne procura papéis em `.cerne/roles` (na raiz do workspace, dentro de um

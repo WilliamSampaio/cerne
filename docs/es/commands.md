@@ -639,6 +639,26 @@ menor entre él y el presupuesto de la propuesta. El resultado JSON añade `mode
 equipo y flujo, la `proposal`. Hasta la spec 039 el valor predeterminado era el agente único `assistant`; use
 `--role assistant` para él.
 
+**Investigación, Council y decisiones.** Antes de proponer, el CEO puede llamar a `ask_research`: el rol integrado
+`researcher` lee el código y, con `web_fetch`, páginas públicas, y devuelve un dosier de hechos con fuentes, lo que va
+en su contra y los vacíos, nunca una recomendación (hasta 2 rondas por decisión). `ask_council` entrega un dosier al
+equipo integrado `council` (`pragmatist`, `skeptic`, `user-advocate`), una opinión de cada uno. `decide` registra la
+elección con el dosier y las opiniones en que se apoya; la propuesta cita sus decisiones y el equipo o flujo aprobado
+las recibe. Los roles con `web: true` leen páginas con `web_fetch`; cada sitio se pregunta una vez por sesión y, sin
+terminal, se permiten sitios con `--allow-host SITIO` (repetible) o todos con `--allow-web`. **Riesgo de
+`--allow-web`:** el modelo puede leer cualquier sitio público, una página puede traer instrucciones escritas para
+desviarlo, y una URL puede llevar texto de la sesión a ese sitio. Las entregas llegan al CEO como datos y nada empieza
+sin su aprobación, pero prefiera `--allow-host` cuando conozca los sitios.
+
+**Durante y después de un flujo propuesto por el CEO.** Un flujo compuesto también ofrece `[s]` aprobar y guardar, que
+lo escribe en `~/.cerne/agent/flows/NOMBRE.yaml` y nunca sobre un archivo existente; tras tres composiciones inválidas
+el CEO vuelve a `generic`. Mientras el flujo corre, escriba un mensaje para hablar con el CEO; puede proponer un cambio
+en las etapas que aún no empezaron, aplicado solo si responde `y`. Cuando una tarea falla dos veces o queda bloqueada,
+el CEO decide primero (repetir una vez por etapa, o responder con lo que leyó); toda otra pausa es suya, y el CEO
+recomienda una opción. Al final, el CEO resume lo entregado, lo pendiente y lo que recomienda (`summary` y `decisions`
+en el JSON). `--resume` reconstruye la conversación, la propuesta pendiente, las decisiones y el tablero; la propuesta
+grabada vale aunque el catálogo haya cambiado, y una llamada cortada por una caída vuelve al CEO como interrumpida.
+
 **Roles y subagentes.** Un rol es un archivo Markdown con una cabecera corta: `description` (obligatorio),
 `access` (`read`, `run` o `write`; predeterminado `read`), `model` (`small`, `default` o `large`; predeterminado
 `default`) y `skills`, seguida de las instrucciones. Cerne busca roles en `.cerne/roles` (en la raíz del

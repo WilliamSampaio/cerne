@@ -615,6 +615,26 @@ usual approvals. `--budget N` caps the session and the flow gets the smaller of 
 results add `mode` (`answer`, `team` or `flow`) and, for team and flow, the `proposal`. Until spec 039 the default
 was the single `assistant` agent; use `--role assistant` for it.
 
+**Research, the Council and decisions.** Before proposing, the CEO can call `ask_research`: the built-in
+`researcher` reads the code and, with `web_fetch`, public web pages, and returns a dossier of facts with sources,
+what goes against them and the gaps, never a recommendation (up to 2 rounds per decision). `ask_council` gives a
+dossier to the built-in `council` team (`pragmatist`, `skeptic`, `user-advocate`), one opinion each. `decide`
+records the choice with the dossier and opinions it rests on; a proposal cites its decisions and the approved team
+or flow receives them. Roles with `web: true` read pages with `web_fetch`; each host is asked once per session, and
+without a terminal you allow hosts with `--allow-host HOST` (repeatable) or every host with `--allow-web`.
+**Risk of `--allow-web`:** a model may then read any public host, a page can carry instructions written to steer it,
+and a URL can carry text from the session to that host. Deliveries reach the CEO as data and nothing starts without
+your approval, but prefer `--allow-host` when you know the hosts.
+
+**During and after a flow the CEO proposed.** A composed flow also offers `[s]` approve and save, which writes it to
+`~/.cerne/agent/flows/NAME.yaml` and never over an existing file; after three invalid compositions the CEO falls back
+to `generic`. While the flow runs, type a message to talk with the CEO; it may propose an amendment to steps that
+have not started, applied only if you answer `y`. When a task fails twice or is blocked, the CEO decides first
+(retry once per step, or answer from what it read); every other pause is yours, and the CEO recommends an option. At
+the end the CEO sums up what was delivered, what is open and what it recommends (`summary` and `decisions` in JSON).
+`--resume` rebuilds the conversation, a pending proposal, the decisions and the board; a recorded proposal holds even
+if the catalog changed, and a call cut off by a crash comes back to the CEO as interrupted.
+
 `cerne agent` starts a conversation in a terminal. `cerne agent --prompt "task" --model SLUG` runs one task;
 add `--json` for a structured result. Use `cerne agent sessions` to list sessions and
 `cerne agent --resume ID` to continue one. `--repo NAME` selects a registered repository. Without it, the

@@ -24,6 +24,11 @@ All notable changes to Cerne are documented in this file. This project follows
 - `cerne agent` CEO: without `--role`, `--team` or `--flow` the conversation is with the CEO, which answers or
   proposes a team or a flow (from the catalog or composed) to approve, adjust or reject; a read-only team starts at
   once; without a terminal the session pauses for `plan_approval` and `--resume ID --approve-plan` runs it.
+  Before proposing, the CEO can research (`ask_research`, with `web_fetch` on public pages), consult the built-in
+  `council` team (`ask_council`) and record a decision (`decide`); proposals cite their decisions. A composed flow
+  can be approved and saved with `[s]`. During a flow it proposed, the CEO talks with the person, may amend steps not
+  started (with the person's `y`), decides first on a task that failed twice or is blocked, recommends on every other
+  pause and sums up at the end. New `--allow-host HOST` and `--allow-web` for `web_fetch` without a terminal.
 - `cerne agent` API-key providers: `cerne agent connect nvidia | anthropic | NAME --base-url URL` and
   `cerne agent disconnect NAME`; models as `PROVIDER:SLUG` in `--model`, `models --set` and classes, so one session
   can mix ChatGPT, NVIDIA and Claude; ChatGPT is needed only for its own models. Keys are read without echo or from
