@@ -69,7 +69,7 @@ func TestCEOFlowWaitsForApprovalThenRuns(t *testing.T) {
 					return fmt.Errorf("summary offers %s", tool.Name)
 				}
 			}
-			if !strings.Contains(r.Items[0].Text, "ended: completed") || !strings.Contains(r.Items[0].Text, "looks right") {
+			if !strings.Contains(r.Items[0].Text, "ended: completed") || !strings.Contains(r.Items[0].Text, "looks right") || !strings.Contains(r.Items[0].Text, `language the person wrote to you in: "check the thing"`) {
 				return fmt.Errorf("summary prompt: %s", r.Items[0].Text)
 			}
 			return nil
