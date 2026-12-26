@@ -121,13 +121,16 @@ func runAgentFlow(home string, options agentOptions, stdout, stderr io.Writer) i
 	}
 	started := board.Project(events)
 	access := func(name string) string { role, _ := run.runtime.Roles.Find(name); return role.Access }
-	runner := &dispatch.Runner{Runtime: run.runtime, Log: log, Teams: run.runtime.Teams, Approve: options.approve, OnChange: console.draw, Stop: console.stop,
+	runner := &dispatch.Runner{Runtime: run.runtime, Log: log, Teams: run.runtime.Teams, Access: access, Approve: options.approve, OnChange: console.draw, Stop: console.stop,
 		Options: dispatch.Options{Write: dispatch.WriteSteps(started.Flow, started.Bindings, run.runtime.Teams, access), RetryInterrupted: options.retryInterrupted}}
 	if terminal {
 		runner.Ask = console.decide(ctx)
 	}
 	if run.ceo != nil { // a flow the CEO proposed: it sees failed_twice and blocked first (spec 039, FR-021)
 		runner.CEO = run.ceo.consult(stderr, options.json)
+		if terminal {
+			console.setTalk(run.ceo.talk(ctx, console))
+		}
 	}
 	final, err := runner.Run(ctx)
 	console.close()
@@ -349,6 +352,7 @@ type flowConsole struct {
 	warned  bool
 	pending chan string
 	closed  bool
+	talk    func(string) // what is not a command goes to the CEO, when the flow is the CEO's (spec 039, FR-022)
 }
 
 func newFlowConsole(out io.Writer, ansi bool) *flowConsole {
@@ -393,8 +397,10 @@ func (c *flowConsole) command(line string) {
 	case line == "/stop":
 		c.stopOnce.Do(func() { close(c.stop) })
 		fmt.Fprintln(c.out, "Stopping the flow...")
+	case c.talk != nil:
+		go c.talk(line) // the CEO answers beside the running tasks
 	default:
-		fmt.Fprintln(c.out, "Talking to the flow comes with the CEO (spec 039). Commands now: /board, /task STEP, /stop")
+		fmt.Fprintln(c.out, "Only the CEO's flows take messages. Commands: /board, /task STEP, /stop")
 	}
 }
 
@@ -540,6 +546,21 @@ func (c *flowConsole) decide(ctx context.Context) func(board.Board) (board.Decis
 			return decision, true
 		}
 	}
+}
+
+// say prints a message below the board.
+func (c *flowConsole) say(text string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.drawn = 0
+	fmt.Fprintln(c.out, text)
+}
+
+// setTalk sends typed messages to the CEO.
+func (c *flowConsole) setTalk(talk func(string)) {
+	c.mu.Lock()
+	c.talk = talk
+	c.mu.Unlock()
 }
 
 // close stops redrawing, so the result prints below the last board.

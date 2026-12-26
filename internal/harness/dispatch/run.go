@@ -32,6 +32,8 @@ type Runner struct {
 	Log     *session.Log // the main agent's view
 	Teams   teams.Set
 	Options Options
+	// Access, when set, gives a role's access, so the steps that write are found again after an amendment.
+	Access func(role string) string
 	// Approve lists steps approved by --approve, also on resume.
 	Approve []string
 	// Ask asks the person to decide a pause; nil without a terminal, so the flow ends paused. It returns false when
@@ -104,7 +106,11 @@ func (r *Runner) Run(ctx context.Context) (board.Board, error) {
 		if b.Finished != "" {
 			return b, nil
 		}
-		actions := Next(b, r.Options)
+		options := r.Options
+		if r.Access != nil {
+			options.Write = WriteSteps(b.Flow, b.Bindings, r.Teams, r.Access)
+		}
+		actions := Next(b, options)
 		if len(actions) > 0 {
 			for _, action := range actions {
 				if err := r.apply(ctx, b, action, done, cancels); err != nil {

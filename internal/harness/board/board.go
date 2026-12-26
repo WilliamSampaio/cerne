@@ -127,6 +127,17 @@ func Project(events []session.Event) Board {
 			_ = json.Unmarshal(data["limits"], &b.Limits)
 			_ = json.Unmarshal(data["approved_steps"], &b.Approved)
 			b.Goal = text("goal")
+		case "flow_amended": // spec 039: the new definition holds for the steps not started yet
+			_ = json.Unmarshal(data["definition"], &b.Flow)
+			if _, ok := data["bindings"]; ok {
+				_ = json.Unmarshal(data["bindings"], &b.Bindings)
+			}
+			if _, ok := data["goal"]; ok {
+				b.Goal = text("goal")
+			}
+			if _, ok := data["budget"]; ok {
+				_ = json.Unmarshal(data["budget"], &b.Limits.Budget)
+			}
 		case "task_created":
 			task := Task{ID: text("task_id"), Step: text("step"), Team: text("team"), Reason: text("reason"), From: text("from"), State: "ready", Order: len(b.Tasks)}
 			_ = json.Unmarshal(data["attempt"], &task.Attempt)
@@ -144,7 +155,7 @@ func Project(events []session.Event) Board {
 		case "flow_paused":
 			b.Pause = &Pause{Reason: text("reason"), TaskID: text("task_id")}
 		case "flow_decision":
-			decision := Decision{Reason: text("reason"), Choice: text("choice"), Source: text("source"), TaskID: text("task_id"), Value: text("value")}
+			decision := Decision{Reason: text("reason"), Choice: text("choice"), Source: text("source"), TaskID: text("task_id"), Value: text("value"), DecisionID: text("decision_id")}
 			b.Decisions = append(b.Decisions, decision)
 			b.Pause = nil
 			if decision.Reason == "budget" && decision.Choice == "increase" {

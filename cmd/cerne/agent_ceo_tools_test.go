@@ -1,17 +1,25 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
+	harnessagent "github.com/WilliamSampaio/cerne-cli/internal/harness/agent"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/board"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn/fake"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/flows"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/roles"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/session"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/teams"
 )
 
 func callEvents(name string, arguments any) []conn.Event {
@@ -197,5 +205,61 @@ func TestCEORetriesAFailedStepOnceThenThePersonDecides(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("no flow_decision from the CEO with its decision id")
+	}
+}
+
+// TestCEOAmendsTheRunningFlowWhenThePersonApproves: FR-022, a message during the flow becomes an amendment.
+func TestCEOAmendsTheRunningFlowWhenThePersonApproves(t *testing.T) {
+	log, err := session.Create(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer log.Close()
+	two := flows.Flow{Name: "two", Version: "1.0.0", Description: "d", WhenToUse: "w", Limits: flows.Limits{Returns: 3}, Steps: []flows.Step{{ID: "look", Requires: "x", Deliverable: "facts"}}}
+	if err := log.Append("flow_started", 0, map[string]any{"flow": "two", "definition": two, "goal": "g", "bindings": map[string]string{"x": "looker"}, "limits": two.Limits}); err != nil {
+		t.Fatal(err)
+	}
+	model := fake.Func(func(_ context.Context, request conn.Request) ([]conn.Event, error) {
+		if len(toolResults(request)) == 0 {
+			if !strings.Contains(request.Items[0].Text, "add a docs step") || !strings.Contains(request.Items[0].Text, "Flow two") {
+				t.Errorf("prompt: %s", request.Items[0].Text)
+			}
+			return callEvents("amend", map[string]any{"reason": "the person wants docs", "changes": []map[string]any{{"op": "add_step", "step": map[string]any{"id": "docs", "requires": "docs", "depends_on": []string{"look"}, "deliverable": "a README"}}}}), nil
+		}
+		return []conn.Event{{Type: conn.TextDelta, Text: "Added the docs step."}, {Type: conn.Final, Status: conn.Completed}}, nil
+	})
+	runtime := &harnessagent.Runtime{Connection: model, Log: log, Root: t.TempDir(), Roles: roles.Load("", ""), Teams: teams.Set{Teams: []teams.Team{{Name: "writer", Capabilities: []string{"docs"}}}},
+		Model: func(string) string { return "m" }, Limits: harnessagent.DefaultLimits, Scheduler: harnessagent.NewScheduler(4)}
+	state := &ceoState{runtime: runtime, log: func() *session.Log { return log }}
+	var out bytes.Buffer
+	console := newFlowConsole(&out, false)
+	input, typed := io.Pipe()
+	console.listen(input)
+	done := make(chan struct{})
+	go func() { state.talk(context.Background(), console)("add a docs step"); close(done) }()
+	for waited := 0; ; waited++ { // the answer must reach the open question, not the command line
+		console.mu.Lock()
+		open := console.pending != nil
+		console.mu.Unlock()
+		if open {
+			break
+		}
+		if waited > 500 {
+			t.Fatal("the amendment was never asked")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if _, err := typed.Write([]byte("y\n")); err != nil {
+		t.Fatal(err)
+	}
+	<-done
+	typed.Close()
+	events, _, _ := session.Read(log.Path)
+	b := board.Project(events)
+	if len(b.Flow.Steps) != 2 || b.Bindings["docs"] != "writer" {
+		t.Fatalf("board after the amendment: %+v", b.Flow.Steps)
+	}
+	if text := out.String(); !strings.Contains(text, "+ step docs (docs, team writer): a README") || !strings.Contains(text, "ceo   Added the docs step.") {
+		t.Fatal(text)
 	}
 }

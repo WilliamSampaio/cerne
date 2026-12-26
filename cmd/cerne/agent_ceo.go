@@ -7,6 +7,7 @@ import (
 	"io"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	harnessagent "github.com/WilliamSampaio/cerne-cli/internal/harness/agent"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/ceo"
@@ -23,6 +24,7 @@ type ceoState struct {
 	catalog  ceo.Catalog
 	log      func() *session.Log
 	proposed bool
+	busy     sync.Mutex // one CEO turn beside a flow at a time
 }
 
 // pendingProposal is the last proposal without a decision.

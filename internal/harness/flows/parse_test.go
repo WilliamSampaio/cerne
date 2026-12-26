@@ -1,6 +1,7 @@
 package flows
 
 import (
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -68,5 +69,31 @@ func TestParseRejectsEachInvalidFlow(t *testing.T) {
 	}
 	if _, err := Parse("f", []byte(header+"steps:\n  a: {requires: research, deliverable: x, extra: 1}\n")); err == nil || !strings.Contains(err.Error(), "flow-key-unknown") {
 		t.Errorf("unknown step key: %v", err)
+	}
+}
+
+func TestEncodeRoundTrips(t *testing.T) {
+	for _, file := range []string{"builtin/generic.yaml"} {
+		data, err := builtin.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		flow, err := Parse("generic", data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		encoded, err := Encode(flow)
+		if err != nil {
+			t.Fatal(err)
+		}
+		again, err := Parse("generic", encoded)
+		if err != nil {
+			t.Fatalf("%v\n%s", err, encoded)
+		}
+		a, _ := json.Marshal(flow)
+		b, _ := json.Marshal(again)
+		if string(a) != string(b) {
+			t.Fatalf("round trip changed the flow:\n%s\n%s", a, b)
+		}
 	}
 }

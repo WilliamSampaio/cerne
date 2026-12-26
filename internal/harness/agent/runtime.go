@@ -98,6 +98,12 @@ func (r *Runtime) Subagents() (total, failed int, usage conn.Usage) {
 
 // Prepare builds one agent's loop: its skills, instructions, tools filtered by access, approval and delegation.
 func (r *Runtime) Prepare(agent Agent, role roles.Role, model string) Loop {
+	return r.PrepareWith(agent, role, model, r.Extra)
+}
+
+// PrepareWith is Prepare with the main agent's own tools given here, for a CEO turn beside a running flow, so the
+// shared Runtime is never changed while other agents prepare.
+func (r *Runtime) PrepareWith(agent Agent, role roles.Role, model string, extra *ExtraTools) Loop {
 	dirs := skills.Dirs(r.WorkRoot, r.Home)
 	var found []skills.Skill
 	var names []string
@@ -115,7 +121,6 @@ func (r *Runtime) Prepare(agent Agent, role roles.Role, model string) Loop {
 	}
 	offered := registry.Definitions()
 	// Team members never delegate; a leader delegates only to its team's roles (spec 037, FR-015a).
-	extra := r.Extra
 	if agent.Depth > 0 || agent.team != nil { // the main agent, or the CEO consulted on a flow pause
 		extra = nil
 	}

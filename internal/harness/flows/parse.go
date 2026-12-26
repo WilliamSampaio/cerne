@@ -19,11 +19,11 @@ const maxFlowSize = 64 << 10
 type Step struct {
 	ID          string   `yaml:"-" json:"id"`
 	Requires    string   `yaml:"requires" json:"requires"`
-	DependsOn   []string `yaml:"depends_on" json:"depends_on,omitempty"`
-	ReturnsTo   string   `yaml:"returns_to" json:"returns_to,omitempty"`
-	MaxReturns  int      `yaml:"max_returns" json:"max_returns,omitempty"`
+	DependsOn   []string `yaml:"depends_on,omitempty" json:"depends_on,omitempty"`
+	ReturnsTo   string   `yaml:"returns_to,omitempty" json:"returns_to,omitempty"`
+	MaxReturns  int      `yaml:"max_returns,omitempty" json:"max_returns,omitempty"`
 	Deliverable string   `yaml:"deliverable" json:"deliverable"`
-	Approval    string   `yaml:"approval" json:"approval,omitempty"`
+	Approval    string   `yaml:"approval,omitempty" json:"approval,omitempty"`
 }
 
 // Limits are the flow's own ceilings; Budget 0 means no budget.
@@ -271,4 +271,27 @@ func (f Flow) Between(from, to string) []string {
 		}
 	}
 	return out
+}
+
+// Encode writes a flow back as a flow file, steps in order; Parse of the result validates it again.
+func Encode(f Flow) ([]byte, error) {
+	steps := &yaml.Node{Kind: yaml.MappingNode}
+	for _, step := range f.Steps {
+		var value yaml.Node
+		if err := value.Encode(step); err != nil {
+			return nil, err
+		}
+		steps.Content = append(steps.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: step.ID}, &value)
+	}
+	head := map[string]any{"name": f.Name, "version": f.Version, "description": f.Description, "when_to_use": f.WhenToUse}
+	document := &yaml.Node{Kind: yaml.MappingNode}
+	for _, key := range []string{"name", "version", "description", "when_to_use"} {
+		document.Content = append(document.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: key}, &yaml.Node{Kind: yaml.ScalarNode, Value: head[key].(string)})
+	}
+	var limits yaml.Node
+	if err := limits.Encode(map[string]int{"returns": f.Limits.Returns, "budget": f.Limits.Budget}); err != nil {
+		return nil, err
+	}
+	document.Content = append(document.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: "limits"}, &limits, &yaml.Node{Kind: yaml.ScalarNode, Value: "steps"}, steps)
+	return yaml.Marshal(document)
 }
