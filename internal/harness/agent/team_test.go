@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -281,5 +282,66 @@ func TestRunTeamAsRunsAtLevelOneWithItsOwnRunAndReportsUsage(t *testing.T) {
 	r2, _ := testRuntime(t, limits, func(string, conn.Request) []conn.Event { return done("") })
 	if _, err := r2.RunTeamAs(t.Context(), leader, teams.Task{}, "t3"); err == nil || !strings.Contains(err.Error(), "depth limit") {
 		t.Fatalf("leader beyond depth: %v", err)
+	}
+}
+
+func TestPanelRunsMembersAtOnceAndKeepsGoingWhenOneFails(t *testing.T) {
+	team := teams.Team{Name: "council", Coordination: "panel", Roles: []string{"explorer", "planner"}}
+	task := teams.Task{Goal: "choose", AcceptanceCriteria: []string{}, Inputs: []string{}}
+	var started sync.WaitGroup
+	started.Add(2)
+	var once sync.Map
+	r, log := testRuntime(t, DefaultLimits, func(role string, request conn.Request) []conn.Event {
+		if _, seen := once.LoadOrStore(role, true); !seen {
+			started.Done()
+			started.Wait() // both members must be at work together, or this never returns
+		}
+		if !strings.Contains(request.Items[0].Text, "Goal: choose") || !strings.Contains(request.Items[0].Text, "members of the council panel") {
+			t.Errorf("%s task=%q", role, request.Items[0].Text)
+		}
+		if role == "planner" {
+			return done("no delivery") // reminded once, then the member fails
+		}
+		return deliverCall("d", map[string]any{"status": "completed", "summary": "go with A"})
+	})
+	result, err := r.RunTeamAs(context.Background(), team, task, "t1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Delivery.Status != "completed" || len(result.Members) != 2 || result.Members[0].Delivery.Summary != "go with A" || result.Members[1].Delivery.Status != "failed" {
+		t.Fatalf("%+v", result)
+	}
+	if !strings.Contains(result.Delivery.Summary, "explorer (completed): go with A") || len(result.Delivery.OpenItems) != 1 {
+		t.Fatalf("%+v", result.Delivery)
+	}
+	delivered := eventsOf(t, log, "team_delivered")
+	if last := delivered[len(delivered)-1]; last["run"] != "t1" || last["members"] == nil {
+		t.Fatalf("%v", delivered)
+	}
+}
+
+func TestPanelRefusesAMemberThatCanDoMoreThanRead(t *testing.T) {
+	r, _ := testRuntime(t, DefaultLimits, func(string, conn.Request) []conn.Event { return done("") })
+	team := teams.Team{Name: "p", Coordination: "panel", Roles: []string{"explorer", "reviewer"}}
+	if _, err := r.RunTeamAs(context.Background(), team, teams.Task{Goal: "g"}, "t1"); err == nil || !strings.Contains(err.Error(), "team-panel-invalid") {
+		t.Fatal(err)
+	}
+}
+
+func TestPanelStopsEveryMemberOnCancel(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	var started sync.WaitGroup
+	started.Add(2)
+	go func() { started.Wait(); cancel() }()
+	r, log := testRuntime(t, DefaultLimits, func(string, conn.Request) []conn.Event {
+		started.Done()
+		return nil // wait until cancelled
+	})
+	team := teams.Team{Name: "p", Coordination: "panel", Roles: []string{"explorer", "planner"}}
+	if _, err := r.RunTeamAs(ctx, team, teams.Task{Goal: "g"}, "t1"); err == nil {
+		t.Fatal("no error after cancel")
+	}
+	if len(eventsOf(t, log, "team_interrupted")) != 1 {
+		t.Fatal("panel not marked interrupted")
 	}
 }

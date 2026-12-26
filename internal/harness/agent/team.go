@@ -32,7 +32,14 @@ type TeamResult struct {
 	Task     teams.Task
 	Delivery teams.Delivery
 	Attempts int
-	Usage    conn.Usage // the main agent's own usage when it led the team; subagents count in Runtime.Subagents
+	Usage    conn.Usage       // the main agent's own usage when it led the team; subagents count in Runtime.Subagents
+	Members  []MemberDelivery `json:",omitempty"` // a panel's deliveries, one per member (spec 039)
+}
+
+// MemberDelivery is what one panel member delivered.
+type MemberDelivery struct {
+	Role     string         `json:"role"`
+	Delivery teams.Delivery `json:"delivery"`
 }
 
 // teamRun is one execution of a team: its task and its single delivery.
@@ -122,7 +129,7 @@ func (r *Runtime) runTeam(ctx context.Context, caller Agent, team teams.Team, ta
 		}
 	}
 	depth := caller.Depth + 1 // where script steps, or a delegated leader or single role, run
-	if asMain && team.Coordination != "script" {
+	if asMain && team.Coordination != "script" && team.Coordination != "panel" {
 		depth = caller.Depth
 	}
 	if team.Coordination == "leader" {
@@ -130,6 +137,13 @@ func (r *Runtime) runTeam(ctx context.Context, caller Agent, team teams.Team, ta
 	}
 	if depth > r.Limits.MaxDepth {
 		return TeamResult{}, fmt.Errorf("team %s needs depth %d; the depth limit is %d", team.Name, depth, r.Limits.MaxDepth)
+	}
+	if team.Coordination == "panel" {
+		for _, name := range team.Roles {
+			if role, _ := r.Roles.Find(name); role.Access != "read" {
+				return TeamResult{}, fmt.Errorf("team-panel-invalid: panel %s member %s must have access read", team.Name, name)
+			}
+		}
 	}
 	run := &teamRun{id: runID, team: team, task: task, root: r.Root}
 	log := r.Log.As(caller.ID)
@@ -197,9 +211,63 @@ func (r *Runtime) runTeam(ctx context.Context, caller Agent, team teams.Team, ta
 			}
 			previous = cut(sub.result.Text)
 		}
+	case "panel":
+		members, err := r.runPanel(ctx, caller, run)
+		if err != nil {
+			return result, err
+		}
+		if ctx.Err() != nil {
+			return result, r.interrupted(log, run, ctx.Err())
+		}
+		result.Members = members
+		run.delivery = panelDelivery(members)
+		if err := log.Append("team_delivered", 0, map[string]any{"run": runID, "team": team.Name, "delivery": run.delivery, "members": members, "attempts": 0}); err != nil {
+			return result, fmt.Errorf("%w: %w", ErrSessionWrite, err)
+		}
 	}
 	result.Delivery, result.Attempts = run.finish(log, reason)
 	return result, nil
+}
+
+// runPanel gives every member the same task at once; each delivers on its own, and a member that fails does not
+// stop the others (spec 039). The scheduler keeps the limit of agents at work.
+func (r *Runtime) runPanel(ctx context.Context, caller Agent, run *teamRun) ([]MemberDelivery, error) {
+	team := run.team
+	members := make([]MemberDelivery, len(team.Roles))
+	errs := make([]error, len(team.Roles))
+	var wait sync.WaitGroup
+	for i, name := range team.Roles {
+		wait.Add(1)
+		go func() {
+			defer wait.Done()
+			role, _ := r.Roles.Find(name)
+			own := &teamRun{id: run.id + ":" + name, team: team, task: run.task, root: run.root}
+			note := fmt.Sprintf("You are one of %d members of the %s panel, as the %s role. Every member gets the same task and answers on its own: give your own view.", len(team.Roles), team.Name, name)
+			sub := r.runSubagent(ctx, caller, role, "", taskBlock(run.task, note, true), subagent{team: own, closes: true})
+			errs[i] = sub.err
+			reason := "the " + name + " member ended with status " + sub.status
+			delivery, _ := own.finish(r.Log.As(sub.agent.ID), reason)
+			members[i] = MemberDelivery{Role: name, Delivery: delivery}
+		}()
+	}
+	wait.Wait()
+	return members, errors.Join(errs...)
+}
+
+// panelDelivery joins the members' deliveries: completed when at least one member completed.
+func panelDelivery(members []MemberDelivery) *teams.Delivery {
+	delivery := teams.Delivery{Status: "failed", Artifacts: []string{}, Evidence: []string{}, OpenItems: []string{}}
+	var lines []string
+	for _, member := range members {
+		if member.Delivery.Status == "completed" {
+			delivery.Status = "completed"
+		} else {
+			delivery.OpenItems = append(delivery.OpenItems, member.Role+" "+member.Delivery.Status+": "+member.Delivery.Summary)
+		}
+		lines = append(lines, member.Role+" ("+member.Delivery.Status+"): "+member.Delivery.Summary)
+	}
+	delivery.Summary = strings.Join(lines, "\n")
+	return &delivery
 }
 
 // interrupted records that the team stopped before delivering, as on resume.

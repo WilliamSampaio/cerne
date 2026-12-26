@@ -144,8 +144,13 @@ func Parse(name string, data []byte, roleExists func(string) bool) (Team, error)
 				return fail("team-steps-invalid", "step %d instruction is longer than 2000 characters", i+1)
 			}
 		}
+	case "panel":
+		// Members' access (read only) is checked when the panel runs, where roles are known (spec 039).
+		if team.Leader != "" || len(team.Steps) > 0 || len(team.Roles) < 2 || len(team.Roles) > 5 {
+			return fail("team-panel-invalid", "coordination panel needs 2 to 5 roles, without leader or steps")
+		}
 	default:
-		return fail("team-coordination-invalid", "coordination must be leader, script or single")
+		return fail("team-coordination-invalid", "coordination must be leader, script, single or panel")
 	}
 	for _, role := range team.Members() {
 		if roleExists == nil || !roleExists(role) {

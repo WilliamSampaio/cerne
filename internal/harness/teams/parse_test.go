@@ -45,6 +45,9 @@ func TestParseRejectsEachInvalidCase(t *testing.T) {
 		{"x", "description: d\ncapabilities: [x]\ncoordination: script\nleader: assistant\nsteps:\n  - role: assistant\n    instruction: i\n", "team-key-unknown"},
 		{"x", "description: d\ncapabilities: [x]\ncoordination: single\nroles: [nobody]\n", "team-role-unknown"},
 		{"x", "description: d\ncapabilities: x\ncoordination: single\nroles: [explorer]\n", "team-yaml-invalid"},
+		{"x", "description: d\ncapabilities: [x]\ncoordination: panel\nroles: [explorer]\n", "team-panel-invalid"},
+		{"x", "description: d\ncapabilities: [x]\ncoordination: panel\nroles: [a, b, c, d, e, f]\n", "team-panel-invalid"},
+		{"x", "description: d\ncapabilities: [x]\ncoordination: panel\nleader: explorer\nroles: [explorer, reviewer]\n", "team-panel-invalid"},
 	}
 	for _, c := range cases {
 		_, err := Parse(c.name, []byte(c.text), exists)
