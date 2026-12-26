@@ -21,6 +21,7 @@ import (
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/roles"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/session"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/teams"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/tui"
 	"github.com/WilliamSampaio/cerne-cli/internal/prompt"
 )
 
@@ -80,7 +81,12 @@ func runAgentFlow(home string, options agentOptions, stdout, stderr io.Writer) i
 	defer stopSignals()
 	ctx := signals.Operation()
 	// stderr arrives wrapped, so the terminal check looks at the real one.
-	console := newFlowConsole(stderr, terminal && ansiOutput(os.Stderr))
+	screen, _ := stderr.(*tui.Screen) // a conversation on the full screen hands it over (spec 043)
+	console := newFlowConsole(stderr, terminal && screen == nil && ansiOutput(os.Stderr))
+	if screen != nil {
+		console.screen = screen
+		defer screen.SetInterrupt(screen.SetInterrupt(signals.Interrupt)) // Ctrl-C now stops the flow
+	}
 	var approve harnessagent.Approver
 	if terminal {
 		console.listen(input)
@@ -106,6 +112,9 @@ func runAgentFlow(home string, options agentOptions, stdout, stderr io.Writer) i
 	}
 	defer run.session.Close()
 	run.runtime.Notice = nil // the board shows the progress
+	if screen != nil {
+		run.session.Log.Observe(screen.Event) // the flow reopened the session: its events reach the panel from here on
+	}
 	log := run.session.Log
 	if options.resumeID == "" {
 		data := map[string]any{"flow": flow.Name, "version": flow.Version, "origin": flow.Origin, "definition": flow, "goal": options.prompt, "bindings": bindings, "limits": flows.Limits{Returns: flow.Limits.Returns, Budget: budget}, "approved_steps": nonEmpty(options.approve)}
@@ -362,6 +371,7 @@ type flowConsole struct {
 	pending chan string
 	closed  bool
 	talk    func(string) // what is not a command goes to the CEO, when the flow is the CEO's (spec 039, FR-022)
+	screen  *tui.Screen  // the full screen: the board goes to its panel and questions to its box (spec 043)
 }
 
 func newFlowConsole(out io.Writer, ansi bool) *flowConsole {
@@ -444,6 +454,11 @@ func (c *flowConsole) draw(b board.Board) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.board = b
+	if c.screen != nil {
+		lines := renderBoard(b)
+		c.screen.Board(lines[:len(lines)-1]) // the panel needs no command line: the status shows the keys
+		return
+	}
 	if c.ansi {
 		if c.pending != nil {
 			return // keep a question on screen
@@ -478,6 +493,9 @@ func (c *flowConsole) draw(b board.Board) {
 func (c *flowConsole) ask(ctx context.Context, question string) (string, bool) {
 	c.askMu.Lock()
 	defer c.askMu.Unlock()
+	if c.screen != nil {
+		return c.screen.Ask(ctx, question)
+	}
 	answer := make(chan string, 1)
 	c.mu.Lock()
 	if c.closed {

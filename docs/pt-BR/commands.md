@@ -619,6 +619,14 @@ antes da tarefa. `--allow shell` permite comandos de shell que começam na pasta
 outros caminhos permitidos ao usuário: use apenas
 em tarefas confiáveis. `--max-steps N` limita as chamadas ao modelo por turno, para cada agente (1–200; padrão 50).
 
+**A tela inteira.** Num terminal, `cerne agent` abre uma tela inteira: a conversa à esquerda, os agentes da sessão
+(papel, estado, tokens) e, durante um fluxo, o quadro à direita, e a linha de entrada embaixo. As perguntas
+(aprovação de ferramenta e de site, o plano, pausas do fluxo) abrem numa caixa própria; enquanto uma está aberta, o
+que você digita responde a ela e nunca vai para a conversa. `Tab` vai ao painel de agentes, `↑`/`↓` e `Enter` abrem o
+texto e as ferramentas de um agente, `Esc` volta, `PgUp`/`PgDn` rolam. `Ctrl-C` interrompe o turno ou recusa a pergunta
+aberta, e um segundo sai. Ao sair, a tela imprime a última resposta e a sessão para retomar. `--plain`, `--json`,
+`--prompt`, `TERM=dumb` ou a saída fora de um terminal mantêm o texto linha a linha.
+
 **O CEO.** Sem `--role`, `--team` ou `--flow`, `cerne agent` conversa com o CEO, um papel embutido que só lê e
 propõe. Para cada pedido ele responde direto, ou chama `propose` com uma equipe do catálogo para uma tarefa delimitada,
 ou um fluxo (do catálogo, ou composto quando nenhum serve) para trabalho em etapas, com objetivo, critérios

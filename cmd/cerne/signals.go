@@ -16,10 +16,11 @@ type signalController struct {
 	code       int
 	interrupts int
 	closeOnce  sync.Once
+	input      chan os.Signal
 }
 
 func newSignalController(input chan os.Signal) *signalController {
-	c := &signalController{done: make(chan struct{}), stop: make(chan struct{})}
+	c := &signalController{done: make(chan struct{}), stop: make(chan struct{}), input: input}
 	go func() {
 		for {
 			select {
@@ -58,6 +59,14 @@ func (c *signalController) Operation() context.Context {
 	ctx, cancel := context.WithCancel(context.Background())
 	c.cancel = cancel
 	return ctx
+}
+
+// Interrupt acts as Ctrl-C: the full screen reads the key itself, since the terminal no longer turns it into a signal.
+func (c *signalController) Interrupt() {
+	select {
+	case c.input <- os.Interrupt:
+	default: // two are already waiting
+	}
 }
 
 func (c *signalController) Done() <-chan struct{} { return c.done }

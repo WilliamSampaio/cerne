@@ -627,6 +627,15 @@ Leer archivos no requiere aprobación. Para editar y ejecutar shell en la termin
 en la carpeta de trabajo, pero pueden acceder a otras rutas permitidas al usuario: úsalo solo con tareas de confianza. `--max-steps N` limita las solicitudes
 al modelo por turno, para cada agente (1–200; predeterminado 50).
 
+**La pantalla completa.** En una terminal, `cerne agent` abre una pantalla completa: la conversación a la izquierda,
+los agentes de la sesión (rol, estado, tokens) y, durante un flujo, el tablero a la derecha, y la línea de entrada
+abajo. Las preguntas (aprobación de herramientas y sitios, el plan, pausas del flujo) se abren en su propio cuadro;
+mientras una está abierta, lo que escribes la responde y nunca llega a la conversación. `Tab` va al panel de agentes,
+`↑`/`↓` y `Enter` abren el texto y las herramientas de un agente, `Esc` vuelve, `PgUp`/`PgDn` desplazan. `Ctrl-C`
+interrumpe el turno o rechaza la pregunta abierta, y un segundo sale. Al salir, la pantalla imprime la última
+respuesta y la sesión para reanudar. `--plain`, `--json`, `--prompt`, `TERM=dumb` o una salida que no es terminal
+mantienen el texto línea a línea.
+
 **El CEO.** Sin `--role`, `--team` ni `--flow`, `cerne agent` conversa con el CEO, un rol integrado que solo lee y
 propone. Para cada pedido responde directamente, o llama a `propose` con un equipo del catálogo para una tarea
 acotada, o un flujo (del catálogo, o compuesto cuando ninguno sirve) para trabajo por etapas, con objetivo, criterios

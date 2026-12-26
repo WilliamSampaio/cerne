@@ -604,6 +604,14 @@ your ChatGPT plan and share its usage limit with your other apps. Use `cerne age
 models and `cerne agent models --set SLUG` to choose a default. `cerne agent logout` revokes the connection
 when available and removes its tokens.
 
+**The full screen.** In a terminal, `cerne agent` opens a full-screen view: the conversation on the left, the agents
+of the session (role, state, tokens) and, during a flow, the board on the right, and the input line below. Questions
+(tool and site approvals, the plan, flow pauses) open in their own box; while one is open, what you type answers it
+and never reaches the conversation. `Tab` moves to the agents panel, `↑`/`↓` and `Enter` open an agent's text and
+tool calls, `Esc` returns, `PgUp`/`PgDn` scroll. `Ctrl-C` interrupts the turn or refuses the open question, and a
+second one exits. On leaving, the screen prints the last answer and the session to resume. `--plain`, `--json`,
+`--prompt`, `TERM=dumb` or a non-terminal keep the line-by-line text.
+
 **The CEO.** Without `--role`, `--team` or `--flow`, `cerne agent` talks with the CEO, a built-in role that only reads
 and proposes. For each request it answers directly, or calls `propose` with a team from the catalog for a bounded
 task, or a flow (from the catalog, or composed when none fits) for work in steps, with a goal, checkable criteria

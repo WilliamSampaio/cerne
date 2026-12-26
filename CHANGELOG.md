@@ -35,6 +35,9 @@ All notable changes to Cerne are documented in this file. This project follows
   standard input, checked before saving, and never reach the `shell` tool, logs or output. Anthropic requests use
   prompt caching, adaptive reasoning and an effort per role class; `--json` usage reports cache tokens and
   `usage_known: false`; a model refusal ends with `agent-model-refused`.
+- `cerne agent` full screen in a terminal: the conversation, the session's agents and the flow board side by side,
+  questions in their own box that typed text cannot reach from the conversation, each agent's text and tool calls
+  on `Enter`, and `--plain` for the line-by-line text. New dependencies: Bubble Tea v2, Bubbles v2 and Lip Gloss v2.
 - `cerne agent` started inside a registered repository works in that repository, as with `--repo`; from the
   workspace root it keeps using the only repository, or the root when there are several.
 

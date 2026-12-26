@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -24,6 +23,7 @@ import (
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/roles"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/session"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/teams"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/tui"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/wsctx"
 )
 
@@ -49,7 +49,7 @@ Usage:
   cerne agent sessions [--limit N] [--cursor TOKEN] [--json]
   cerne agent roles [--json]
   cerne agent teams [--json]
-  cerne agent [--prompt TEXT] [--resume ID] [--model SLUG] [--role NAME] [--budget N] [--json]
+  cerne agent [--prompt TEXT] [--resume ID] [--model SLUG] [--role NAME] [--budget N] [--plain] [--json]
   cerne agent --resume ID --approve-plan [--json]
               [--max-depth N] [--max-agents N] [--subagent-timeout DURATION] [--max-steps N]
   cerne agent --team NAME --prompt GOAL [--criteria TEXT]... [--input TEXT]... [--json]
@@ -60,6 +60,7 @@ Usage:
 Without --role, --team or --flow you talk with the CEO: it answers, or proposes a team or a flow for you to approve
 ([a] approve, [e] adjust, [r] reject). A team that only reads starts at once. Without a terminal a proposal pauses
 the session (exit 2); approve it with --resume ID --approve-plan. --role assistant keeps the single agent.
+In a terminal cerne agent opens a full-screen view; --plain keeps the line-by-line text.
 Roles come from .cerne/roles, ~/.cerne/agent/roles or the built-in ones (cerne agent roles lists them).
 Teams come from .cerne/teams, ~/.cerne/agent/teams or the built-in explore, plan, implement-review, review
 and council (the CEO's own, through ask_council).
@@ -85,7 +86,7 @@ Uso:
   cerne agent sessions [--limit N] [--cursor TOKEN] [--json]
   cerne agent roles [--json]
   cerne agent teams [--json]
-  cerne agent [--prompt TEXTO] [--resume ID] [--model SLUG] [--role NOME] [--budget N] [--json]
+  cerne agent [--prompt TEXTO] [--resume ID] [--model SLUG] [--role NOME] [--budget N] [--plain] [--json]
   cerne agent --resume ID --approve-plan [--json]
               [--max-depth N] [--max-agents N] [--subagent-timeout DURAÇÃO] [--max-steps N]
   cerne agent --team NOME --prompt OBJETIVO [--criteria TEXTO]... [--input TEXTO]... [--json]
@@ -96,6 +97,7 @@ Uso:
 Sem --role, --team ou --flow você conversa com o CEO: ele responde, ou propõe uma equipe ou um fluxo para você aprovar
 ([a] aprovar, [e] ajustar, [r] recusar). Uma equipe que só lê começa direto. Sem terminal, a proposta pausa a sessão
 (código 2); aprove com --resume ID --approve-plan. --role assistant mantém o agente único.
+Num terminal, cerne agent abre uma tela inteira; --plain mantém o texto linha a linha.
 Papéis vêm de .cerne/roles, ~/.cerne/agent/roles ou dos embutidos (cerne agent roles lista todos).
 Equipes vêm de .cerne/teams, ~/.cerne/agent/teams ou das embutidas explore, plan, implement-review, review
 e council (só do CEO, por ask_council).
@@ -347,6 +349,7 @@ type agentOptions struct {
 	input                               io.Reader // the terminal reader when a conversation hands over to a flow
 	allow                               map[string]bool
 	json                                bool
+	plain                               bool // --plain: line-by-line text even in a terminal (spec 043)
 	limits                              harnessagent.Limits
 	limitFlags                          bool // a limit was given on the command line
 }
@@ -369,6 +372,10 @@ func parseAgentOptions(args []string, stderr io.Writer) (agentOptions, int) {
 		}
 		if flag == "--retry-interrupted" {
 			options.retryInterrupted = true
+			continue
+		}
+		if flag == "--plain" {
+			options.plain = true
 			continue
 		}
 		if flag == "--approve-plan" {
@@ -802,27 +809,22 @@ func runAgentInteractive(stdout, stderr io.Writer, home string, args []string) i
 	}
 	signals, stopSignals := processSignals()
 	defer stopSignals()
-	// One reader for the whole conversation, so a question can stop waiting when Ctrl-C cancels the turn.
-	lines := make(chan string)
-	go func() {
-		scanner := bufio.NewScanner(setupInput())
-		for scanner.Scan() {
-			lines <- scanner.Text()
-		}
-		close(lines)
-	}()
+	var console agentConsole
+	var screen *tui.Screen
+	realOut, realErr := stdout, stderr // where the screen draws, and where its summary goes after it closes
+	if useScreen(options, true, setupIsTerminal(stdout), os.Getenv("TERM")) {
+		screen = tui.New(tui.Options{Interrupt: signals.Interrupt}, os.Stdin, stdout)
+		screen.Start()
+		go func() { <-signals.Done(); screen.Close() }() // a second Ctrl-C ends the screen, as it ends the command
+		console, stdout, stderr = screen, screen, screen
+	} else {
+		console = newTextConsole(setupInput(), stderr) // only one reader may own the input
+	}
+	lines := console.Lines()
 	turn := context.Background()
 	approve := func(agent harnessagent.Agent, name string, arguments []byte, cwd string) (string, string) {
-		fmt.Fprint(stderr, approvalQuestion(agent, name, arguments, cwd))
-		var answer string
-		select {
-		case line, ok := <-lines:
-			if !ok {
-				return "refused", "user"
-			}
-			answer = line
-		case <-turn.Done():
-			fmt.Fprintln(stderr)
+		answer, ok := console.Ask(turn, approvalQuestion(agent, name, arguments, cwd))
+		if !ok {
 			return "refused", "user" // Ctrl-C at the question refuses and the turn stops
 		}
 		return approvalAnswer(answer)
@@ -833,8 +835,31 @@ func runAgentInteractive(stdout, stderr io.Writer, home string, args []string) i
 			run.session.Close()
 		}
 	}()
+	if screen != nil {
+		defer func() {
+			answer, _ := screen.Close()
+			if answer != "" {
+				fmt.Fprintln(realOut, answer)
+			}
+			if run != nil {
+				fmt.Fprintf(realErr, "Session %s · resume with: cerne agent --resume %s\n", run.session.Log.ID, run.session.Log.ID)
+			}
+		}()
+	}
+	open := func() int {
+		var code int
+		if run, code = openAgentSession(home, options, stdout, stderr, approve); code != 0 || screen == nil {
+			return code
+		}
+		events, _, _ := session.Read(run.session.Log.Path)
+		screen.Replay(events)
+		run.session.Log.Observe(screen.Event)
+		run.session.Loop.OnText = func(delta string) error { screen.Text(delta); return nil }
+		run.runtime.Notice = nil // the screen's agents panel shows subagents from their events (FR-004)
+		return 0
+	}
 	if options.approvePlan {
-		if run, code = openAgentSession(home, options, stdout, stderr, approve); code != 0 {
+		if code = open(); code != 0 {
 			return code
 		}
 		turn = signals.Operation()
@@ -851,10 +876,12 @@ func runAgentInteractive(stdout, stderr io.Writer, home string, args []string) i
 		if code := signals.ExitCode(); code != 0 {
 			return code
 		}
-		fmt.Fprint(stderr, "> ")
+		if screen == nil {
+			fmt.Fprint(stderr, "> ")
+		}
 		line, ok := <-lines
 		if !ok {
-			return 0
+			return signals.ExitCode()
 		}
 		line = strings.TrimSpace(line)
 		if line == "/exit" {
@@ -865,7 +892,7 @@ func runAgentInteractive(stdout, stderr io.Writer, home string, args []string) i
 		}
 		// The session opens with the first message, so an empty visit leaves no log behind.
 		if run == nil {
-			if run, code = openAgentSession(home, options, stdout, stderr, approve); code != 0 {
+			if code = open(); code != 0 {
 				return code
 			}
 		}
@@ -875,16 +902,7 @@ func runAgentInteractive(stdout, stderr io.Writer, home string, args []string) i
 			code := runAgentTurn(turn, run, options, stdout, stderr)
 			options.prompt = ""
 			if code == ceoProposed {
-				ask := func(question string) (string, bool) {
-					fmt.Fprint(stderr, question)
-					select {
-					case line, ok := <-lines:
-						return line, ok
-					case <-turn.Done():
-						fmt.Fprintln(stderr)
-						return "", false
-					}
-				}
+				ask := func(question string) (string, bool) { return console.Ask(turn, question) }
 				withInput := options
 				withInput.input = &lineReader{lines: lines}
 				var next string

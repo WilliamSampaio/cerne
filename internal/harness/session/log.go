@@ -38,10 +38,11 @@ type Log struct {
 
 // writer is shared by every agent of the session: one file, one lock, one sequence.
 type writer struct {
-	mu     sync.Mutex
-	file   *os.File
-	next   int
-	unlock func()
+	mu      sync.Mutex
+	file    *os.File
+	next    int
+	unlock  func()
+	observe func(Event) // spec 043: sees each written event, in file order; must not block
 }
 
 // As returns the log of another agent of the same session.
@@ -114,7 +115,18 @@ func (l *Log) Append(kind string, turn int, data any) error {
 		}
 	}
 	w.next++
+	if w.observe != nil {
+		w.observe(event)
+	}
 	return nil
+}
+
+// Observe hands every event written from now on, by any agent of the session, to fn. fn runs under the log's lock,
+// so it keeps the file's order and must not block.
+func (l *Log) Observe(fn func(Event)) {
+	l.w.mu.Lock()
+	defer l.w.mu.Unlock()
+	l.w.observe = fn
 }
 
 func mustSync(kind string) bool {

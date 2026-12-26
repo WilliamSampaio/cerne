@@ -118,3 +118,29 @@ func TestLogAppendFromManyAgentsKeepsTheSequence(t *testing.T) {
 		t.Fatalf("events=%d warning=%q err=%v", len(events), warning, err)
 	}
 }
+
+// TestObserveSeesEveryWrittenEventInFileOrder (spec 043): the screen hears each event of every agent as it is written.
+func TestObserveSeesEveryWrittenEventInFileOrder(t *testing.T) {
+	log, err := Create(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var seen []string
+	log.Observe(func(event Event) { seen = append(seen, fmt.Sprintf("%d:%s:%s", event.Seq, event.Agent, event.Type)) })
+	if err := log.Append("user_message", 1, map[string]string{"text": "hi"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := log.As("a1").Append("subagent_started", 0, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := log.Append("bad", 0, func() {}); err == nil {
+		t.Fatal("a function cannot be logged")
+	}
+	log.Close()
+	if err := log.Append("after", 0, nil); err == nil {
+		t.Fatal("appended after Close")
+	}
+	if got := strings.Join(seen, " "); got != "1:main:user_message 2:a1:subagent_started" {
+		t.Fatalf("seen %q", got)
+	}
+}
