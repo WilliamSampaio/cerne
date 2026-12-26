@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -58,6 +59,17 @@ func TestCEOFlowWaitsForApprovalThenRuns(t *testing.T) {
 	home := promptTestSetup(t, []fake.Step{
 		proposeStep(`{"mode":"flow","flow":{"name":"two"},"goal":"check the thing","criteria":["verdict given"],"reason":"needs look then check"}`),
 		deliverStep("found it"), deliverStep("looks right"),
+		{Check: func(r conn.Request) error { // FR-023: the CEO sums up with read tools only
+			for _, tool := range r.Tools {
+				if tool.Name == "propose" || tool.Name == "delegate" {
+					return fmt.Errorf("summary offers %s", tool.Name)
+				}
+			}
+			if !strings.Contains(r.Items[0].Text, "ended: completed") || !strings.Contains(r.Items[0].Text, "looks right") {
+				return fmt.Errorf("summary prompt: %s", r.Items[0].Text)
+			}
+			return nil
+		}, Events: []conn.Event{{Type: conn.TextDelta, Text: "The check is done."}, {Type: conn.Final, Status: conn.Completed}}},
 	})
 	flowProject(t, strings.Replace(twoStepFlow, "    approval: user\n", "", 1))
 	code, stdout, stderr := ceoRun(t, home, "--prompt", "check the thing", "--model", "m", "--json")
@@ -72,8 +84,8 @@ func TestCEOFlowWaitsForApprovalThenRuns(t *testing.T) {
 	if code != 2 || json.Unmarshal([]byte(stdout), &paused) != nil || paused.Status != "paused" || paused.Pause.Reason != "plan_approval" || paused.Proposal.ID != "p-1" {
 		t.Fatalf("%d %s %s", code, stdout, stderr)
 	}
-	if code, _, stderr := ceoRun(t, home, "--resume", paused.SessionID, "--approve-plan", "--json"); code != 0 {
-		t.Fatalf("approve: %d %s", code, stderr)
+	if code, stdout, stderr := ceoRun(t, home, "--resume", paused.SessionID, "--approve-plan", "--json"); code != 0 || !strings.Contains(stdout, `"summary":"The check is done."`) || !strings.Contains(stdout, `"decisions":[]`) {
+		t.Fatalf("approve: %d %s %s", code, stdout, stderr)
 	} else if code, _, _ := ceoRun(t, home, "--resume", paused.SessionID, "--approve-plan"); code != 0 {
 		// The flow already finished: resuming shows it, the plan is no longer pending.
 		_ = code

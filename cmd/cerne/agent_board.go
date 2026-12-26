@@ -146,7 +146,11 @@ func runAgentFlow(home string, options agentOptions, stdout, stderr io.Writer) i
 		status = "paused"
 	}
 	events, _, _ = session.Read(log.Path)
-	return reportFlow(stdout, stderr, options.json, log.ID, status, final, ceoExtras(events))
+	extra := ceoExtras(events)
+	if extra != nil && run.ceo != nil && status != "interrupted" {
+		extra["summary"] = run.ceo.summarize(ctx, final, status) // FR-023: the CEO's closing word
+	}
+	return reportFlow(stdout, stderr, options.json, log.ID, status, final, extra)
 }
 
 // resolveFlowTeams settles each capability's team; on a terminal the person chooses among candidates and the choice
@@ -242,6 +246,9 @@ func reportFlow(stdout, stderr io.Writer, jsonOutput bool, sessionID, status str
 		fmt.Fprintf(stdout, "\n%s (%s): %s\n", task.Step, id, task.Delivery.Summary)
 		printList(stdout, "Artifacts", task.Delivery.Artifacts)
 		printList(stdout, "Open items", task.Delivery.OpenItems)
+	}
+	if summary, _ := extra["summary"].(string); summary != "" {
+		fmt.Fprintf(stdout, "\nceo   %s\n", strings.ReplaceAll(summary, "\n", "\n      "))
 	}
 	fmt.Fprintf(stdout, "\n%s\n", tokenLine(b))
 	return code

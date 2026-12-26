@@ -312,7 +312,18 @@ func ceoExtras(events []session.Event) map[string]any {
 	if choice, _ := proposalDecision(events, last.ID); choice != "approved" {
 		return nil
 	}
-	return map[string]any{"mode": last.Mode, "proposal": last}
+	decisions := []map[string]any{}
+	for _, event := range events {
+		var d struct {
+			ID     string `json:"decision_id"`
+			Choice string `json:"choice"`
+			By     string `json:"decided_by"`
+		}
+		if event.Type == "decision_recorded" && json.Unmarshal(event.Data, &d) == nil {
+			decisions = append(decisions, map[string]any{"decision_id": d.ID, "choice": d.Choice, "decided_by": d.By})
+		}
+	}
+	return map[string]any{"mode": last.Mode, "proposal": last, "decisions": decisions}
 }
 
 // lineReader turns the conversation's lines back into a reader, so a flow started from it reads the same terminal.
