@@ -176,6 +176,9 @@ func TestFlowConsoleAsksAPauseUntilTheAnswerIsValid(t *testing.T) {
 	if decision, ok := decide(approval); !ok || decision.Choice != "refuse" || decision.TaskID != "plan.1" || decision.Source != "user" {
 		t.Fatalf("approval decision=%+v ok=%v", decision, ok)
 	}
+	if strings.Count(out.String(), "1) approve") != 1 || !strings.Contains(out.String(), "Type a number from 1 to 2: ") {
+		t.Fatalf("an invalid answer should not repeat the whole question: %q", out.String())
+	}
 	budget := board.Board{Pause: &board.Pause{Reason: "budget"}, Used: 100, Limits: flows.Limits{Budget: 100}}
 	go func() { typeLine("1"); typeLine("50"); typeLine("1"); typeLine("500") }()
 	if decision, ok := decide(budget); !ok || decision.Choice != "increase" || decision.Value != "500" {

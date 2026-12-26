@@ -458,8 +458,9 @@ func (c *flowConsole) decide(ctx context.Context) func(board.Board) (board.Decis
 			fmt.Fprintf(&question, "  %d) %s\n", i+1, choiceLabels[choice])
 		}
 		question.WriteString("Choose: ")
-		for {
-			line, ok := c.ask(ctx, question.String())
+		again := fmt.Sprintf("Type a number from 1 to %d: ", len(choices))
+		for asked := question.String(); ; asked = again {
+			line, ok := c.ask(ctx, asked)
 			if !ok {
 				return board.Decision{}, false
 			}

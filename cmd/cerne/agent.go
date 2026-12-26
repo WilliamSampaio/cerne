@@ -569,7 +569,11 @@ func approvalQuestion(agent harnessagent.Agent, name string, arguments []byte, c
 	_ = json.Unmarshal(arguments, &input)
 	text := fmt.Sprintf("[%s · level %d] ", agent.Role, agent.Depth)
 	if name == "shell" {
-		text += fmt.Sprintf("Shell in %s: %v (timeout: %v seconds)\n", cwd, input["command"], input["timeout_seconds"])
+		seconds, _ := input["timeout_seconds"].(float64)
+		if seconds <= 0 {
+			seconds = 120
+		}
+		text += fmt.Sprintf("Shell in %s: %v (timeout: %v seconds)\n", cwd, input["command"], min(seconds, 600)) // as RunShell clamps it
 	} else if name == "edit_file" {
 		text += fmt.Sprintf("\n--- %v\n+++ %v\n@@\n-%v\n+%v\n", input["path"], input["path"], input["old_text"], input["new_text"])
 	}
