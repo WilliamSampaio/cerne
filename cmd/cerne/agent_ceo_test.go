@@ -153,3 +153,26 @@ func TestCEOApprovedFlowReadsTheSameTerminal(t *testing.T) {
 		t.Fatalf("code=%d stderr=%s", code, stderr)
 	}
 }
+
+func TestCEOApprovePlanOnATerminal(t *testing.T) {
+	home := promptTestSetup(t, []fake.Step{
+		proposeStep(`{"mode":"team","team":"implement-review","goal":"fix it","criteria":["done"],"reason":"small"}`),
+		{Events: []conn.Event{{Type: conn.TextDelta, Text: "implemented"}, {Type: conn.Final, Status: conn.Completed}}},
+		deliverStep("reviewed"),
+	})
+	useAgentCWD(t, t.TempDir())
+	code, stdout, _ := ceoRun(t, home, "--prompt", "fix it", "--model", "m", "--json")
+	var paused struct {
+		SessionID string `json:"session_id"`
+	}
+	if code != 2 || json.Unmarshal([]byte(stdout), &paused) != nil {
+		t.Fatalf("%d %s", code, stdout)
+	}
+	ceoTerminal(t, "")
+	if code, stdout, stderr := ceoRun(t, home, "--resume", paused.SessionID, "--approve-plan"); code != 0 || !strings.Contains(stdout, "Team implement-review: completed") {
+		t.Fatalf("%d %s %s", code, stdout, stderr)
+	}
+	if code, _, stderr := ceoRun(t, home, "--resume", paused.SessionID, "--approve-plan"); code != 2 || !strings.Contains(stderr, "no proposal") {
+		t.Fatalf("second approve: %d %s", code, stderr)
+	}
+}

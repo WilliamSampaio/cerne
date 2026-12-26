@@ -806,6 +806,20 @@ func runAgentInteractive(stdout, stderr io.Writer, home string, args []string) i
 			run.session.Close()
 		}
 	}()
+	if options.approvePlan {
+		if run, code = openAgentSession(home, options, stdout, stderr, approve); code != 0 {
+			return code
+		}
+		turn = signals.Operation()
+		withInput := options
+		withInput.input = &lineReader{lines: lines}
+		code, _, ran := settleProposal(turn, run, home, withInput, nil, stdout, stderr)
+		if !ran {
+			fmt.Fprintln(stderr, "error: no proposal of this session waits for approval")
+			return 2
+		}
+		return code
+	}
 	for {
 		if code := signals.ExitCode(); code != 0 {
 			return code
