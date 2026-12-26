@@ -159,7 +159,7 @@ func TestCEORetriesAFailedStepOnceThenThePersonDecides(t *testing.T) {
 	home := promptTestSetup(t, nil)
 	flowProject(t, strings.Replace(twoStepFlow, "    approval: user\n", "", 1))
 	var mu sync.Mutex
-	consulted, looks := 0, 0
+	consulted, looks, recommended := 0, 0, 0
 	agentConnection = func(string) conn.Connection {
 		return fake.Func(func(_ context.Context, request conn.Request) ([]conn.Event, error) {
 			mu.Lock()
@@ -167,6 +167,14 @@ func TestCEORetriesAFailedStepOnceThenThePersonDecides(t *testing.T) {
 			role := strings.SplitN(strings.SplitN(request.Instructions, "as the ", 2)[1], " role", 2)[0]
 			first := request.Items[0].Text
 			switch {
+			case role == "ceo" && strings.Contains(first, "paused and the person decides"): // T022: only a recommendation
+				for _, tool := range request.Tools {
+					if tool.Name == "decide" {
+						t.Error("the recommendation turn offers decide")
+					}
+				}
+				recommended++
+				return []conn.Event{{Type: conn.TextDelta, Text: "Skip it: the read keeps failing."}, {Type: conn.Final, Status: conn.Completed}}, nil
 			case role == "ceo" && strings.Contains(first, "paused: failed_twice"):
 				if len(toolResults(request)) > 0 {
 					return []conn.Event{{Type: conn.TextDelta, Text: "retried"}, {Type: conn.Final, Status: conn.Completed}}, nil
@@ -189,12 +197,12 @@ func TestCEORetriesAFailedStepOnceThenThePersonDecides(t *testing.T) {
 	if code != 2 || json.Unmarshal([]byte(stdout), &paused) != nil {
 		t.Fatalf("%d %s %s", code, stdout, stderr)
 	}
-	code, stdout, stderr = ceoRun(t, home, "--resume", paused.SessionID, "--approve-plan", "--json")
-	if code != 2 || !strings.Contains(stdout, `"failed_twice"`) {
-		t.Fatalf("the second failed_twice goes to the person: %d %s %s", code, stdout, stderr)
+	code, stdout, stderr = ceoRun(t, home, "--resume", paused.SessionID, "--approve-plan")
+	if code != 2 || !strings.Contains(stdout, "failed twice") || !strings.Contains(stderr, "ceo   Skip it: the read keeps failing.") || strings.Contains(stdout, "ceo   ") {
+		t.Fatalf("the second failed_twice goes to the person with the CEO's recommendation: %d %s %s", code, stdout, stderr)
 	}
-	if consulted != 1 || looks < 3 {
-		t.Fatalf("consulted=%d looks=%d", consulted, looks)
+	if consulted != 1 || looks < 3 || recommended != 1 {
+		t.Fatalf("consulted=%d looks=%d recommended=%d", consulted, looks, recommended)
 	}
 	events, _, _ := session.Read(filepath.Join(home, ".cerne", "agent", "sessions", paused.SessionID+".jsonl"))
 	found := false

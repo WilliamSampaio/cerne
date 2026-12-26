@@ -147,8 +147,9 @@ func runAgentFlow(home string, options agentOptions, stdout, stderr io.Writer) i
 	}
 	events, _, _ = session.Read(log.Path)
 	extra := ceoExtras(events)
-	if extra != nil && run.ceo != nil && status != "interrupted" {
-		extra["summary"] = run.ceo.summarize(ctx, final, status) // FR-023: the CEO's closing word
+	// FR-023; a pause in text already has the CEO's recommendation (T022).
+	if extra != nil && run.ceo != nil && status != "interrupted" && (status != "paused" || options.json) {
+		extra["summary"] = run.ceo.summarize(ctx, final, status)
 	}
 	return reportFlow(stdout, stderr, options.json, log.ID, status, final, extra)
 }
