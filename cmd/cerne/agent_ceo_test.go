@@ -10,9 +10,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/ceo"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn/fake"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/flows"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/session"
 )
 
 func proposeStep(proposal string) fake.Step {
@@ -244,5 +246,30 @@ func TestCEOFallsBackToGenericAfterThreeInvalidCompositions(t *testing.T) {
 	code, stdout, stderr := ceoRun(t, home, "--prompt", "do it", "--model", "m", "--json")
 	if code != 2 || !strings.Contains(stdout, `"name":"generic"`) || !strings.Contains(stdout, "Fell back to the generic flow") {
 		t.Fatalf("%d %s %s", code, stdout, stderr)
+	}
+}
+
+func TestCEOBudgetCoversTheSessionAndTheFlowGetsWhatIsLeft(t *testing.T) {
+	propose := proposeStep(`{"mode":"flow","flow":{"name":"two"},"goal":"check","criteria":["verdict"],"reason":"r"}`)
+	propose.Events[1].Usage = conn.Usage{InputTokens: 300, OutputTokens: 100}
+	home := promptTestSetup(t, []fake.Step{propose, deliverStep("found it"), deliverStep("looks right")})
+	flowProject(t, strings.Replace(twoStepFlow, "    approval: user\n", "", 1))
+	code, stdout, stderr := ceoRun(t, home, "--prompt", "check the thing", "--model", "m", "--json", "--budget", "1000")
+	var paused struct {
+		SessionID string `json:"session_id"`
+	}
+	if code != 2 || json.Unmarshal([]byte(stdout), &paused) != nil {
+		t.Fatalf("%d %s %s", code, stdout, stderr)
+	}
+	// The resumed session keeps its --budget; the CEO's 400 tokens before approval count only in the session's.
+	code, stdout, stderr = ceoRun(t, home, "--resume", paused.SessionID, "--approve-plan", "--json")
+	if code != 0 || !strings.Contains(stdout, `"limit":600`) {
+		t.Fatalf("%d %s %s", code, stdout, stderr)
+	}
+	state := &ceoState{catalog: ceo.Catalog{Budget: 400}, log: func() *session.Log {
+		return &session.Log{Path: filepath.Join(home, ".cerne", "agent", "sessions", paused.SessionID+".jsonl")}
+	}}
+	if _, err := state.execute(t.Context(), ceo.AskResearchTool, []byte(`{"question":"q"}`)); err == nil || !strings.Contains(err.Error(), "agent-budget-exhausted") {
+		t.Fatalf("research over the budget: %v", err)
 	}
 }

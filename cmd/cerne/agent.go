@@ -636,7 +636,11 @@ func openAgentSession(home string, options agentOptions, stdout, stderr io.Write
 		if role.Access != "read" {
 			return fail(2, "error: role-ceo-invalid: the ceo role only reads; set access: read")
 		}
-		ceoRun = newCEOState(runtime, home, options.budget)
+		budget := options.budget
+		if log != nil { // a resumed session keeps the --budget it started with (FR-024)
+			budget = sessionBudget(log.Path)
+		}
+		ceoRun = newCEOState(runtime, home, budget)
 		role.Instructions += ceo.Summary(ceoRun.catalog) // a resumed session keeps the instructions it logged
 	}
 	main := harnessagent.Agent{ID: "main", Role: role.Name, Access: role.Access}
@@ -648,7 +652,7 @@ func openAgentSession(home string, options agentOptions, stdout, stderr io.Write
 	runtime.Log = log
 	loop := runtime.Prepare(main, role, model)
 	if options.resumeID == "" {
-		if log.Append("session_started", 0, map[string]any{"cwd": runtime.Root, "work_root": runtime.WorkRoot, "mode": runtime.Context.Mode, "workspace": runtime.Context.WorkspaceName, "repo": options.repo, "provider": conn.ProviderOf(model), "model": model, "role": role.Name, "role_origin": role.Origin, "access": role.Access, "skills": role.Skills, "limits": runtime.Limits, "team": team.Name, "instructions": loop.Instructions, "tools": loop.Tools}) != nil ||
+		if log.Append("session_started", 0, map[string]any{"cwd": runtime.Root, "work_root": runtime.WorkRoot, "mode": runtime.Context.Mode, "workspace": runtime.Context.WorkspaceName, "repo": options.repo, "provider": conn.ProviderOf(model), "model": model, "role": role.Name, "role_origin": role.Origin, "access": role.Access, "skills": role.Skills, "limits": runtime.Limits, "team": team.Name, "instructions": loop.Instructions, "tools": loop.Tools, "budget": options.budget}) != nil ||
 			log.Append("context_loaded", 0, runtime.Context) != nil {
 			return fail(1, "error: agent-session-write-failed")
 		}
@@ -714,6 +718,10 @@ const ceoProposed = -1
 func runAgentTurn(ctx context.Context, run *agentRun, options agentOptions, stdout, stderr io.Writer) int {
 	if run.ceo != nil {
 		run.ceo.proposed = false
+		if err := run.ceo.overBudget(); err != nil { // FR-024: --budget limits the whole conversation
+			newCommandOutput(stdout, stderr, outputOptions{JSON: options.json}).Error("agent-budget-exhausted", "error: "+strings.TrimPrefix(err.Error(), "agent-budget-exhausted: "), "start a new session with a larger --budget")
+			return 2
+		}
 	}
 	result, status, err := run.session.Turn(ctx, options.prompt)
 	if run.ceo != nil && run.ceo.proposed && status == "completed" {

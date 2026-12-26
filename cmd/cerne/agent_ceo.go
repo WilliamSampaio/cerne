@@ -47,7 +47,52 @@ func newCEOState(runtime *harnessagent.Runtime, home string, budget int) *ceoSta
 	return state
 }
 
+// sessionUsed adds the tokens of every model response in the session: the CEO's, Research's, the Council's and flows'.
+func sessionUsed(path string) int {
+	events, _, _ := session.Read(path)
+	used := 0
+	for _, event := range events {
+		var data struct {
+			Usage struct {
+				In  int `json:"input_tokens"`
+				Out int `json:"output_tokens"`
+			} `json:"usage"`
+		}
+		if event.Type == "model_response" && json.Unmarshal(event.Data, &data) == nil {
+			used += data.Usage.In + data.Usage.Out
+		}
+	}
+	return used
+}
+
+// sessionBudget is the --budget a session started with; 0 for none.
+func sessionBudget(path string) int {
+	events, _, _ := session.Read(path)
+	var data struct {
+		Budget int `json:"budget"`
+	}
+	if len(events) > 0 && events[0].Type == "session_started" {
+		_ = json.Unmarshal(events[0].Data, &data)
+	}
+	return data.Budget
+}
+
+// overBudget is the error once the session's --budget is used up (FR-024); nil without a budget.
+func (s *ceoState) overBudget() error {
+	if s.catalog.Budget > 0 {
+		if used := sessionUsed(s.log().Path); used >= s.catalog.Budget {
+			return fmt.Errorf("agent-budget-exhausted: the session used %d of its --budget of %d tokens", used, s.catalog.Budget)
+		}
+	}
+	return nil
+}
+
 func (s *ceoState) execute(ctx context.Context, name string, arguments []byte) (string, error) {
+	if name == ceo.AskResearchTool || name == ceo.AskCouncilTool {
+		if err := s.overBudget(); err != nil {
+			return "", fmt.Errorf("%v; decide or propose with what you have", err)
+		}
+	}
 	switch name {
 	case ceo.AskResearchTool:
 		return s.askResearch(ctx, arguments)
@@ -332,8 +377,15 @@ func startProposedFlow(run *agentRun, home string, options agentOptions, p pendi
 	if budget == 0 {
 		budget = flow.Limits.Budget
 	}
-	if options.budget > 0 && (budget == 0 || options.budget < budget) {
-		budget = options.budget // FR-024: the flow gets the smaller of the proposal and the session's budget
+	if limit := run.ceo.catalog.Budget; limit > 0 { // FR-024: the flow gets the smaller of the proposal and what the session has left
+		left := limit - sessionUsed(run.session.Log.Path)
+		if left <= 0 {
+			newCommandOutput(stdout, stderr, outputOptions{JSON: options.json}).Error("agent-budget-exhausted", fmt.Sprintf("error: the session used its --budget of %d tokens before the flow could start", limit), "start a new session with a larger --budget")
+			return 2
+		}
+		if budget == 0 || left < budget {
+			budget = left
+		}
 	}
 	goal := p.Proposal.Goal
 	if decisions := decisionInputs(run.session.Log.Path, p.Proposal.Decisions); len(decisions) > 0 {

@@ -187,3 +187,16 @@ func TestRunnerSettlesBeforeFinishingSoAnAmendmentStillRuns(t *testing.T) {
 		t.Fatalf("finished=%q err=%v settles=%d docs=%+v", b.Finished, err, settles, b.Latest("docs"))
 	}
 }
+
+func TestRunnerChainsTheRuntimesUsageListener(t *testing.T) {
+	r, _ := flowRunner(t, func(role, step string) (string, bool) { return "completed", true })
+	var heard atomic.Int32
+	listener := func(string, conn.Usage) { heard.Add(1) }
+	r.Runtime.OnUsage = listener
+	if _, err := r.Run(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if heard.Load() == 0 || r.Runtime.OnUsage == nil {
+		t.Fatalf("heard=%d, listener restored=%v", heard.Load(), r.Runtime.OnUsage != nil)
+	}
+}

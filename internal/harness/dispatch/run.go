@@ -77,7 +77,11 @@ func (r *Runner) Run(ctx context.Context) (board.Board, error) {
 		why      = map[string]string{} // task id → why the loop cancelled it
 	)
 	limit := func() int { mu.Lock(); defer mu.Unlock(); return b.Limits.Budget }
-	r.Runtime.OnUsage = func(_ string, usage conn.Usage) {
+	previous := r.Runtime.OnUsage // T007a: chained, so whoever listened before still hears
+	r.Runtime.OnUsage = func(agent string, usage conn.Usage) {
+		if previous != nil {
+			previous(agent, usage)
+		}
 		mu.Lock()
 		used += usage.InputTokens + usage.OutputTokens
 		over := b.Limits.Budget > 0 && used >= b.Limits.Budget
@@ -89,7 +93,7 @@ func (r *Runner) Run(ctx context.Context) (board.Board, error) {
 			}
 		}
 	}
-	defer func() { r.Runtime.OnUsage = nil }()
+	defer func() { r.Runtime.OnUsage = previous }()
 	cancelAll := func(reason string) {
 		for id, cancel := range cancels {
 			why[id] = reason
