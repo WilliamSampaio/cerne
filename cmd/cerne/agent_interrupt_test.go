@@ -50,7 +50,9 @@ func TestAgentCtrlCAtApprovalRefusesAndStopsTheTurn(t *testing.T) {
 	setupInput = func() io.Reader { return reader }
 	stderr := &syncBuffer{mu: make(chan struct{}, 1)}
 	finished := make(chan int, 1)
-	go func() { finished <- runAgent([]string{"--role", "assistant"}, &bytes.Buffer{}, stderr, localizer{}, home) }()
+	go func() {
+		finished <- runAgent([]string{"--role", "assistant"}, &bytes.Buffer{}, stderr, localizer{}, home)
+	}()
 	if _, err := io.WriteString(writer, "run it\n"); err != nil {
 		t.Fatal(err)
 	}
