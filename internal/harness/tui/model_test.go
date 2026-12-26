@@ -191,3 +191,25 @@ func TestNewLineKeysKeepOneMessage(t *testing.T) {
 		t.Fatalf("a narrow window wrapped a line:\n%s", view)
 	}
 }
+
+// TestInputGrowsWithTheText: wrapped text grows the input up to a third of the window, and a long paste is kept whole.
+func TestInputGrowsWithTheText(t *testing.T) {
+	h := newHarness() // 100x30
+	h.do(tea.PasteMsg{Content: strings.Repeat("word ", 50)})
+	if got := h.m.input.Height(); got < 3 {
+		t.Fatalf("height %d for 250 wrapped columns", got)
+	}
+	long := strings.Repeat("line\n", 200) + "end"
+	h.m.input.Reset()
+	h.do(tea.PasteMsg{Content: long})
+	if got := h.m.input.Height(); got != 10 {
+		t.Fatalf("height %d, want a third of 30", got)
+	}
+	if view := h.m.render(); strings.Count(view, "\n")+1 != 30 {
+		t.Fatalf("the screen grew past the window:\n%s", view)
+	}
+	h.do(enter)
+	if len(h.sent) != 1 || h.sent[0] != long {
+		t.Fatalf("paste cut: %d lines", strings.Count(h.sent[0], "\n"))
+	}
+}

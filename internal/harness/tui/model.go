@@ -156,7 +156,8 @@ func newModel(options Options, send, answered func(string)) model {
 	input := textarea.New()
 	input.ShowLineNumbers = false
 	input.Prompt = "> "
-	input.SetHeight(1)
+	input.DynamicHeight = true      // grows with the wrapped text up to MaxHeight, set by the window in layout
+	input.MaxContentHeight = 10_000 // without it the textarea refuses text past MaxHeight lines, cutting a long paste
 	input.Focus()
 	conversation := viewport.New()
 	return model{options: options, send: send, input: input, conversation: conversation, answered: answered, width: 80, height: 24}
@@ -252,8 +253,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // layout sizes the parts and refreshes the conversation, keeping the reader's place unless they were at the end.
 func (m model) layout() model {
 	m.answered(m.state.LastAnswer())
+	m.input.MaxHeight = max(m.height/3, 3) // a third of the window; longer text scrolls inside the input
 	m.input.SetWidth(max(m.width, 10))
-	m.input.SetHeight(min(max(strings.Count(m.input.Value(), "\n")+1, 1), 5))
 	follow := m.conversation.AtBottom()
 	width := m.mainWidth()
 	m.conversation.SetWidth(width)
