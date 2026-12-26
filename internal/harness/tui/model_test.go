@@ -129,7 +129,7 @@ func TestPanelListsAgentsAndOpensTheirDetail(t *testing.T) {
 	}
 	h.do(boardMsg{"Flow generic · add retries", "  plan  plan  running  8.0k"})
 	view := h.m.render()
-	for _, want := range []string{"✓ ", "a1 explorer", "t1 team review", "board", "plan  plan  running"} {
+	for _, want := range []string{"✓ ", "explorer", "team review", "board", "plan  plan  running"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("missing %q in:\n%s", want, view)
 		}
@@ -137,8 +137,15 @@ func TestPanelListsAgentsAndOpensTheirDetail(t *testing.T) {
 	if strings.Contains(view, "→ search") {
 		t.Fatal("a subagent's work leaked into the conversation")
 	}
+	rowFits := false // a row keeps its tokens on the same line (tui-design review)
+	for _, line := range strings.Split(view, "\n") {
+		rowFits = rowFits || strings.Contains(line, "│ ● ceo") && strings.Contains(line, "264")
+	}
+	if !rowFits || strings.Count(view, "\n")+1 != h.m.height {
+		t.Fatalf("panel rows or height wrong:\n%s", view)
+	}
 	h.do(tea.KeyPressMsg{Code: tea.KeyTab}, tea.KeyPressMsg{Code: tea.KeyDown}, enter)
-	if view := h.m.render(); h.m.detail != "a1" || !strings.Contains(view, "→ search func Total") || !strings.Contains(view, "a1 · explorer · done") {
+	if view := h.m.render(); h.m.detail != "a1" || !strings.Contains(view, "→ search func Total") || !strings.Contains(view, "explorer · done") {
 		t.Fatalf("detail %q:\n%s", h.m.detail, view)
 	}
 	h.do(tea.KeyPressMsg{Code: tea.KeyEscape})
@@ -153,11 +160,11 @@ func TestPanelListsAgentsAndOpensTheirDetail(t *testing.T) {
 func TestNarrowWindowShowsThePanelOnTab(t *testing.T) {
 	h := newHarness()
 	h.do(eventMsg(ev("main", "session_started", map[string]any{"role": "ceo"})), tea.WindowSizeMsg{Width: 60, Height: 20})
-	if strings.Contains(h.m.render(), "main ceo") {
+	if strings.Contains(h.m.render(), "│") {
 		t.Fatal("panel shown in a narrow window")
 	}
 	h.do(tea.KeyPressMsg{Code: tea.KeyTab})
-	if !strings.Contains(h.m.render(), "main ceo") {
+	if view := h.m.render(); !strings.Contains(view, "│") || !strings.Contains(view, "● ceo   ") {
 		t.Fatalf("panel not shown:\n%s", h.m.render())
 	}
 }

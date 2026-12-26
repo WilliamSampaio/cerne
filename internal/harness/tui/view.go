@@ -40,7 +40,19 @@ func (m model) render() string {
 	if box := m.box(); box != "" {
 		parts = append(parts, box)
 	}
-	return strings.Join(append(parts, m.input.View(), m.status()), "\n")
+	return strings.Join(append(parts, m.activity(), m.input.View(), m.status()), "\n")
+}
+
+// activity is the line above the input that says whether the person waits, answers or types (tui-design: operation
+// state stays visible while work runs).
+func (m model) activity() string {
+	switch {
+	case len(m.asks) > 0:
+		return bold.Render("? waiting for your answer")
+	case m.state.Activity() != "":
+		return bold.Render("● " + m.state.Activity() + "…")
+	}
+	return dim.Render("○ your turn")
 }
 
 // box is the open question, if any: while it shows, Enter answers it and nothing reaches the conversation.
@@ -64,7 +76,7 @@ func (m model) boxHeight() int {
 }
 
 func (m model) status() string {
-	keys := "Tab agents · PgUp/PgDn scroll · Ctrl-C interrupt · /exit"
+	keys := "Tab agents panel · PgUp/PgDn scroll · Ctrl-C interrupt · /exit"
 	switch {
 	case m.detail != "":
 		keys = "Esc conversation · PgUp/PgDn scroll"
@@ -87,24 +99,34 @@ func (m model) side() string {
 	if m.width < 80 {
 		width = m.width - 2
 	}
+	inner := width - 2 // the left border and padding take two columns
 	var rows []string
 	for i, a := range m.state.Agents {
-		row := fmt.Sprintf("%s %s%-*s %6s", symbol(a.State), strings.Repeat(" ", a.Depth), max(width-10-a.Depth, 4), clip(a.ID+" "+a.Role, max(width-10-a.Depth, 4)), shortTokens(a.Tokens))
+		tokens := ""
+		if a.Tokens > 0 {
+			tokens = " " + shortTokens(a.Tokens)
+		}
+		name := clip(strings.Repeat(" ", a.Depth)+a.Label(), max(inner-2-len(tokens), 4))
+		row := symbol(a.State) + " " + name + strings.Repeat(" ", max(inner-2-lipgloss.Width(name)-len(tokens), 0)) + tokens
 		if m.panel && i == m.selected {
 			row = lipgloss.NewStyle().Reverse(true).Render(row)
 		}
 		rows = append(rows, row)
 	}
-	side := bold.Render("agents") + "\n" + strings.Join(rows, "\n")
+	title := bold.Render("agents")
+	if m.panel {
+		title = lipgloss.NewStyle().Reverse(true).Render(" agents ") // the focus is here, not in the input
+	}
+	side := title + "\n" + strings.Join(rows, "\n")
 	if len(m.board) > 0 {
 		side += "\n\n" + bold.Render("board") + "\n" + lipgloss.NewStyle().Width(width).Render(strings.Join(m.board, "\n"))
 	}
-	return lipgloss.NewStyle().Width(width).PaddingLeft(1).BorderStyle(lipgloss.NormalBorder()).BorderLeft(true).Height(max(m.conversation.Height()-1, 1)).Render(side)
+	return lipgloss.NewStyle().Width(width).PaddingLeft(1).BorderStyle(lipgloss.NormalBorder()).BorderLeft(true).Height(m.conversation.Height()).Render(side)
 }
 
 // symbol marks a state by shape, never by color alone (FR-013); the detail names it.
 func symbol(state string) string {
-	return map[string]string{"running": "●", "done": "✓", "failed": "✗", "interrupted": "✗"}[state]
+	return map[string]string{"running": "●", "idle": "○", "done": "✓", "failed": "✗", "interrupted": "✗"}[state]
 }
 
 func clip(text string, width int) string {
@@ -116,7 +138,7 @@ func clip(text string, width int) string {
 
 // renderDetail is one agent's text and tool calls, in log order.
 func renderDetail(a *Agent, width int) string {
-	head := bold.Render(fmt.Sprintf("%s · %s · %s · %s tokens", a.ID, a.Role, a.State, shortTokens(a.Tokens)))
+	head := bold.Render(fmt.Sprintf("%s · %s · %s tokens", a.Label(), a.State, shortTokens(a.Tokens)))
 	return head + "\n\n" + lipgloss.NewStyle().Width(width).Render(strings.Join(a.Detail, "\n"))
 }
 
@@ -129,8 +151,7 @@ func renderConversation(s State, width int) string {
 	var out []string
 	for _, entry := range entries {
 		if entry.Who == "" {
-			out = append(out, dim.Width(width).Render(strings.TrimRight(entry.Text, "\n")))
-			continue
+			entry.Who = "cerne" // reports and notices from the command, not from an agent
 		}
 		text := lipgloss.NewStyle().Width(max(width-labelWidth, 10)).Render(strings.TrimRight(entry.Text, "\n"))
 		for i, line := range strings.Split(text, "\n") {

@@ -22,10 +22,23 @@ type Entry struct {
 // Agent is one row of the agents panel: the main agent, a subagent or a team run.
 type Agent struct {
 	ID, Role string
+	Team     string // the team a member works in, or the team of a team run
 	Depth    int
-	State    string // running, done, failed, interrupted
+	State    string // running, idle (main between turns), done, failed, interrupted
 	Tokens   int
 	Detail   []string // the agent's text and tool calls, in log order
+	run      bool     // a team run, not an agent
+}
+
+// Label names the row for the person: a role or a team, never a log ID.
+func (a *Agent) Label() string {
+	if a.run {
+		return "team " + a.Team
+	}
+	if a.Role == "" {
+		return "agent"
+	}
+	return a.Role
 }
 
 // State is everything the screen shows, rebuilt from events alone (SC-005).
@@ -61,6 +74,7 @@ func (s *State) Agent(id string) *Agent { return s.byID[id] }
 func (s *State) Apply(event session.Event) {
 	var data struct {
 		Role, Text, Status, Name, Output, Run, Team string
+		CallID                                      string `json:"call_id"`
 		FinalText                                   string `json:"final_text"`
 		Depth                                       int
 		Input                                       map[string]any
@@ -84,20 +98,29 @@ func (s *State) Apply(event session.Event) {
 		a.State = "running"
 	case "subagent_started":
 		a.Role, a.Depth, a.State = data.Role, data.Depth, "running"
+		if t := s.byID[data.CallID]; t != nil && t.run { // a team member: its call is the team run
+			a.Team, a.Depth = t.Team, t.Depth+1
+		}
 	case "subagent_finished":
 		a.State = finalState(data.Status)
 	case "subagent_interrupted":
 		a.State = "interrupted"
 	case "team_started":
 		t := s.agent(data.Run)
-		t.Role, t.Depth, t.State = "team "+data.Team, a.Depth+1, "running"
+		t.Team, t.Depth, t.State, t.run = data.Team, a.Depth+1, "running", true
+		s.Conversation = append(s.Conversation, Entry{Text: "Team " + data.Team + " started. Tab shows its agents."})
 	case "team_delivered":
 		s.agent(data.Run).State = finalState(data.Delivery.Status)
 	case "team_interrupted":
 		s.agent(data.Run).State = "interrupted"
 	case "user_message":
 		if a.ID == "main" {
+			a.State = "running"
 			s.Conversation = append(s.Conversation, Entry{Who: "you", Text: data.Text})
+		}
+	case "turn_finished":
+		if a.ID == "main" {
+			a.State = "idle"
 		}
 	case "model_response":
 		tokens := data.Usage.InputTokens + data.Usage.OutputTokens
@@ -109,7 +132,7 @@ func (s *State) Apply(event session.Event) {
 				a.Detail = append(a.Detail, item.Text)
 				if a.ID == "main" {
 					s.Streaming = ""
-					s.Conversation = append(s.Conversation, Entry{Who: a.Role, Text: item.Text})
+					s.Conversation = append(s.Conversation, Entry{Who: a.Label(), Text: item.Text})
 				}
 			case "tool_call":
 				var input map[string]any
@@ -120,6 +143,24 @@ func (s *State) Apply(event session.Event) {
 	case "tool_call_finished":
 		a.Detail = append(a.Detail, "  "+data.Status+": "+firstLines(data.Output, outputLines))
 	}
+}
+
+// Activity says what is working now, so the person knows whether to wait or to type; empty when nothing is.
+func (s *State) Activity() string {
+	for i := len(s.Agents) - 1; i >= 0; i-- {
+		a := s.Agents[i]
+		if a.State != "running" || a.run || a.ID == "main" {
+			continue
+		}
+		if a.Team != "" {
+			return "team " + a.Team + " working · " + a.Label()
+		}
+		return a.Label() + " working"
+	}
+	if main := s.byID["main"]; main != nil && main.State == "running" {
+		return main.Label() + " working"
+	}
+	return ""
 }
 
 // Output adds what the command printed (reports, errors) to the conversation, joined until the agent speaks again.

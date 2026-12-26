@@ -23,7 +23,7 @@ func sampleEvents() []session.Event {
 		ev("a1", "tool_call_finished", map[string]any{"status": "completed", "output": "1\n2\n3\n4\n5\n6\n7"}),
 		ev("a1", "subagent_finished", map[string]any{"status": "completed"}),
 		ev("main", "team_started", map[string]any{"run": "t1", "team": "review"}),
-		ev("a2", "subagent_started", map[string]any{"role": "reviewer", "depth": 2}),
+		ev("a2", "subagent_started", map[string]any{"role": "reviewer", "depth": 1, "call_id": "t1"}),
 		ev("a2", "subagent_interrupted", map[string]any{}),
 		ev("main", "team_interrupted", map[string]any{"run": "t1", "team": "review"}),
 		ev("main", "model_response", map[string]any{"items": []any{map[string]any{"type": "message", "text": "In total.go"}}, "usage": map[string]any{"input_tokens": 150, "output_tokens": 9}}),
@@ -36,17 +36,17 @@ func TestApplyBuildsConversationAgentsAndDetail(t *testing.T) {
 	for _, e := range sampleEvents() {
 		s.Apply(e)
 	}
-	if len(s.Conversation) != 2 || s.Conversation[0] != (Entry{"you", "where is Total?"}) || s.Conversation[1] != (Entry{"ceo", "In total.go"}) {
+	if len(s.Conversation) != 3 || s.Conversation[0] != (Entry{"you", "where is Total?"}) || s.Conversation[1] != (Entry{"", "Team review started. Tab shows its agents."}) || s.Conversation[2] != (Entry{"ceo", "In total.go"}) {
 		t.Fatalf("conversation %+v", s.Conversation)
 	}
 	var rows []string
 	for _, a := range s.Agents {
-		rows = append(rows, a.ID+":"+a.Role+":"+a.State)
+		rows = append(rows, a.ID+":"+a.Label()+":"+a.Team+":"+a.State)
 	}
-	if got := strings.Join(rows, " "); got != "main:ceo:running a1:explorer:done t1:team review:interrupted a2:reviewer:interrupted" {
+	if got := strings.Join(rows, " "); got != "main:ceo::running a1:explorer::done t1:team review:review:interrupted a2:reviewer:review:interrupted" {
 		t.Fatalf("agents %s", got)
 	}
-	if s.Tokens != 306 || s.Agent("main").Tokens != 264 || s.Agent("a1").Tokens != 42 || s.Agent("t1").Depth != 1 {
+	if s.Tokens != 306 || s.Agent("main").Tokens != 264 || s.Agent("a1").Tokens != 42 || s.Agent("t1").Depth != 1 || s.Agent("a2").Depth != 2 {
 		t.Fatalf("tokens %d main %d a1 %d", s.Tokens, s.Agent("main").Tokens, s.Agent("a1").Tokens)
 	}
 	detail := strings.Join(s.Agent("a1").Detail, "\n")
@@ -55,6 +55,28 @@ func TestApplyBuildsConversationAgentsAndDetail(t *testing.T) {
 	}
 	if s.Agent("main").Detail[0] != "→ delegate explorer" {
 		t.Fatalf("main detail %q", s.Agent("main").Detail)
+	}
+}
+
+// TestActivitySaysWhoWorks: the person sees whether to wait or to type (tui-design review).
+func TestActivitySaysWhoWorks(t *testing.T) {
+	var s State
+	steps := []struct {
+		event session.Event
+		want  string
+	}{
+		{ev("main", "session_started", map[string]any{"role": "ceo"}), "ceo working"},
+		{ev("main", "turn_finished", map[string]any{"outcome": "completed"}), ""},
+		{ev("main", "team_started", map[string]any{"run": "p-1", "team": "implement-review"}), ""},
+		{ev("a1", "subagent_started", map[string]any{"role": "assistant", "depth": 1, "call_id": "p-1"}), "team implement-review working · assistant"},
+		{ev("a1", "subagent_finished", map[string]any{"status": "completed"}), ""},
+		{ev("main", "user_message", map[string]any{"text": "ok"}), "ceo working"},
+	}
+	for i, step := range steps {
+		s.Apply(step.event)
+		if got := s.Activity(); got != step.want {
+			t.Fatalf("step %d: %q, want %q", i, got, step.want)
+		}
 	}
 }
 

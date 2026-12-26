@@ -254,7 +254,12 @@ func (m model) layout() model {
 	follow := m.conversation.AtBottom()
 	width := m.mainWidth()
 	m.conversation.SetWidth(width)
-	m.conversation.SetHeight(max(m.height-m.input.Height()-m.boxHeight()-1, 1))
+	m.conversation.SetHeight(max(m.height-m.input.Height()-m.boxHeight()-2, 1)) // status and activity lines
+	if m.panel && len(m.asks) == 0 {
+		m.input.Blur() // one place has the focus: the panel
+	} else {
+		m.input.Focus()
+	}
 	if agent := m.state.Agent(m.detail); agent != nil {
 		m.conversation.SetContent(renderDetail(agent, width))
 	} else {
