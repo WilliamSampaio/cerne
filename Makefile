@@ -14,6 +14,9 @@ build:
 install-local:
 	$(GO) install ./cmd/cerne
 	@printf 'installed: %s/%s\n' '$(INSTALL_DIR)' '$(BINARY)'
+	@found="$$(command -v $(BINARY))"; if [ "$$found" != "$(INSTALL_DIR)/$(BINARY)" ]; then \
+		printf 'warning: your shell runs %s, not this build. Add to ~/.bashrc: export PATH="%s:$$PATH"\n' "$${found:-nothing}" '$(INSTALL_DIR)'; \
+	fi
 
 test:
 	$(GO) test ./...
