@@ -607,7 +607,7 @@ when available and removes its tokens.
 **The full screen.** In a terminal, `cerne agent` opens a full-screen view: the conversation on the left, the agents
 of the session (role, state, tokens) and, during a flow, the board on the right, and the input line below. The line above the input says who is working (the CEO, a team and its member) or that it is your turn. Questions
 (tool and site approvals, the plan, flow pauses) open in their own box; while one is open, what you type answers it
-and never reaches the conversation. `Tab` moves to the agents panel, `↑`/`↓` and `Enter` open an agent's text and
+and never reaches the conversation. `Enter` sends; `Shift-Enter` (in terminals with the kitty keyboard protocol), `Alt-Enter` or `Ctrl-J` start a new line. `Tab` moves to the agents panel, `↑`/`↓` and `Enter` open an agent's text and
 tool calls, `Esc` returns, `PgUp`/`PgDn` scroll. `Ctrl-C` interrupts the turn or refuses the open question, and a
 second one exits. On leaving, the screen prints the last answer and the session to resume. `--plain`, `--json`,
 `--prompt`, `TERM=dumb` or a non-terminal keep the line-by-line text.

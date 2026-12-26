@@ -220,6 +220,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.layout(), nil
 		}
 		switch msg.String() {
+		case "shift+enter", "alt+enter", "ctrl+j": // shift+enter needs the kitty keyboard protocol; the others work anywhere
+			m.input.InsertString("\n")
+			return m.layout(), nil
 		case "enter":
 			text := strings.TrimSpace(m.input.Value())
 			m.input.Reset()

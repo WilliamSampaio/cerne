@@ -168,3 +168,26 @@ func TestNarrowWindowShowsThePanelOnTab(t *testing.T) {
 		t.Fatalf("panel not shown:\n%s", h.m.render())
 	}
 }
+
+// TestNewLineKeysKeepOneMessage: Shift-Enter, Alt-Enter and Ctrl-J break the line; Enter sends it all.
+func TestNewLineKeysKeepOneMessage(t *testing.T) {
+	h := newHarness()
+	h.typeText("a")
+	h.do(tea.KeyPressMsg{Code: tea.KeyEnter, Mod: tea.ModShift})
+	h.typeText("b")
+	h.do(tea.KeyPressMsg{Code: tea.KeyEnter, Mod: tea.ModAlt})
+	h.typeText("c")
+	h.do(tea.KeyPressMsg{Code: 'j', Mod: tea.ModCtrl})
+	h.typeText("d")
+	if len(h.sent) != 0 || h.m.input.Height() != 4 {
+		t.Fatalf("sent %q height %d", h.sent, h.m.input.Height())
+	}
+	h.do(enter)
+	if len(h.sent) != 1 || h.sent[0] != "a\nb\nc\nd" {
+		t.Fatalf("sent %q", h.sent)
+	}
+	h.do(tea.WindowSizeMsg{Width: 60, Height: 20})
+	if view := h.m.render(); strings.Count(view, "\n")+1 != 20 {
+		t.Fatalf("a narrow window wrapped a line:\n%s", view)
+	}
+}

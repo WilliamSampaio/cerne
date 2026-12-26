@@ -48,9 +48,9 @@ func (m model) render() string {
 func (m model) activity() string {
 	switch {
 	case len(m.asks) > 0:
-		return bold.Render("? waiting for your answer")
+		return bold.Render(clip("? waiting for your answer", m.width))
 	case m.state.Activity() != "":
-		return bold.Render("● " + m.state.Activity() + "…")
+		return bold.Render(clip("● "+m.state.Activity()+"…", m.width))
 	}
 	return dim.Render("○ your turn")
 }
@@ -76,14 +76,14 @@ func (m model) boxHeight() int {
 }
 
 func (m model) status() string {
-	keys := "Tab agents panel · PgUp/PgDn scroll · Ctrl-C interrupt · /exit"
+	keys := "Alt-Enter new line · Tab agents · PgUp/PgDn scroll · Ctrl-C interrupt · /exit"
 	switch {
 	case m.detail != "":
 		keys = "Esc conversation · PgUp/PgDn scroll"
 	case m.panel:
 		keys = "↑/↓ choose · Enter open · Tab back"
 	}
-	return dim.Render("tokens " + shortTokens(m.state.Tokens) + " · " + keys)
+	return dim.Render(clip("tokens "+shortTokens(m.state.Tokens)+" · "+keys, m.width)) // a wrapped status would push the screen up
 }
 
 func (m model) mainWidth() int {
