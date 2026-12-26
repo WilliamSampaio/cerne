@@ -176,3 +176,21 @@ func TestCEOApprovePlanOnATerminal(t *testing.T) {
 		t.Fatalf("second approve: %d %s", code, stderr)
 	}
 }
+
+func TestCEOHearsATeamThatDidNotComplete(t *testing.T) {
+	var heard string
+	home := promptTestSetup(t, []fake.Step{
+		proposeStep(`{"mode":"team","team":"explore","goal":"find the codename","criteria":["codename given"],"reason":"one read"}`),
+		{Events: []conn.Event{{Type: conn.ToolCallDone, CallID: "d", Name: "deliver", Arguments: json.RawMessage(`{"status":"blocked","summary":"no codename file","artifacts":[],"evidence":[],"open_items":["who knows it?"]}`)}, {Type: conn.Final, Status: conn.Completed}}},
+		{Check: func(r conn.Request) error {
+			heard = r.Items[len(r.Items)-1].Text
+			return nil
+		}, Events: []conn.Event{{Type: conn.TextDelta, Text: "NOTES.md says Jabuticaba."}, {Type: conn.Final, Status: conn.Completed}}},
+	})
+	useAgentCWD(t, t.TempDir())
+	ceoTerminal(t, "find the codename\n/exit\n")
+	code, stdout, stderr := ceoRun(t, home, "--model", "m")
+	if code != 0 || !strings.HasPrefix(heard, "The team explore of proposal p-1 delivered blocked: no codename file\n- open: who knows it?") || !strings.Contains(stdout, "Jabuticaba") {
+		t.Fatalf("code=%d heard=%q stdout=%s stderr=%s", code, heard, stdout, stderr)
+	}
+}
