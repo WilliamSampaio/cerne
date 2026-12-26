@@ -29,6 +29,9 @@ func Instructions(cwd string, role roles.Role, skillList []skills.Skill, context
 	if context.Mode == "workspace" {
 		metadata, _ := json.Marshal(context)
 		b.WriteString("\nCerne workspace context (metadata and paths only): " + string(metadata))
+		if context.Root != "" && context.Root != cwd {
+			fmt.Fprintf(&b, "\nYou may read, never change, the rest of the workspace (%s) with read_file, list_files and search, through paths relative to the working directory such as ../other-repo/README.md.", context.Root)
+		}
 	}
 	return b.String()
 }

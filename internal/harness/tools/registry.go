@@ -20,6 +20,9 @@ type Registry struct {
 	// Skills are the skill names the role lists; load_skill is offered only when there are some.
 	Skills    []string
 	SkillDirs []string
+	// ReadRoot, when set, lets read_file, list_files and search reach outside Root up to it: the workspace root, so
+	// agents read the workspace while edits and commands stay in the repository (spec 039).
+	ReadRoot string
 	// Web, when set, offers web_fetch (roles with web: true, spec 039).
 	Web *Fetcher
 }
@@ -84,12 +87,12 @@ func (r *Registry) ExecuteApproved(ctx context.Context, name string, args []byte
 	switch name {
 	case "read_file":
 		path := stringValue(input, "path")
-		text, hash, err := ReadFileWithHash(r.Root, path, intValue(input, "offset"), intValue(input, "limit"))
+		text, hash, err := readFileWithHash(r.Root, r.ReadRoot, path, intValue(input, "offset"), intValue(input, "limit"))
 		if err == nil {
 			if r.ReadHashes == nil {
 				r.ReadHashes = map[string]string{}
 			}
-			resolved, resolveErr := Resolve(r.Root, path)
+			resolved, resolveErr := ResolveRead(r.Root, r.ReadRoot, path)
 			if resolveErr != nil {
 				return "", resolveErr
 			}
@@ -97,14 +100,14 @@ func (r *Registry) ExecuteApproved(ctx context.Context, name string, args []byte
 		}
 		return text, err
 	case "list_files":
-		value, err := ListFiles(r.Root, stringValue(input, "glob"))
+		value, err := listFiles(r.Root, r.ReadRoot, stringValue(input, "glob"))
 		if total := len(value); total > maxListedFiles {
 			text, err := stringJSON(value[:maxListedFiles], err)
 			return text + fmt.Sprintf("\n[truncated: showing %d of %d files; use a narrower glob]", maxListedFiles, total), err
 		}
 		return stringJSON(value, err)
 	case "search":
-		value, err := Search(r.Root, stringValue(input, "query"), stringValue(input, "glob"))
+		value, err := search(r.Root, r.ReadRoot, stringValue(input, "query"), stringValue(input, "glob"))
 		return stringJSON(value, err)
 	case "edit_file":
 		path, err := Resolve(r.Root, stringValue(input, "path"))

@@ -23,7 +23,11 @@ func ReadFile(root, name string, offset, limit int) (string, error) {
 }
 
 func ReadFileWithHash(root, name string, offset, limit int) (string, string, error) {
-	path, err := Resolve(root, name)
+	return readFileWithHash(root, "", name, offset, limit)
+}
+
+func readFileWithHash(root, readRoot, name string, offset, limit int) (string, string, error) {
+	path, err := ResolveRead(root, readRoot, name)
 	if err != nil {
 		return "", "", err
 	}
@@ -51,7 +55,32 @@ func ReadFileWithHash(root, name string, offset, limit int) (string, string, err
 	return strings.Join(lines[offset:end], ""), FileHash(data), nil
 }
 func ListFiles(root, pattern string) ([]string, error) {
-	pattern = strings.TrimPrefix(filepath.ToSlash(pattern), "**/")
+	return listFiles(root, "", pattern)
+}
+
+// listFiles lists under root; a glob whose fixed start leaves root, such as ../knowledge/**, lists that folder when
+// it stays inside readRoot, and gives paths relative to root.
+func listFiles(root, readRoot, pattern string) ([]string, error) {
+	pattern = filepath.ToSlash(pattern)
+	if readRoot != "" && !strings.HasPrefix(pattern, "/") {
+		parts := strings.Split(pattern, "/")
+		fixed := 0
+		for fixed < len(parts)-1 && !strings.ContainsAny(parts[fixed], "*?[") {
+			fixed++
+		}
+		if prefix := strings.Join(parts[:fixed], "/"); slices.Contains(parts[:fixed], "..") {
+			dir, err := ResolveRead(root, readRoot, prefix)
+			if err != nil {
+				return nil, fmt.Errorf("glob %q points outside the workspace; only files inside it can be listed or searched", pattern)
+			}
+			found, err := listFiles(dir, "", strings.Join(parts[fixed:], "/"))
+			for i := range found {
+				found[i] = filepath.Join(filepath.FromSlash(prefix), found[i])
+			}
+			return found, err
+		}
+	}
+	pattern = strings.TrimPrefix(pattern, "**/")
 	if pattern == "" {
 		pattern = "*" // The API sends every schema field in strict mode, so an unused glob arrives empty.
 	}
@@ -113,11 +142,15 @@ type Match struct {
 }
 
 func Search(root, expression, pattern string) ([]Match, error) {
+	return search(root, "", expression, pattern)
+}
+
+func search(root, readRoot, expression, pattern string) ([]Match, error) {
 	re, err := regexp.Compile(expression)
 	if err != nil {
 		return nil, err
 	}
-	files, err := ListFiles(root, pattern)
+	files, err := listFiles(root, readRoot, pattern)
 	if err != nil {
 		return nil, err
 	}

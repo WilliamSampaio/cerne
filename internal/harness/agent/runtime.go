@@ -109,7 +109,7 @@ func (r *Runtime) Prepare(agent Agent, role roles.Role, model string) Loop {
 		}
 		found, names = append(found, skill), append(names, name)
 	}
-	registry := &tools.Registry{Root: r.Root, Policy: tools.Policy{Allow: r.Allow}, Access: agent.Access, Skills: names, SkillDirs: dirs}
+	registry := &tools.Registry{Root: r.Root, ReadRoot: r.WorkRoot, Policy: tools.Policy{Allow: r.Allow}, Access: agent.Access, Skills: names, SkillDirs: dirs}
 	if role.Web && agent.Access == "read" {
 		registry.Web = &tools.Fetcher{Approve: r.approveHost(agent)}
 	}

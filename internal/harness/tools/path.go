@@ -9,6 +9,27 @@ import (
 
 var ErrOutside = errors.New("path outside workspace")
 
+// ResolveRead resolves a path for reading: relative to root, but it may leave root as long as it stays inside
+// readRoot (the workspace root, spec 039). An empty readRoot means root.
+func ResolveRead(root, readRoot, requested string) (string, error) {
+	if readRoot == "" || filepath.IsAbs(requested) {
+		return Resolve(root, requested)
+	}
+	base, err := filepath.Abs(readRoot)
+	if err != nil {
+		return "", err
+	}
+	from, err := filepath.Abs(root)
+	if err != nil {
+		return "", err
+	}
+	rel, err := filepath.Rel(base, filepath.Join(from, requested))
+	if err != nil {
+		return "", ErrOutside
+	}
+	return Resolve(base, rel)
+}
+
 func Resolve(root, requested string) (string, error) {
 	if filepath.IsAbs(requested) {
 		return "", ErrOutside
