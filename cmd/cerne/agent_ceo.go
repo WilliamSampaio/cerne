@@ -242,7 +242,7 @@ func settleProposal(ctx context.Context, run *agentRun, home string, options age
 		return 0, "", true
 	}
 	if p.Mode == "team" {
-		task := teams.Task{Goal: p.Proposal.Goal, AcceptanceCriteria: p.Proposal.Criteria, Inputs: []string{}}
+		task := teams.Task{Goal: p.Proposal.Goal, AcceptanceCriteria: p.Proposal.Criteria, Inputs: decisionInputs(log.Path, p.Proposal.Decisions)}
 		result, err := run.runtime.RunTeamAs(ctx, team, task, p.ID)
 		if err != nil && ctx.Err() == nil {
 			errorCode := harnessagent.ErrorCode(err)
@@ -273,7 +273,11 @@ func startProposedFlow(run *agentRun, home string, options agentOptions, p pendi
 	if options.budget > 0 && (budget == 0 || options.budget < budget) {
 		budget = options.budget // FR-024: the flow gets the smaller of the proposal and the session's budget
 	}
-	data := map[string]any{"flow": flow.Name, "version": flow.Version, "origin": flow.Origin, "definition": flow, "goal": p.Proposal.Goal, "bindings": bindings, "limits": flows.Limits{Returns: flow.Limits.Returns, Budget: budget}, "approved_steps": []string{}, "proposal_id": p.ID}
+	goal := p.Proposal.Goal
+	if decisions := decisionInputs(run.session.Log.Path, p.Proposal.Decisions); len(decisions) > 0 {
+		goal += "\n\n" + strings.Join(decisions, "\n") // every step sees the decisions the proposal rests on
+	}
+	data := map[string]any{"flow": flow.Name, "version": flow.Version, "origin": flow.Origin, "definition": flow, "goal": goal, "bindings": bindings, "limits": flows.Limits{Returns: flow.Limits.Returns, Budget: budget}, "approved_steps": []string{}, "proposal_id": p.ID}
 	log := run.session.Log
 	if log.Append("flow_started", 0, data) != nil {
 		fmt.Fprintln(stderr, "error: agent-session-write-failed")

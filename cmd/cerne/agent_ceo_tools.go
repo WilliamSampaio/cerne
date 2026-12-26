@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/ceo"
@@ -189,4 +190,25 @@ func dossierText(events []session.Event, id string) string {
 		}
 	}
 	return ""
+}
+
+// decisionInputs gives the decisions a proposal cites as text, so the team sees them and not only their ids.
+func decisionInputs(path string, ids []string) []string {
+	inputs := []string{}
+	if len(ids) == 0 {
+		return inputs
+	}
+	events, _, _ := session.Read(path)
+	for _, event := range events {
+		var data struct {
+			ID       string `json:"decision_id"`
+			Question string `json:"question"`
+			Choice   string `json:"choice"`
+			Reason   string `json:"reason"`
+		}
+		if event.Type == "decision_recorded" && json.Unmarshal(event.Data, &data) == nil && slices.Contains(ids, data.ID) {
+			inputs = append(inputs, "Decision "+data.ID+" on \""+data.Question+"\": "+data.Choice+". Reason: "+data.Reason)
+		}
+	}
+	return inputs
 }

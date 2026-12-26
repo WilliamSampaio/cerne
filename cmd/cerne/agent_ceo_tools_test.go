@@ -62,7 +62,7 @@ func TestCEOResearchesAsksTheCouncilDecidesAndProposes(t *testing.T) {
 					if !strings.Contains(results[2], "dec-1") {
 						fail("decide result: " + results[2])
 					}
-					return callEvents("propose", map[string]any{"mode": "team", "team": "implement-review", "goal": "use sqlite", "criteria": []string{"tests pass"}, "reason": "decided in dec-1", "decisions": []string{"dec-1"}}), nil
+					return callEvents("propose", map[string]any{"mode": "team", "team": "explore", "goal": "find where sqlite fits", "criteria": []string{"tests pass"}, "reason": "decided in dec-1", "decisions": []string{"dec-1"}}), nil
 				}
 			case "researcher":
 				if !slices.ContainsFunc(request.Tools, func(tool conn.Tool) bool { return tool.Name == "web_fetch" }) {
@@ -75,6 +75,11 @@ func TestCEOResearchesAsksTheCouncilDecidesAndProposes(t *testing.T) {
 					fail("dossier rejection: " + results[0])
 				}
 				return deliverWith("dossier", map[string]any{"question": "which database?", "facts": []map[string]any{{"claim": "sqlite is small", "sources": []string{"https://sqlite.org"}}}, "against": []any{}, "gaps": []string{}, "sources": []any{}}), nil
+			case "explorer": // the read-only team starts at once and sees the decision, not only its id
+				if !strings.Contains(request.Items[0].Text, `Decision dec-1 on "which database?": sqlite. Reason: small and enough`) {
+					fail("team did not get the decision: " + request.Items[0].Text)
+				}
+				return callEvents("deliver", map[string]any{"status": "completed", "summary": "fits in session", "artifacts": []string{}, "evidence": []string{"ok"}, "open_items": []string{}}), nil
 			case "pragmatist", "skeptic", "user-advocate":
 				if !strings.Contains(request.Items[0].Text, "sqlite is small") {
 					fail(role + " did not get the dossier")
@@ -87,7 +92,7 @@ func TestCEOResearchesAsksTheCouncilDecidesAndProposes(t *testing.T) {
 	}
 	useAgentCWD(t, t.TempDir())
 	code, stdout, stderr := ceoRun(t, home, "--prompt", "pick a database and use it", "--model", "m", "--json")
-	if code != 2 || !strings.Contains(stdout, `"plan_approval"`) {
+	if code != 0 || !strings.Contains(stdout, `"summary":"fits in session"`) {
 		t.Fatalf("%d %s %s", code, stdout, stderr)
 	}
 	if len(failures) > 0 {
