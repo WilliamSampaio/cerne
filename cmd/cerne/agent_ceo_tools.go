@@ -314,6 +314,7 @@ func (s *ceoState) talk(ctx context.Context, console *flowConsole) func(string) 
 			return
 		}
 		defer s.busy.Unlock()
+		console.say("you   " + line) // the board's redraw may have hidden the typed line
 		role, ok := s.runtime.Roles.Find("ceo")
 		if !ok {
 			return
@@ -345,10 +346,17 @@ func (s *ceoState) amend(ctx context.Context, console *flowConsole, arguments []
 	if err != nil {
 		return "", err
 	}
-	console.say(ceo.AmendText(amended))
-	answer, ok := console.ask(ctx, "      Apply it? [y/N]: ")
-	if !ok || strings.ToLower(strings.TrimSpace(answer)) != "y" {
-		return "The person did not approve the amendment; the flow goes on unchanged.", nil
+	question := ceo.AmendText(amended) + "\n      Apply it? [y/N]: "
+	for {
+		answer, ok := console.ask(ctx, question)
+		answer = strings.ToLower(answer)
+		if ok && answer == "y" {
+			break
+		}
+		if !ok || answer == "" || answer == "n" {
+			return "The person did not approve the amendment; the flow goes on unchanged.", nil
+		}
+		console.command(answer) // a command or a message typed while the question was open, then ask again
 	}
 	id := fmt.Sprintf("am-%d", countEvents(events, "flow_amended")+1)
 	if err := s.log().Append("flow_amended", 0, map[string]any{"amendment_id": id, "changes": amended.Amendment.Changes, "reason": amended.Amendment.Reason, "definition": amended.Flow, "goal": amended.Goal, "budget": amended.Budget, "bindings": amended.Bindings, "source": "user"}); err != nil {

@@ -90,10 +90,10 @@ func runAgentFlow(home string, options agentOptions, stdout, stderr io.Writer) i
 				if !ok {
 					return "refused", "user"
 				}
-				if !strings.HasPrefix(answer, "/") {
+				if slices.Contains([]string{"", "y", "a", "n"}, strings.ToLower(answer)) {
 					return approvalAnswer(answer)
 				}
-				console.command(answer) // a command typed while the question was open, then ask again
+				console.command(answer) // a command or a message typed while the question was open, then ask again
 				if answer == "/stop" {
 					return "refused", "user"
 				}
@@ -130,6 +130,7 @@ func runAgentFlow(home string, options agentOptions, stdout, stderr io.Writer) i
 		runner.CEO = run.ceo.consult(stderr, options.json)
 		if terminal {
 			console.setTalk(run.ceo.talk(ctx, console))
+			runner.Settle = func() { run.ceo.busy.Lock(); run.ceo.busy.Unlock() }
 		}
 	}
 	final, err := runner.Run(ctx)

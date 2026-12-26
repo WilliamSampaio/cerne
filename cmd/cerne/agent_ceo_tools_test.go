@@ -237,21 +237,25 @@ func TestCEOAmendsTheRunningFlowWhenThePersonApproves(t *testing.T) {
 	console.listen(input)
 	done := make(chan struct{})
 	go func() { state.talk(context.Background(), console)("add a docs step"); close(done) }()
-	for waited := 0; ; waited++ { // the answer must reach the open question, not the command line
-		console.mu.Lock()
-		open := console.pending != nil
-		console.mu.Unlock()
-		if open {
-			break
+	answer := func(line string) {
+		for waited := 0; ; waited++ { // the answer must reach the open question, not the command line
+			console.mu.Lock()
+			open := console.pending != nil
+			console.mu.Unlock()
+			if open {
+				break
+			}
+			if waited > 500 {
+				t.Fatal("the amendment was never asked")
+			}
+			time.Sleep(10 * time.Millisecond)
 		}
-		if waited > 500 {
-			t.Fatal("the amendment was never asked")
+		if _, err := typed.Write([]byte(line + "\n")); err != nil {
+			t.Fatal(err)
 		}
-		time.Sleep(10 * time.Millisecond)
 	}
-	if _, err := typed.Write([]byte("y\n")); err != nil {
-		t.Fatal(err)
-	}
+	answer("how is it going?") // a message is not an answer: it goes on to the CEO and the question comes back
+	answer("y")
 	<-done
 	typed.Close()
 	events, _, _ := session.Read(log.Path)
@@ -259,7 +263,8 @@ func TestCEOAmendsTheRunningFlowWhenThePersonApproves(t *testing.T) {
 	if len(b.Flow.Steps) != 2 || b.Bindings["docs"] != "writer" {
 		t.Fatalf("board after the amendment: %+v", b.Flow.Steps)
 	}
-	if text := out.String(); !strings.Contains(text, "+ step docs (docs, team writer): a README") || !strings.Contains(text, "ceo   Added the docs step.") {
+	if text := out.String(); !strings.Contains(text, "+ step docs (docs, team writer): a README") || !strings.Contains(text, "ceo   Added the docs step.") ||
+		!strings.Contains(text, "you   add a docs step") || strings.Count(text, "Apply it?") != 2 {
 		t.Fatal(text)
 	}
 }

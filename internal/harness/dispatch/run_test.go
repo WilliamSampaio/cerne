@@ -167,3 +167,23 @@ func TestRunnerCancelsAtTheBudgetAndAsksToRaiseIt(t *testing.T) {
 		t.Fatal("no budget warning")
 	}
 }
+
+func TestRunnerSettlesBeforeFinishingSoAnAmendmentStillRuns(t *testing.T) {
+	r, log := flowRunner(t, func(role, step string) (string, bool) { return "completed", true })
+	amended, err := flows.Parse("f", []byte(testFlow+"  docs: {requires: review, depends_on: [check], deliverable: docs}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	settles := 0
+	r.Settle = func() { // the CEO's turn ends with an approved amendment just as the last step completes
+		settles++
+		if settles == 1 {
+			_ = log.Append("flow_amended", 0, map[string]any{"amendment_id": "am-1", "definition": amended, "goal": "fix it",
+				"bindings": map[string]string{"research": "explore", "implementation": "make", "review": "review"}, "budget": 0, "source": "user"})
+		}
+	}
+	b, err := r.Run(t.Context())
+	if err != nil || b.Finished != "completed" || b.Latest("docs") == nil || b.Latest("docs").State != "completed" || settles != 2 {
+		t.Fatalf("finished=%q err=%v settles=%d docs=%+v", b.Finished, err, settles, b.Latest("docs"))
+	}
+}

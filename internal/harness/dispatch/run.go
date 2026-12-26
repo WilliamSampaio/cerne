@@ -41,6 +41,8 @@ type Runner struct {
 	Ask func(b board.Board) (board.Decision, bool)
 	// CEO, when set, sees a pause before the person and may settle it (spec 039, FR-021); false hands it on.
 	CEO func(ctx context.Context, b board.Board) (board.Decision, bool)
+	// Settle, when set, waits before the flow finishes, for a CEO turn that may still amend it (spec 039, FR-022).
+	Settle func()
 	// OnChange hears every change of the board, to draw it.
 	OnChange func(board.Board)
 	// Stop, when it receives, stops the flow and cancels the running tasks (/stop).
@@ -95,6 +97,7 @@ func (r *Runner) Run(ctx context.Context) (board.Board, error) {
 		}
 	}
 	defer cancelAll("")
+	settled := false
 	for {
 		mu.Lock()
 		b, err = r.project()
@@ -111,6 +114,12 @@ func (r *Runner) Run(ctx context.Context) (board.Board, error) {
 			options.Write = WriteSteps(b.Flow, b.Bindings, r.Teams, r.Access)
 		}
 		actions := Next(b, options)
+		if len(actions) == 1 && actions[0].Kind == "finish" && r.Settle != nil && !settled {
+			settled = true
+			r.Settle() // a CEO turn may still add steps; look again after it
+			continue
+		}
+		settled = false
 		if len(actions) > 0 {
 			for _, action := range actions {
 				if err := r.apply(ctx, b, action, done, cancels); err != nil {
