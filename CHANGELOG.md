@@ -21,6 +21,12 @@ All notable changes to Cerne are documented in this file. This project follows
   live board, `/board`, `/task` and `/stop`, returns to earlier steps, pauses answered in the terminal or with
   `--approve` and `--retry-interrupted` on resume, and a token `--budget`. New built-in `planner` role and
   `explore`, `plan` and `review` teams.
+- `cerne agent` API-key providers: `cerne agent connect nvidia | anthropic | NAME --base-url URL` and
+  `cerne agent disconnect NAME`; models as `PROVIDER:SLUG` in `--model`, `models --set` and classes, so one session
+  can mix ChatGPT, NVIDIA and Claude; ChatGPT is needed only for its own models. Keys are read without echo or from
+  standard input, checked before saving, and never reach the `shell` tool, logs or output. Anthropic requests use
+  prompt caching, adaptive reasoning and an effort per role class; `--json` usage reports cache tokens and
+  `usage_known: false`; a model refusal ends with `agent-model-refused`.
 - `cerne agent` started inside a registered repository works in that repository, as with `--repo`; from the
   workspace root it keeps using the only repository, or the root when there are several.
 
@@ -29,6 +35,10 @@ All notable changes to Cerne are documented in this file. This project follows
 - New dependency `go.yaml.in/yaml/v3` (MIT and Apache-2.0, no further dependencies) to read agent teams and,
   later, flows: they are YAML with nested lists and must refuse unknown keys, which a hand-written reader would
   do poorly. Role headers keep their small built-in reader.
+- New dependency `github.com/anthropics/anthropic-sdk-go/v2` v2.27.0 (Apache-2.0), the official Anthropic SDK, for
+  the Anthropic connection: it handles streaming, prompt caching and reasoning blocks that must be sent back
+  unchanged. It adds about 4 MB to the binary. NVIDIA and other OpenAI-compatible providers use a small
+  hand-written Chat Completions client.
 - Extracted `internal/filelock` and `internal/proctree` for reuse by the harness. Existing delegation
   and runtime contracts remain unchanged.
 

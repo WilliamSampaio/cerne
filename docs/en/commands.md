@@ -665,6 +665,24 @@ the flow ends `paused` and exits 2; `--resume ID` continues it, and `--approve S
 token budget; the flow warns at 80%. Exit codes: 0 `completed` or stopped, 1 `failed`, 2 `paused`, 130
 interrupted.
 
+**API keys.** Besides ChatGPT, the agent can use providers reached with an API key.
+`cerne agent connect nvidia` connects NVIDIA's OpenAI-compatible API; `cerne agent connect anthropic` connects the
+Anthropic API (if the Anthropic SDK already finds credentials, such as `ANTHROPIC_AUTH_TOKEN` or an `ant auth login`
+profile, they are used and no key is asked). `cerne agent connect NAME --base-url URL` adds any other
+OpenAI-compatible provider; the URL must use `https`, except on `localhost` or `127.0.0.1`. The key is read without
+echo in a terminal, or from one line of standard input, never from an argument; it is checked against the
+provider's model list and saved in `~/.cerne/agent/keys/NAME` only when accepted. `NVIDIA_API_KEY`,
+`ANTHROPIC_API_KEY` and `CERNE_<NAME>_API_KEY` (upper case, `-` as `_`), when set, win over the saved key. Keys never
+reach the `shell` tool, the session log or the output. `cerne agent disconnect NAME` deletes what Cerne saved.
+
+Choose a key provider's model as `PROVIDER:SLUG`, for example `--model nvidia:nvidia/nemotron-…` or
+`cerne agent models --set anthropic:claude-sonnet-5-6 --class small`; a slug without a prefix is ChatGPT.
+`cerne agent models` lists every connected provider and warns about one that fails without hiding the others.
+ChatGPT is needed only when a model in use belongs to it. Anthropic requests use prompt caching, adaptive
+reasoning when the model offers it, and an effort set by the role's class (`small` low, `default` medium, `large`
+high); `--json` results add `cache_read_input_tokens` and `cache_creation_input_tokens`, and `usage_known: false`
+when a provider did not report usage. A refusal by the model ends with `agent-model-refused` (exit 1).
+
 `cerne agent models --set SLUG --class small|default|large` binds a model to a class; without `--class` it
 binds `default`. Roles use their class's model, an unbound class uses `default`, and `--model` changes only
 the main agent.

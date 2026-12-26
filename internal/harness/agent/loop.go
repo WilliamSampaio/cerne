@@ -30,6 +30,7 @@ var (
 type Loop struct {
 	Connection          conn.Connection
 	Model, Instructions string
+	Class               string // role model class, passed to the connection
 	Tools               []conn.Tool
 	MaxSteps            int
 	ContextWindow       int
@@ -104,6 +105,8 @@ func (l Loop) Run(ctx context.Context, user string) (Result, error) {
 			}
 			if len(actions) > 0 {
 				compacted = true
+				// The history changed: drop every reasoning block, the edit Anthropic still accepts (spec 040).
+				items = withoutReasoning(items)
 			}
 			for _, action := range actions {
 				if action.Phase == "summary" {
@@ -113,7 +116,7 @@ func (l Loop) Run(ctx context.Context, user string) (Result, error) {
 					}
 					var summary strings.Builder
 					var final conn.Event
-					err := l.Connection.Stream(ctx, conn.Request{Model: l.Model, Instructions: "Summarize the prior conversation faithfully, including decisions, files, and pending work. Return only the summary.", Items: prior}, func(event conn.Event) error {
+					err := l.Connection.Stream(ctx, conn.Request{Model: l.Model, Instructions: "Summarize the prior conversation faithfully, including decisions, files, and pending work. Return only the summary.", Items: withoutReasoning(prior)}, func(event conn.Event) error {
 						if event.Type == conn.TextDelta {
 							summary.WriteString(event.Text)
 						}
@@ -130,8 +133,7 @@ func (l Loop) Run(ctx context.Context, user string) (Result, error) {
 					}
 					items[0].Text = summary.String()
 					action.Summary = summary.String()
-					result.Usage.InputTokens += final.Usage.InputTokens
-					result.Usage.OutputTokens += final.Usage.OutputTokens
+					result.Usage.Add(final.Usage)
 				}
 				if l.Log != nil {
 					seqs := make([]int, 0, len(action.Replaced))
@@ -151,8 +153,9 @@ func (l Loop) Run(ctx context.Context, user string) (Result, error) {
 		}
 		var deltas strings.Builder
 		var calls []conn.Event
+		var reasoning []conn.Item
 		var final conn.Event
-		err := l.Connection.Stream(ctx, conn.Request{Model: l.Model, Instructions: l.Instructions, Tools: l.Tools, Items: items}, func(event conn.Event) error {
+		err := l.Connection.Stream(ctx, conn.Request{Model: l.Model, Class: l.Class, Instructions: l.Instructions, Tools: l.Tools, Items: items}, func(event conn.Event) error {
 			switch event.Type {
 			case conn.TextDelta:
 				deltas.WriteString(event.Text)
@@ -161,6 +164,8 @@ func (l Loop) Run(ctx context.Context, user string) (Result, error) {
 				}
 			case conn.ToolCallDone:
 				calls = append(calls, event)
+			case conn.ReasoningDone:
+				reasoning = append(reasoning, conn.Item{Type: conn.Reasoning, Raw: event.Raw})
 			case conn.Final:
 				final = event
 			}
@@ -170,7 +175,10 @@ func (l Loop) Run(ctx context.Context, user string) (Result, error) {
 			return result, err
 		}
 		if l.Log != nil {
-			responseItems := make([]map[string]any, 0, len(calls)+1)
+			responseItems := make([]map[string]any, 0, len(reasoning)+len(calls)+1)
+			for _, item := range reasoning {
+				responseItems = append(responseItems, map[string]any{"type": "reasoning", "raw": item.Raw})
+			}
 			if deltas.Len() > 0 {
 				responseItems = append(responseItems, map[string]any{"type": "message", "text": deltas.String()})
 			}
@@ -183,8 +191,7 @@ func (l Loop) Run(ctx context.Context, user string) (Result, error) {
 		}
 		result.Steps = step + 1
 		result.Text += deltas.String()
-		result.Usage.InputTokens += final.Usage.InputTokens
-		result.Usage.OutputTokens += final.Usage.OutputTokens
+		result.Usage.Add(final.Usage)
 		if l.OnUsage != nil {
 			l.OnUsage(final.Usage)
 		}
@@ -203,6 +210,7 @@ func (l Loop) Run(ctx context.Context, user string) (Result, error) {
 			if len(calls) == 0 {
 				return result, nil
 			}
+			items = append(items, reasoning...)
 			if deltas.Len() > 0 {
 				items = append(items, conn.Item{Type: conn.AssistantText, Text: deltas.String()})
 			}
@@ -217,6 +225,7 @@ func (l Loop) Run(ctx context.Context, user string) (Result, error) {
 		if final.Status != conn.Completed {
 			return result, ErrStreamInterrupted
 		}
+		items = append(items, reasoning...)
 		if deltas.Len() > 0 {
 			items = append(items, conn.Item{Type: conn.AssistantText, Text: deltas.String()})
 		}
@@ -313,6 +322,8 @@ func (l Loop) Run(ctx context.Context, user string) (Result, error) {
 			}
 			holding = true
 		}
+		// All calls of the response, then all results: the order the session log projects (and Anthropic needs).
+		var results []conn.Item
 		for i, call := range calls {
 			o := outcomes[i]
 			if o.logErr != nil {
@@ -323,13 +334,16 @@ func (l Loop) Run(ctx context.Context, user string) (Result, error) {
 				continue // not started: the turn was cancelled first
 			case "refused":
 				result.Rejected++
-				items = append(items, conn.Item{Type: conn.ToolCall, CallID: call.CallID, Name: call.Name, Arguments: call.Arguments}, conn.Item{Type: conn.ToolResult, CallID: call.CallID, Output: "refused", IsError: true})
+				items = append(items, conn.Item{Type: conn.ToolCall, CallID: call.CallID, Name: call.Name, Arguments: call.Arguments})
+				results = append(results, conn.Item{Type: conn.ToolResult, CallID: call.CallID, Output: "refused", IsError: true})
 				continue
 			case "failed":
 				result.Failed++
 			}
-			items = append(items, conn.Item{Type: conn.ToolCall, CallID: call.CallID, Name: call.Name, Arguments: []byte(o.args)}, conn.Item{Type: conn.ToolResult, CallID: call.CallID, Output: o.output, IsError: o.err != nil})
+			items = append(items, conn.Item{Type: conn.ToolCall, CallID: call.CallID, Name: call.Name, Arguments: []byte(o.args)})
+			results = append(results, conn.Item{Type: conn.ToolResult, CallID: call.CallID, Output: o.output, IsError: o.err != nil})
 		}
+		items = append(items, results...)
 		if err := ctx.Err(); err != nil {
 			return result, err
 		}
@@ -350,4 +364,14 @@ func ToolArguments(event conn.Event) map[string]any {
 	var value map[string]any
 	_ = json.Unmarshal(event.Arguments, &value)
 	return value
+}
+
+func withoutReasoning(items []conn.Item) []conn.Item {
+	kept := make([]conn.Item, 0, len(items))
+	for _, item := range items {
+		if item.Type != conn.Reasoning {
+			kept = append(kept, item)
+		}
+	}
+	return kept
 }

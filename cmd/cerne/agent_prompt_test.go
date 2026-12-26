@@ -22,6 +22,9 @@ import (
 func promptTestSetup(t *testing.T, steps []fake.Step) string {
 	t.Helper()
 	home := t.TempDir()
+	for _, name := range []string{"NVIDIA_API_KEY", "ANTHROPIC_API_KEY", "CERNE_MEU_API_KEY"} {
+		t.Setenv(name, "") // a key in the developer's environment must not reach a real provider
+	}
 	store := openai.NewStore(home)
 	if err := store.Save(openai.Credential{ClientID: "test-client", Subject: "test-subject", AccessToken: "fake-token"}); err != nil {
 		t.Fatal(err)

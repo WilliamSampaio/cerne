@@ -337,3 +337,35 @@ func displayWidth(s string) int {
 	}
 	return n
 }
+
+// Secret reads one line without echo on a terminal (spec 040: API keys); elsewhere, one line of input.
+func (p *Prompt) Secret(title string) (string, error) {
+	sig, stop := signals()
+	defer stop()
+	fmt.Fprint(p.Out, question(title, p.color()), " › ")
+	if in, ok := p.In.(*os.File); ok {
+		if out, ok := p.Out.(*os.File); ok {
+			if restore, _, err := keyMode(in, out); err == nil {
+				defer func() { restore(); fmt.Fprintln(p.Out) }()
+				var typed []byte
+				for {
+					c, err := p.next(sig, 0)
+					if err != nil {
+						return "", err
+					}
+					switch c {
+					case 3, 4, 27:
+						return "", ErrCancelled
+					case '\r', '\n':
+						return string(typed), nil
+					case 8, 127:
+						typed = typed[:max(len(typed)-1, 0)]
+					default:
+						typed = append(typed, c)
+					}
+				}
+			}
+		}
+	}
+	return p.line(sig)
+}

@@ -210,3 +210,11 @@ func TestNoColorInKeyMode(t *testing.T) {
 		t.Fatal("color attributes found")
 	}
 }
+
+func TestSecretReadsOneLineOutsideTerminal(t *testing.T) {
+	var out strings.Builder
+	key, err := New(strings.NewReader("abc-123\r\nnext\n"), &out, true).Secret("API key")
+	if err != nil || key != "abc-123" || strings.Contains(out.String(), "abc") {
+		t.Fatalf("%q %v %q", key, err, out.String())
+	}
+}

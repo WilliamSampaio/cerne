@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -16,6 +17,7 @@ import (
 	"time"
 
 	harnessagent "github.com/WilliamSampaio/cerne-cli/internal/harness/agent"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/chat"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/openai"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/roles"
@@ -40,7 +42,9 @@ const agentHelpEN = `Experimental: cerne agent may change in a minor release.
 Usage:
   cerne agent login
   cerne agent logout
-  cerne agent models [--set SLUG] [--json]
+  cerne agent connect NAME [--base-url URL]
+  cerne agent disconnect NAME
+  cerne agent models [--set [PROVIDER:]SLUG [--class small|default|large]] [--json]
   cerne agent sessions [--limit N] [--cursor TOKEN] [--json]
   cerne agent roles [--json]
   cerne agent teams [--json]
@@ -58,13 +62,18 @@ Limits: --max-depth 1-3 (default 2), --max-agents 1-16 (default 4), --subagent-t
 --max-steps 1-200 per agent (default 50).
 
 Sign in with ChatGPT to let Cerne use eligible requests from your ChatGPT plan.
+Or connect a provider with an API key: cerne agent connect nvidia | anthropic, or NAME --base-url URL
+for any OpenAI-compatible API, then use --model PROVIDER:SLUG. Keys are read without echo or from one line
+of standard input, never from an argument; NVIDIA_API_KEY, ANTHROPIC_API_KEY or CERNE_<NAME>_API_KEY win.
 `
 const agentHelpPT = `Experimental: cerne agent pode mudar em uma versão minor.
 
 Uso:
   cerne agent login
   cerne agent logout
-  cerne agent models [--set SLUG] [--json]
+  cerne agent connect NOME [--base-url URL]
+  cerne agent disconnect NOME
+  cerne agent models [--set [PROVEDOR:]SLUG [--class small|default|large]] [--json]
   cerne agent sessions [--limit N] [--cursor TOKEN] [--json]
   cerne agent roles [--json]
   cerne agent teams [--json]
@@ -82,6 +91,9 @@ Limites: --max-depth 1-3 (padrão 2), --max-agents 1-16 (padrão 4), --subagent-
 --max-steps 1-200 por agente (padrão 50).
 
 Continue com ChatGPT para usar solicitações elegíveis do seu plano ChatGPT.
+Ou conecte um provedor por chave de API: cerne agent connect nvidia | anthropic, ou NOME --base-url URL
+para qualquer API compatível com a OpenAI, e use --model PROVEDOR:SLUG. A chave é lida sem eco ou de uma
+linha da entrada padrão, nunca de um argumento; NVIDIA_API_KEY, ANTHROPIC_API_KEY ou CERNE_<NOME>_API_KEY valem antes.
 `
 
 func runAgent(args []string, stdout, stderr io.Writer, messages localizer, home string) int {
@@ -102,6 +114,10 @@ func runAgent(args []string, stdout, stderr io.Writer, messages localizer, home 
 		return runAgentLogin(args[1:], stdout, stderr, home)
 	case "logout":
 		return runAgentLogout(args[1:], stdout, stderr, home)
+	case "connect":
+		return runAgentConnect(args[1:], stdout, stderr, home)
+	case "disconnect":
+		return runAgentDisconnect(args[1:], stdout, stderr, home)
 	case "models":
 		return runAgentModels(args[1:], stdout, stderr, home)
 	case "sessions":
@@ -205,21 +221,28 @@ func runAgentModels(args []string, stdout, stderr io.Writer, home string) int {
 		return 2
 	}
 	store := openai.NewStore(home)
-	credentials, err := store.List()
-	if err != nil || len(credentials) == 0 {
-		fmt.Fprintln(stderr, "error: no ChatGPT connection")
+	client, chatgptErr, err := agentRouter(context.Background(), home)
+	if err != nil {
+		fmt.Fprintln(stderr, "error:", err)
+		return 1
+	}
+	if client.Default == nil && len(client.Providers) == 0 {
+		fmt.Fprintln(stderr, agentNotConnected("", chatgptErr))
 		return 4
 	}
-	token, err := agentToken(context.Background(), store, credentials[0])
-	if err != nil {
-		fmt.Fprintln(stderr, "error:", safeAgentError(err))
+	models, _ := client.Models(context.Background())
+	var warnings []string
+	for _, name := range slices.Sorted(maps.Keys(client.Failed)) {
+		warnings = append(warnings, "provider "+name+": "+harnessagent.ErrorCode(client.Failed[name])+": "+safeAgentError(client.Failed[name]))
+	}
+	if len(models) == 0 && len(warnings) > 0 {
+		fmt.Fprintln(stderr, "error:", strings.Join(warnings, "; "))
 		return 4
 	}
-	client := &agentRetryConnection{store: store, credential: credentials[0], token: token, connection: agentConnection(token)}
-	models, err := client.Models(context.Background())
-	if err != nil {
-		fmt.Fprintln(stderr, "error:", safeAgentError(err))
-		return 4
+	if !jsonOutput {
+		for _, warning := range warnings {
+			fmt.Fprintln(stderr, "warning:", warning)
+		}
 	}
 	if modelSet != "" {
 		if !slices.ContainsFunc(models, func(model conn.Model) bool { return model.Slug == modelSet }) {
@@ -240,7 +263,7 @@ func runAgentModels(args []string, stdout, stderr io.Writer, home string) int {
 				bound[name] = slug
 			}
 		}
-		_ = json.NewEncoder(stdout).Encode(map[string]any{"schema_version": 1, "default": classes["default"], "classes": bound, "models": models})
+		_ = json.NewEncoder(stdout).Encode(map[string]any{"schema_version": 1, "default": classes["default"], "classes": bound, "models": models, "warnings": nonNilStrings(warnings)})
 		return 0
 	}
 	for _, model := range models {
@@ -449,15 +472,13 @@ func openAgentSession(home string, options agentOptions, stdout, stderr io.Write
 		return nil, code
 	}
 	store := openai.NewStore(home)
-	credentials, err := store.List()
-	if err != nil || len(credentials) == 0 {
-		return fail(4, "error: no ChatGPT connection")
-	}
-	token, err := agentToken(context.Background(), store, credentials[0])
+	client, chatgptErr, err := agentRouter(context.Background(), home)
 	if err != nil {
-		return fail(4, "error:", safeAgentError(err))
+		return fail(1, "error:", err)
 	}
-	client := &agentRetryConnection{store: store, credential: credentials[0], token: token, connection: agentConnection(token)}
+	if client.Default == nil && len(client.Providers) == 0 {
+		return fail(4, agentNotConnected("", chatgptErr))
+	}
 	warn := func(message string) { fmt.Fprintln(stderr, "warning:", message) }
 	windows, listed := agentModelWindows(client)
 	classes := store.Classes()
@@ -467,12 +488,17 @@ func openAgentSession(home string, options agentOptions, stdout, stderr io.Write
 		}
 	}
 	var warned sync.Map
+	model := options.model
 	classModel := func(class string) string {
 		slug := classes[class]
+		if slug == "" && classes["default"] == "" {
+			return model // nothing bound: the session's own model
+		}
 		if slug == "" {
 			return classes["default"]
 		}
-		if _, ok := windows[slug]; listed && !ok {
+		provider, _ := conn.Split(slug)
+		if _, ok := windows[slug]; class != "default" && (!client.Has(provider) || listed && !ok) {
 			if _, done := warned.LoadOrStore(class, true); !done {
 				warn("model " + slug + " for class " + class + " is unavailable; using the default model")
 			}
@@ -481,9 +507,16 @@ func openAgentSession(home string, options agentOptions, stdout, stderr io.Write
 		return slug
 	}
 	runtime := &harnessagent.Runtime{Connection: client, Home: home, Allow: options.allow, Approve: approve, Model: classModel,
-		ContextWindow: func(model string) int { return windows[model] }, Warn: warn}
+		ContextWindow: func(model string) int {
+			if window := windows[model]; window > 0 {
+				return window
+			}
+			if provider, _ := conn.Split(model); provider != "" {
+				return chat.DefaultWindow // FR-009: a key provider that lists no window
+			}
+			return 0
+		}, Warn: warn}
 	var role roles.Role
-	model := options.model
 	if log != nil {
 		// A resumed session keeps its role, access, limits and model; spec 035 logs have none and keep 035 behaviour.
 		runtime.Root, runtime.WorkRoot, runtime.Context = previous.CWD, previous.WorkRoot, wsctx.Result{Mode: "generic"}
@@ -540,6 +573,9 @@ func openAgentSession(home string, options agentOptions, stdout, stderr io.Write
 	if model == "" {
 		return fail(2, "error: choose a model with --model or agent models --set")
 	}
+	if provider, _ := conn.Split(model); !client.Has(provider) {
+		return fail(4, agentNotConnected(model, chatgptErr))
+	}
 	runtime.Scheduler = harnessagent.NewScheduler(runtime.Limits.MaxConcurrent)
 	main := harnessagent.Agent{ID: "main", Role: role.Name, Access: role.Access}
 	if log == nil {
@@ -550,7 +586,7 @@ func openAgentSession(home string, options agentOptions, stdout, stderr io.Write
 	runtime.Log = log
 	loop := runtime.Prepare(main, role, model)
 	if options.resumeID == "" {
-		if log.Append("session_started", 0, map[string]any{"cwd": runtime.Root, "work_root": runtime.WorkRoot, "mode": runtime.Context.Mode, "workspace": runtime.Context.WorkspaceName, "repo": options.repo, "provider": "openai", "model": model, "role": role.Name, "role_origin": role.Origin, "access": role.Access, "skills": role.Skills, "limits": runtime.Limits, "team": team.Name, "instructions": loop.Instructions, "tools": loop.Tools}) != nil ||
+		if log.Append("session_started", 0, map[string]any{"cwd": runtime.Root, "work_root": runtime.WorkRoot, "mode": runtime.Context.Mode, "workspace": runtime.Context.WorkspaceName, "repo": options.repo, "provider": conn.ProviderOf(model), "model": model, "role": role.Name, "role_origin": role.Origin, "access": role.Access, "skills": role.Skills, "limits": runtime.Limits, "team": team.Name, "instructions": loop.Instructions, "tools": loop.Tools}) != nil ||
 			log.Append("context_loaded", 0, runtime.Context) != nil {
 			return fail(1, "error: agent-session-write-failed")
 		}
@@ -615,12 +651,11 @@ func runAgentTurn(ctx context.Context, run *agentRun, options agentOptions, stdo
 		code = 130
 	case "failed":
 		errorCode = harnessagent.ErrorCode(err)
-		code, hint = agentFailureExit(errorCode)
+		code, hint = agentFailureExit(errorCode, err)
 	}
 	if options.json {
 		total, failed, usage := run.runtime.Subagents()
-		usage.InputTokens += result.Usage.InputTokens
-		usage.OutputTokens += result.Usage.OutputTokens
+		usage.Add(result.Usage)
 		value := map[string]any{"schema_version": 1, "status": status, "session_id": run.session.Log.ID, "model": run.session.Loop.Model, "role": run.role, "final_text": result.Text, "steps": result.Steps, "tool_calls": map[string]int{"total": result.ToolCalls, "refused": result.Rejected, "failed": result.Failed}, "subagents": map[string]int{"total": total, "failed": failed}, "usage": usage}
 		if status == "failed" {
 			value["error"] = map[string]string{"code": errorCode, "message": safeAgentError(err), "hint": hint}
@@ -637,9 +672,20 @@ func runAgentTurn(ctx context.Context, run *agentRun, options agentOptions, stdo
 	return code
 }
 
-// agentFailureExit gives the exit code and hint for an error code (contract of spec 035).
-func agentFailureExit(errorCode string) (int, string) {
+// agentFailureExit gives the exit code and hint for an error code (contracts of specs 035 and 040).
+func agentFailureExit(errorCode string, err error) (int, string) {
+	var connErr *conn.Error
+	if errors.As(err, &connErr) && connErr.Provider != "" && connErr.Provider != "chatgpt" {
+		switch errorCode {
+		case "agent-login-required", "agent-not-connected":
+			return 4, "Run cerne agent connect " + connErr.Provider
+		case "agent-usage-limit", "agent-service-unavailable", "agent-network-error", "agent-stream-interrupted":
+			return 6, ""
+		}
+	}
 	switch errorCode {
+	case "agent-not-connected":
+		return 4, "Run cerne agent login"
 	case "agent-usage-limit", "agent-service-unavailable":
 		return 6, "Manage usage: https://chatgpt.com/settings/usage"
 	case "agent-network-error", "agent-stream-interrupted":
@@ -827,4 +873,11 @@ func (c *agentRetryConnection) Stream(ctx context.Context, request conn.Request,
 		return err
 	}
 	return c.connection.Stream(ctx, request, emit)
+}
+
+func nonNilStrings(list []string) []string {
+	if list == nil {
+		return []string{}
+	}
+	return list
 }

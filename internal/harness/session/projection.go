@@ -48,10 +48,12 @@ func ProjectAgent(all []Event, agent string) Projection {
 		seq  int
 	}
 	summaries := map[int]summary{}
+	lastCompaction := 0 // reasoning from before it was dropped by the live loop (spec 040)
 	for _, event := range events {
 		if event.Type != "compaction" {
 			continue
 		}
+		lastCompaction = event.Seq
 		var data struct {
 			Phase       string            `json:"phase"`
 			ReplacedSeq []int             `json:"replaced_seq"`
@@ -113,10 +115,14 @@ func ProjectAgent(all []Event, agent string) Projection {
 					CallID    string          `json:"call_id"`
 					Name      string          `json:"name"`
 					Arguments json.RawMessage `json:"arguments"`
+					Raw       json.RawMessage `json:"raw"`
 				} `json:"items"`
 			}
 			_ = json.Unmarshal(event.Data, &data)
 			for _, item := range data.Items {
+				if item.Type == "reasoning" && event.Seq > lastCompaction {
+					add(conn.Item{Type: conn.Reasoning, Raw: item.Raw}, event.Seq)
+				}
 				if item.Type == "message" {
 					add(conn.Item{Type: conn.AssistantText, Text: item.Text}, event.Seq)
 				}

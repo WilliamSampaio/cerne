@@ -42,3 +42,14 @@ func TestRunShellReturnsWhenABackgroundChildKeepsOutputOpen(t *testing.T) {
 		t.Fatalf("elapsed=%v out=%q err=%v", elapsed, out, err)
 	}
 }
+
+func TestShellEnvironmentDropsProviderKeys(t *testing.T) {
+	for _, name := range []string{"NVIDIA_API_KEY", "ANTHROPIC_API_KEY", "CERNE_X_API_KEY"} {
+		t.Setenv(name, "secret-value")
+	}
+	for _, value := range safeEnvironment() {
+		if strings.Contains(value, "secret-value") {
+			t.Fatal(value)
+		}
+	}
+}

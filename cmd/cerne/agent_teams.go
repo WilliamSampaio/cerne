@@ -79,7 +79,7 @@ func runAgentTeam(ctx context.Context, run *agentRun, options agentOptions, stdo
 		if errors.Is(err, harnessagent.ErrTeamRoleUnknown) {
 			errorCode, code = "team-role-unknown", 2
 		} else {
-			code, hint = agentFailureExit(errorCode)
+			code, hint = agentFailureExit(errorCode, err)
 		}
 		newCommandOutput(stdout, stderr, outputOptions{JSON: options.json}).Error(errorCode, "error: "+safeAgentError(err), hint)
 		return code
@@ -100,8 +100,7 @@ func reportTeam(stdout, stderr io.Writer, jsonOutput bool, sessionID, status str
 		value := map[string]any{"schema_version": 1, "status": status, "session_id": sessionID, "team": result.Team, "task": result.Task, "delivery": result.Delivery, "attempts": result.Attempts}
 		if runtime != nil {
 			total, failed, usage := runtime.Subagents()
-			usage.InputTokens += result.Usage.InputTokens
-			usage.OutputTokens += result.Usage.OutputTokens
+			usage.Add(result.Usage)
 			value["subagents"], value["usage"] = map[string]int{"total": total, "failed": failed}, usage
 		}
 		if newCommandOutput(stdout, stderr, outputOptions{JSON: true}).Result(value) != nil {

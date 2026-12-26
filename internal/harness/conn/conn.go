@@ -18,6 +18,8 @@ const (
 	AssistantText ItemType = "assistant_text"
 	ToolCall      ItemType = "tool_call"
 	ToolResult    ItemType = "tool_result"
+	// Reasoning is opaque model state only the connection that made it reads back (spec 040).
+	Reasoning ItemType = "reasoning"
 )
 
 type Item struct {
@@ -28,6 +30,7 @@ type Item struct {
 	Arguments json.RawMessage `json:"arguments,omitempty"`
 	Output    string          `json:"output,omitempty"`
 	IsError   bool            `json:"is_error,omitempty"`
+	Raw       json.RawMessage `json:"raw,omitempty"`
 }
 type Tool struct {
 	Name        string          `json:"name"`
@@ -36,6 +39,7 @@ type Tool struct {
 }
 type Request struct {
 	Model        string
+	Class        string // the role's model class (small, default, large); Anthropic sets effort from it
 	Instructions string
 	Tools        []Tool
 	Items        []Item
@@ -45,7 +49,9 @@ type EventType string
 const (
 	TextDelta    EventType = "text_delta"
 	ToolCallDone EventType = "tool_call_done"
-	Final        EventType = "final"
+	// ReasoningDone carries a Reasoning item's Raw, sent before the response's text and calls.
+	ReasoningDone EventType = "reasoning_done"
+	Final         EventType = "final"
 )
 
 type Status string
@@ -58,15 +64,40 @@ const (
 )
 
 type Usage struct {
-	InputTokens  int `json:"input_tokens"`
-	OutputTokens int `json:"output_tokens"`
+	InputTokens      int  `json:"input_tokens"`
+	OutputTokens     int  `json:"output_tokens"`
+	CacheReadTokens  int  `json:"cache_read_input_tokens,omitempty"`
+	CacheWriteTokens int  `json:"cache_creation_input_tokens,omitempty"`
+	Unknown          bool `json:"-"` // the provider did not report usage; JSON shows usage_known: false
 }
+
+func (u Usage) MarshalJSON() ([]byte, error) {
+	type plain Usage
+	value := struct {
+		plain
+		Known *bool `json:"usage_known,omitempty"`
+	}{plain: plain(u)}
+	if u.Unknown {
+		value.Known = new(bool)
+	}
+	return json.Marshal(value)
+}
+
+func (u *Usage) Add(o Usage) {
+	u.InputTokens += o.InputTokens
+	u.OutputTokens += o.OutputTokens
+	u.CacheReadTokens += o.CacheReadTokens
+	u.CacheWriteTokens += o.CacheWriteTokens
+	u.Unknown = u.Unknown || o.Unknown
+}
+
 type Event struct {
 	Type      EventType
 	Text      string
 	CallID    string
 	Name      string
 	Arguments json.RawMessage
+	Raw       json.RawMessage
 	Status    Status
 	Usage     Usage
 	ErrorCode string
@@ -81,11 +112,13 @@ const (
 	Unavailable   Category = "unavailable"
 	BadRequest    Category = "bad_request"
 	Network       Category = "network"
+	Refused       Category = "refused"
 )
 
 type Error struct {
 	Category Category
 	Code     string
+	Provider string // set by Router; empty for ChatGPT before spec 040
 	Cause    error
 }
 

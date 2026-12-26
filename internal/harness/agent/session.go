@@ -68,6 +68,10 @@ func ErrorCode(err error) string {
 		return "agent-login-required"
 	case conn.IsCategory(err, conn.NotEligible):
 		return "agent-plan-not-eligible"
+	case conn.IsCategory(err, conn.NotConnected):
+		return "agent-not-connected"
+	case conn.IsCategory(err, conn.Refused):
+		return "agent-model-refused"
 	case errors.Is(err, ErrSessionWrite):
 		return "agent-session-write-failed"
 	case errors.Is(err, ErrStreamInterrupted):

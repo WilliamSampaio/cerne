@@ -668,6 +668,25 @@ numeradas. Sem terminal, o fluxo termina `paused` e sai com 2; `--resume ID` con
 define o orçamento em tokens; o fluxo avisa em 80%. Códigos: 0 `completed` ou parado, 1 `failed`, 2
 `paused`, 130 interrompido.
 
+**Chaves de API.** Além do ChatGPT, o agente usa provedores acessados por chave de API.
+`cerne agent connect nvidia` conecta a API da NVIDIA, compatível com a da OpenAI; `cerne agent connect anthropic`
+conecta a API da Anthropic (se o SDK da Anthropic já achar uma credencial, como `ANTHROPIC_AUTH_TOKEN` ou um perfil
+do `ant auth login`, ela é usada e nenhuma chave é pedida). `cerne agent connect NOME --base-url URL` acrescenta
+qualquer outro provedor compatível com a OpenAI; a URL precisa de `https`, exceto em `localhost` ou `127.0.0.1`. A
+chave é lida sem eco no terminal, ou de uma linha da entrada padrão, nunca de um argumento; ela é conferida na
+listagem de modelos do provedor e só é gravada em `~/.cerne/agent/keys/NOME` se aceita. `NVIDIA_API_KEY`,
+`ANTHROPIC_API_KEY` e `CERNE_<NOME>_API_KEY` (maiúsculas, `-` vira `_`), quando definidas, valem no lugar da chave
+gravada. As chaves nunca chegam à ferramenta `shell`, ao log da sessão nem à saída. `cerne agent disconnect NOME`
+apaga o que o Cerne gravou.
+
+Escolha um modelo de provedor por chave como `PROVEDOR:SLUG`, por exemplo `--model nvidia:nvidia/nemotron-…` ou
+`cerne agent models --set anthropic:claude-sonnet-5-6 --class small`; um slug sem prefixo é do ChatGPT.
+`cerne agent models` lista todos os provedores conectados e avisa sobre um que falhe, sem esconder os outros. O
+ChatGPT só é exigido quando um modelo em uso é dele. As requisições à Anthropic usam cache de prompt, raciocínio
+adaptativo quando o modelo oferece e um esforço pela classe do papel (`small` baixo, `default` médio, `large`
+alto); o resultado `--json` ganha `cache_read_input_tokens` e `cache_creation_input_tokens`, e `usage_known: false`
+quando um provedor não informou o uso. Uma recusa do modelo termina com `agent-model-refused` (código 1).
+
 `cerne agent models --set SLUG --class small|default|large` liga um modelo a uma classe; sem `--class`, liga
 `default`. Os papéis usam o modelo da sua classe, uma classe sem ligação usa `default`, e `--model` muda só o
 agente principal.

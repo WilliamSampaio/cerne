@@ -677,6 +677,25 @@ aprobación; el terminal pregunta con opciones numeradas. Sin terminal, el flujo
 aprobaciones y a etapas de escritura interrumpidas. `--budget N` fija el presupuesto en tokens; el flujo
 avisa al 80%. Códigos: 0 `completed` o detenido, 1 `failed`, 2 `paused`, 130 interrumpido.
 
+**Claves de API.** Además de ChatGPT, el agente usa proveedores a los que se accede con una clave de API.
+`cerne agent connect nvidia` conecta la API de NVIDIA, compatible con la de OpenAI; `cerne agent connect anthropic`
+conecta la API de Anthropic (si el SDK de Anthropic ya encuentra una credencial, como `ANTHROPIC_AUTH_TOKEN` o un
+perfil de `ant auth login`, se usa y no se pide ninguna clave). `cerne agent connect NOMBRE --base-url URL` añade
+cualquier otro proveedor compatible con OpenAI; la URL debe usar `https`, salvo en `localhost` o `127.0.0.1`. La
+clave se lee sin eco en un terminal, o de una línea de la entrada estándar, nunca de un argumento; se comprueba con
+la lista de modelos del proveedor y solo se guarda en `~/.cerne/agent/keys/NOMBRE` si es aceptada.
+`NVIDIA_API_KEY`, `ANTHROPIC_API_KEY` y `CERNE_<NOMBRE>_API_KEY` (mayúsculas, `-` como `_`), si están definidas,
+valen en lugar de la clave guardada. Las claves nunca llegan a la herramienta `shell`, al registro de la sesión ni a
+la salida. `cerne agent disconnect NOMBRE` borra lo que Cerne guardó.
+
+Elija un modelo de un proveedor con clave como `PROVEEDOR:SLUG`, por ejemplo `--model nvidia:nvidia/nemotron-…` o
+`cerne agent models --set anthropic:claude-sonnet-5-6 --class small`; un slug sin prefijo es de ChatGPT.
+`cerne agent models` lista todos los proveedores conectados y avisa de uno que falle sin ocultar los demás. ChatGPT
+solo se exige cuando un modelo en uso es suyo. Las solicitudes a Anthropic usan caché de prompt, razonamiento
+adaptativo cuando el modelo lo ofrece y un esfuerzo según la clase del rol (`small` bajo, `default` medio, `large`
+alto); el resultado `--json` añade `cache_read_input_tokens` y `cache_creation_input_tokens`, y `usage_known: false`
+cuando un proveedor no informó el uso. Un rechazo del modelo termina con `agent-model-refused` (código 1).
+
 `cerne agent models --set SLUG --class small|default|large` asocia un modelo a una clase; sin `--class`, asocia
 `default`. Los roles usan el modelo de su clase, una clase sin asociar usa `default` y `--model` cambia solo
 el agente principal.

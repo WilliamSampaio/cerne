@@ -102,7 +102,7 @@ func (r *Runtime) Prepare(agent Agent, role roles.Role, model string) Loop {
 	if r.ContextWindow != nil {
 		window = r.ContextWindow(model)
 	}
-	loop := Loop{Connection: r.Connection, Model: model, Instructions: Instructions(r.Root, role, found, r.Context), Tools: offered, MaxSteps: r.Limits.MaxSteps, ContextWindow: window, Scheduler: r.Scheduler}
+	loop := Loop{Connection: r.Connection, Model: model, Class: role.Model, Instructions: Instructions(r.Root, role, found, r.Context), Tools: offered, MaxSteps: r.Limits.MaxSteps, ContextWindow: window, Scheduler: r.Scheduler}
 	if r.Log != nil {
 		loop.Log = r.Log.As(agent.ID)
 	}

@@ -111,7 +111,7 @@ func (r *Runtime) runSubagent(ctx context.Context, parent Agent, role roles.Role
 	}
 	model := r.Model(role.Model)
 	loop := r.Prepare(child, role, model)
-	started := map[string]any{"parent": parent.ID, "call_id": callID(ctx), "role": role.Name, "role_origin": role.Origin, "depth": child.Depth, "access": child.Access, "model": model, "instructions": loop.Instructions, "tools": loop.Tools, "task": task}
+	started := map[string]any{"parent": parent.ID, "call_id": callID(ctx), "role": role.Name, "role_origin": role.Origin, "depth": child.Depth, "access": child.Access, "provider": conn.ProviderOf(model), "model": model, "instructions": loop.Instructions, "tools": loop.Tools, "task": task}
 	if in.step > 0 {
 		started["step"] = in.step
 	}
@@ -155,8 +155,7 @@ func (r *Runtime) runSubagent(ctx context.Context, parent Agent, role roles.Role
 	if status != "completed" {
 		r.subagents.failed++
 	}
-	r.usage.InputTokens += result.Usage.InputTokens
-	r.usage.OutputTokens += result.Usage.OutputTokens
+	r.usage.Add(result.Usage)
 	r.mu.Unlock()
 	return subagentRun{agent: child, result: result, status: status}
 }

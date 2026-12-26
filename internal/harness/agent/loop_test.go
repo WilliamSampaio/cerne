@@ -84,16 +84,25 @@ func TestLoopCompactsLongHistoryWithModelSummary(t *testing.T) {
 		history = append(history, conn.Item{Type: conn.UserText, Text: "question"}, conn.Item{Type: conn.ToolResult, CallID: string(rune('a' + i)), Output: strings.Repeat("x", 1500)})
 	}
 	for i := 8; i < 12; i++ {
-		history = append(history, conn.Item{Type: conn.ToolResult, CallID: string(rune('a' + i)), Output: strings.Repeat("x", 1500)})
+		history = append(history, conn.Item{Type: conn.Reasoning, Raw: []byte(`{}`)}, conn.Item{Type: conn.ToolResult, CallID: string(rune('a' + i)), Output: strings.Repeat("x", 1500)})
+	}
+	noReasoning := func(items []conn.Item) {
+		for _, item := range items {
+			if item.Type == conn.Reasoning {
+				t.Errorf("reasoning sent after compaction (spec 040): Anthropic rejects a changed history before it")
+			}
+		}
 	}
 	model := fake.New(nil, []fake.Step{
 		{Check: func(request conn.Request) error {
+			noReasoning(request.Items)
 			if !strings.Contains(request.Instructions, "Summarize") || len(request.Tools) != 0 {
 				t.Errorf("summary request=%#v", request)
 			}
 			return nil
 		}, Events: []conn.Event{{Type: conn.TextDelta, Text: "real summary"}, {Type: conn.Final, Status: conn.Completed}}},
 		{Check: func(request conn.Request) error {
+			noReasoning(request.Items)
 			if len(request.Items) == 0 || request.Items[0].Text != "real summary" || request.Items[len(request.Items)-1].Text != "continue" {
 				t.Errorf("items=%#v", request.Items)
 			}
@@ -175,3 +184,23 @@ func TestLoopKeepsToolOutputWhenTheToolFails(t *testing.T) {
 }
 
 var testTools = []conn.Tool{{Name: "read_file"}, {Name: "shell"}}
+
+func TestLoopKeepsReasoningFirstAndGroupsCallsBeforeResults(t *testing.T) {
+	var order []string
+	model := fake.New(nil, []fake.Step{
+		{Events: []conn.Event{{Type: conn.ReasoningDone, Raw: []byte(`{"r":1}`)}, {Type: conn.TextDelta, Text: "t"}, {Type: conn.ToolCallDone, CallID: "a", Name: "read_file", Arguments: []byte(`{"path":"a"}`)}, {Type: conn.ToolCallDone, CallID: "b", Name: "read_file", Arguments: []byte(`{"path":"b"}`)}, {Type: conn.Final, Status: conn.Completed}}},
+		{Check: func(r conn.Request) error {
+			for _, item := range r.Items {
+				order = append(order, string(item.Type)+item.CallID)
+			}
+			return nil
+		}, Events: []conn.Event{{Type: conn.Final, Status: conn.Completed}}},
+	})
+	loop := Loop{Connection: model, Model: "test", MaxSteps: 3, Tools: testTools, Execute: func(string, []byte) (string, error) { return "ok", nil }}
+	if _, err := loop.Run(t.Context(), "go"); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(order, ","); got != "user_text,reasoning,assistant_text,tool_calla,tool_callb,tool_resulta,tool_resultb" {
+		t.Fatal(got)
+	}
+}
