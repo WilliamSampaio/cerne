@@ -135,7 +135,11 @@ func runAgentConnect(args []string, stdout, stderr io.Writer, home string) int {
 		}
 	}
 	if !fromEnv {
-		key, err = prompt.New(agentKeyInput(), stderr, false).Secret(name + " API key")
+		input, out := agentKeyInput(), stderr
+		if file, ok := input.(*os.File); ok && terminalInput(file) {
+			out = os.Stderr // the real terminal: stderr may arrive wrapped, and echo must go off
+		}
+		key, err = prompt.New(input, out, false).Secret(name + " API key")
 		if err != nil || key == "" {
 			fmt.Fprintln(stderr, "error: no key given")
 			return 2

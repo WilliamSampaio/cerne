@@ -123,10 +123,14 @@ type Error struct {
 }
 
 func (e *Error) Error() string {
-	if e.Code != "" {
-		return e.Code
+	text := e.Code
+	if text == "" {
+		text = string(e.Category)
 	}
-	return string(e.Category)
+	if e.Cause != nil {
+		text += ": " + e.Cause.Error() // the provider's reason; connections keep keys out of it
+	}
+	return text
 }
 func (e *Error) Unwrap() error { return e.Cause }
 func IsCategory(err error, category Category) bool {

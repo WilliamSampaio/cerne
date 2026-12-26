@@ -344,8 +344,16 @@ func (p *Prompt) Secret(title string) (string, error) {
 	defer stop()
 	fmt.Fprint(p.Out, question(title, p.color()), " › ")
 	if in, ok := p.In.(*os.File); ok {
-		if out, ok := p.Out.(*os.File); ok {
-			if restore, _, err := keyMode(in, out); err == nil {
+		out, ok := p.Out.(*os.File)
+		if !ok {
+			out = in // a terminal input is enough to turn echo off
+		}
+		restore, _, err := keyMode(in, out)
+		if err != nil && out != in {
+			restore, _, err = keyMode(in, in)
+		}
+		{
+			if err == nil {
 				defer func() { restore(); fmt.Fprintln(p.Out) }()
 				var typed []byte
 				for {

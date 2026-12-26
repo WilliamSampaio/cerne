@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"reflect"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -183,5 +184,38 @@ func TestTerminalWidthAfterResize(t *testing.T) {
 		if got := terminalWidth(slave); got != int(width) {
 			t.Fatalf("width after resize = %d, want %d", got, width)
 		}
+	}
+}
+
+func TestSecretDoesNotEchoOnATerminal(t *testing.T) {
+	master, slave := openPTY(t)
+	defer master.Close()
+	defer slave.Close()
+	var out strings.Builder // wrapped stderr, not a file: the case that echoed the key
+	done := make(chan string, 1)
+	go func() {
+		key, _ := New(slave, &out, false).Secret("key")
+		done <- key
+	}()
+	time.Sleep(100 * time.Millisecond)
+	if _, err := master.Write([]byte("top-secret\r")); err != nil {
+		t.Fatal(err)
+	}
+	var key string
+	select {
+	case key = <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("no answer")
+	}
+	slave.Close() // ends the master's reads once the echo, if any, is drained
+	echoedCh := make(chan []byte, 1)
+	go func() { data, _ := io.ReadAll(master); echoedCh <- data }()
+	var echoed []byte
+	select {
+	case echoed = <-echoedCh:
+	case <-time.After(2 * time.Second):
+	}
+	if key != "top-secret" || strings.Contains(string(echoed)+out.String(), "top-secret") {
+		t.Fatalf("key=%q echoed=%q out=%q", key, echoed, out.String())
 	}
 }
