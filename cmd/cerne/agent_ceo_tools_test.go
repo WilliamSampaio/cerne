@@ -65,7 +65,7 @@ func TestCEOResearchesAsksTheCouncilDecidesAndProposes(t *testing.T) {
 					if !strings.Contains(results[1], `"opinion_id":"op-1-skeptic"`) || strings.Count(results[1], `"status":"completed"`) != 3 {
 						fail("council result: " + results[1])
 					}
-					return callEvents("decide", map[string]any{"question": "which database?", "dossier": "dos-1", "opinions": []string{"op-1-skeptic"}, "choice": "sqlite", "reason": "small and enough"}), nil
+					return callEvents("decide", map[string]any{"question": "which database?", "dossier": "dos-1", "opinions": []string{"op-1-skeptic"}, "choice": "sqlite", "reason": "small and enough", "task_id": "none"}), nil // a filled-in task_id outside a pause is ignored
 				case 3:
 					if !strings.Contains(results[2], "dec-1") {
 						fail("decide result: " + results[2])

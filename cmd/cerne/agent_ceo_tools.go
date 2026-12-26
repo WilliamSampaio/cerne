@@ -114,9 +114,8 @@ func (s *ceoState) decide(arguments []byte) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if decision.TaskID != nil {
-		return "", fmt.Errorf("input-invalid: task_id is only for a paused flow task, and none is waiting")
-	}
+	// task_id and input belong to a flow pause, settled by consult; here they mean nothing and are dropped, since
+	// models fill every field of the schema ("", "none").
 	id := fmt.Sprintf("dec-%d", countEvents(events, "decision_recorded")+1)
 	if err := s.log().Append("decision_recorded", 0, map[string]any{"decision_id": id, "question": decision.Question, "dossier_id": decision.Dossier, "opinion_ids": nonEmpty(decision.Opinions), "divergences": nonEmpty(decision.Divergences), "choice": decision.Choice, "reason": decision.Reason, "decided_by": "ceo"}); err != nil {
 		return "", err
