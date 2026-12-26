@@ -7,6 +7,7 @@ require golang.org/x/sys v0.47.0
 require (
 	github.com/anthropics/anthropic-sdk-go/v2 v2.27.0
 	go.yaml.in/yaml/v3 v3.0.6
+	golang.org/x/net v0.41.0
 )
 
 require (

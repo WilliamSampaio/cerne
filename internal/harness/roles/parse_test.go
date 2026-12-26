@@ -25,6 +25,13 @@ func TestParseDefaults(t *testing.T) {
 	}
 }
 
+func TestParseWeb(t *testing.T) {
+	role, err := Parse("x", []byte("---\ndescription: d\nweb: true\n---\nbody"))
+	if err != nil || !role.Web {
+		t.Fatalf("%+v %v", role, err)
+	}
+}
+
 func TestParseRejectsEachInvalidCase(t *testing.T) {
 	good := "---\ndescription: d\n---\nbody\n"
 	cases := []struct{ name, text, code string }{
@@ -38,6 +45,8 @@ func TestParseRejectsEachInvalidCase(t *testing.T) {
 		{"x", "---\ndescription: d\ncolor: red\n---\nbody", "role-key-unknown"},
 		{"x", "---\ndescription: d\noutput: x\n---\nbody", "role-key-reserved"},
 		{"x", "---\naccess: run\n---\nbody", "role-description-missing"},
+		{"x", "---\ndescription: d\nweb: yes\n---\nbody", "role-web-invalid"},
+		{"x", "---\ndescription: d\naccess: run\nweb: true\n---\nbody", "role-web-invalid"},
 		{"x", "---\ndescription: " + strings.Repeat("d", 301) + "\n---\nbody", "role-header-invalid"},
 		{"x", "---\ndescription: d\naccess: admin\n---\nbody", "role-access-invalid"},
 		{"x", "---\ndescription: d\nmodel: huge\n---\nbody", "role-model-invalid"},

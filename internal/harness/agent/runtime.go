@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
 	"sync"
 
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn"
@@ -67,6 +68,7 @@ type Runtime struct {
 	asking    sync.Mutex
 	mu        sync.Mutex
 	created   int
+	webHosts  map[string]bool // hosts approved for web_fetch, for every agent of the session (spec 039)
 	subagents struct{ total, failed int }
 	usage     conn.Usage
 }
@@ -108,6 +110,9 @@ func (r *Runtime) Prepare(agent Agent, role roles.Role, model string) Loop {
 		found, names = append(found, skill), append(names, name)
 	}
 	registry := &tools.Registry{Root: r.Root, Policy: tools.Policy{Allow: r.Allow}, Access: agent.Access, Skills: names, SkillDirs: dirs}
+	if role.Web && agent.Access == "read" {
+		registry.Web = &tools.Fetcher{Approve: r.approveHost(agent)}
+	}
 	offered := registry.Definitions()
 	// Team members never delegate; a leader delegates only to its team's roles (spec 037, FR-015a).
 	extra := r.Extra
@@ -173,6 +178,38 @@ func (r *Runtime) Prepare(agent Agent, role roles.Role, model string) Loop {
 		loop.Finished = extra.Done
 	}
 	return loop
+}
+
+// approveHost decides whether web_fetch may read a host: --allow-web, --allow-host, an earlier yes in this session
+// or the person's answer. Each first decision on a host is logged as an approval event.
+func (r *Runtime) approveHost(agent Agent) func(ctx context.Context, host string) error {
+	return func(ctx context.Context, host string) error {
+		r.asking.Lock()
+		defer r.asking.Unlock()
+		if r.webHosts[host] {
+			return nil
+		}
+		decision, source := "refused", "policy"
+		if r.Allow["web_fetch:*"] || r.Allow["web_fetch:"+host] {
+			decision, source = "approved_for_session", "flag"
+		} else if r.Approve != nil {
+			arguments, _ := json.Marshal(map[string]string{"host": host})
+			decision, source = r.Approve(agent, tools.WebFetchTool, arguments, r.Root)
+		}
+		if r.Log != nil {
+			if err := r.Log.As(agent.ID).Append("approval", 0, map[string]any{"call_id": callID(ctx), "tool": tools.WebFetchTool, "host": host, "decision": decision, "source": source}); err != nil {
+				return err
+			}
+		}
+		if decision == "refused" {
+			return &tools.WebError{Code: "web-host-not-approved", Detail: "reading " + host + " was not approved; run with --allow-host " + host}
+		}
+		if r.webHosts == nil {
+			r.webHosts = map[string]bool{}
+		}
+		r.webHosts[host] = true
+		return nil
+	}
 }
 
 func (r *Runtime) warn(message string) {

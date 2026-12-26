@@ -19,6 +19,7 @@ type Role struct {
 	Access       string   `json:"access"`
 	Model        string   `json:"model"`
 	Skills       []string `json:"skills"`
+	Web          bool     `json:"web,omitempty"` // may use web_fetch; only with access read (spec 039)
 	Instructions string   `json:"-"`
 }
 
@@ -87,7 +88,7 @@ func Parse(name string, data []byte) (Role, error) {
 			return fail("role-header-invalid", "line %d: key %q appears twice", number, key)
 		}
 		switch key {
-		case "description", "access", "model", "skills":
+		case "description", "access", "model", "skills", "web":
 		case "output":
 			return fail("role-key-reserved", "key output is reserved for a later version")
 		default:
@@ -139,6 +140,11 @@ func Parse(name string, data []byte) (Role, error) {
 		return fail("role-model-invalid", "model must be small, default or large")
 	} else if model != "" {
 		role.Model = model
+	}
+	if web, ok := scalar("web"); !ok || (web != "" && web != "true" && web != "false") {
+		return fail("role-web-invalid", "web must be true or false")
+	} else if role.Web = web == "true"; role.Web && role.Access != "read" {
+		return fail("role-web-invalid", "web: true needs access: read")
 	}
 	if raw, present := values["skills"]; present {
 		list, ok := raw.([]string)

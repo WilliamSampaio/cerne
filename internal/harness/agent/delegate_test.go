@@ -337,3 +337,24 @@ func TestResumedSessionsContinueSubagentIDs(t *testing.T) {
 		t.Fatalf("first event=%+v", events[0])
 	}
 }
+
+func TestWebHostIsAskedOncePerSession(t *testing.T) {
+	asked := 0
+	runtime := &Runtime{Approve: func(agent Agent, tool string, arguments []byte, cwd string) (string, string) {
+		asked++
+		if strings.Contains(string(arguments), "bad.example") {
+			return "refused", "user"
+		}
+		return "approved", "user"
+	}}
+	ctx := context.Background()
+	if err := runtime.approveHost(Agent{ID: "main"})(ctx, "docs.example"); err != nil {
+		t.Fatal(err)
+	}
+	if err := runtime.approveHost(Agent{ID: "a1"})(ctx, "docs.example"); err != nil || asked != 1 {
+		t.Fatalf("another agent was asked again: %v asked=%d", err, asked)
+	}
+	if err := runtime.approveHost(Agent{ID: "a1"})(ctx, "bad.example"); err == nil || !strings.Contains(err.Error(), "web-host-not-approved") {
+		t.Fatal(err)
+	}
+}

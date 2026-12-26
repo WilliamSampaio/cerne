@@ -65,6 +65,8 @@ Teams come from .cerne/teams, ~/.cerne/agent/teams or the built-in explore, plan
 Flows come from .cerne/flows, ~/.cerne/agent/flows or the built-in generic.
 Limits: --max-depth 1-3 (default 2), --max-agents 1-16 (default 4), --subagent-timeout 1m-2h (default 15m),
 --max-steps 1-200 per agent (default 50).
+Roles with web: true read public web pages with web_fetch. Each host is asked once per session; without a terminal
+allow hosts with --allow-host HOST (repeatable) or every host with --allow-web.
 
 Sign in with ChatGPT to let Cerne use eligible requests from your ChatGPT plan.
 Or connect a provider with an API key: cerne agent connect nvidia | anthropic, or NAME --base-url URL
@@ -98,6 +100,8 @@ Equipes vêm de .cerne/teams, ~/.cerne/agent/teams ou das embutidas explore, pla
 Fluxos vêm de .cerne/flows, ~/.cerne/agent/flows ou do embutido generic.
 Limites: --max-depth 1-3 (padrão 2), --max-agents 1-16 (padrão 4), --subagent-timeout 1m-2h (padrão 15m),
 --max-steps 1-200 por agente (padrão 50).
+Papéis com web: true leem páginas públicas com web_fetch. Cada site é perguntado uma vez por sessão; sem terminal,
+libere sites com --allow-host SITE (repetível) ou todos com --allow-web.
 
 Continue com ChatGPT para usar solicitações elegíveis do seu plano ChatGPT.
 Ou conecte um provedor por chave de API: cerne agent connect nvidia | anthropic, ou NOME --base-url URL
@@ -369,8 +373,12 @@ func parseAgentOptions(args []string, stderr io.Writer) (agentOptions, int) {
 			options.approvePlan = true
 			continue
 		}
+		if flag == "--allow-web" {
+			options.allow["web_fetch:*"] = true // every host, an explicit choice of whoever runs it (spec 039)
+			continue
+		}
 		target := map[string]*string{"--prompt": &options.prompt, "--model": &options.model, "--resume": &options.resumeID, "--repo": &options.repo, "--role": &options.role, "--team": &options.team, "--flow": &options.flow}[flag]
-		if target == nil && !slices.Contains([]string{"--max-steps", "--allow", "--max-depth", "--max-agents", "--subagent-timeout", "--criteria", "--input", "--approve", "--budget"}, flag) {
+		if target == nil && !slices.Contains([]string{"--max-steps", "--allow", "--max-depth", "--max-agents", "--subagent-timeout", "--criteria", "--input", "--approve", "--budget", "--allow-host"}, flag) {
 			return usage("unknown agent option %s", flag)
 		}
 		if i+1 >= len(args) || args[i+1] == "" {
@@ -404,6 +412,12 @@ func parseAgentOptions(args []string, stderr io.Writer) (agentOptions, int) {
 			options.limitFlags = true
 		case "--approve":
 			options.approve = append(options.approve, value)
+		case "--allow-host":
+			host := strings.ToLower(value)
+			if strings.ContainsAny(host, "/:@ ") {
+				return usage("--allow-host takes a host name, like docs.example.com, not %q", value)
+			}
+			options.allow["web_fetch:"+host] = true
 		case "--budget":
 			if options.budget, ok = number(value, 1, 1<<40); !ok {
 				return usage("--budget must be a positive number of tokens")
@@ -650,6 +664,9 @@ func approvalQuestion(agent harnessagent.Agent, name string, arguments []byte, c
 	var input map[string]any
 	_ = json.Unmarshal(arguments, &input)
 	text := fmt.Sprintf("[%s · level %d] ", agent.Role, agent.Depth)
+	if name == "web_fetch" {
+		return text + fmt.Sprintf("Allow reading %v? [y/N]: ", input["host"]) // yes or no; a yes holds for the session
+	}
 	if name == "shell" {
 		seconds, _ := input["timeout_seconds"].(float64)
 		if seconds <= 0 {
