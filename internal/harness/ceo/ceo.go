@@ -109,6 +109,31 @@ func Validate(raw []byte, c Catalog) (Proposal, flows.Flow, error) {
 	return fail("mode must be team or flow; answer in plain text otherwise")
 }
 
+// Composed tells whether a propose call carries a composed flow definition.
+func Composed(raw []byte) bool {
+	var p struct {
+		Flow FlowChoice `json:"flow"`
+	}
+	return json.Unmarshal(raw, &p) == nil && p.Flow.Definition != ""
+}
+
+// FallBack turns a propose call whose composed flow failed too often into one for the builtin generic flow, with
+// the reason (FR-005).
+func FallBack(raw []byte, cause error) []byte {
+	var p map[string]any
+	if json.Unmarshal(raw, &p) != nil {
+		return raw
+	}
+	p["flow"] = map[string]any{"name": "generic"}
+	reason, _ := p["reason"].(string)
+	p["reason"] = strings.TrimSpace(reason + " (Fell back to the generic flow: the composed flow was invalid three times; last: " + cause.Error() + ")")
+	out, err := json.Marshal(p)
+	if err != nil {
+		return raw
+	}
+	return out
+}
+
 func (p Proposal) flow(c Catalog) (flows.Flow, error) {
 	choice := p.Flow
 	if (choice.Name == "") == (choice.Definition == "") {
@@ -129,6 +154,9 @@ func (p Proposal) flow(c Catalog) (flows.Flow, error) {
 		parsed, err := flows.Parse(head.Name, []byte(choice.Definition))
 		if err != nil {
 			return flows.Flow{}, fmt.Errorf("proposal-invalid: composed flow: %v", err)
+		}
+		if _, taken := c.Flows.Find(parsed.Name); taken {
+			return flows.Flow{}, fmt.Errorf("proposal-invalid: composed flow: the name %s is taken by a catalog flow; use that one or choose another name", parsed.Name)
 		}
 		parsed.Origin = "composed"
 		flow = parsed

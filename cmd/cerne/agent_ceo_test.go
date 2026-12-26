@@ -12,6 +12,7 @@ import (
 
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn/fake"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/flows"
 )
 
 func proposeStep(proposal string) fake.Step {
@@ -204,5 +205,44 @@ func TestCEOHearsATeamThatDidNotComplete(t *testing.T) {
 	code, stdout, stderr := ceoRun(t, home, "--model", "m")
 	if code != 0 || !strings.HasPrefix(heard, "The team explore of proposal p-1 delivered blocked: no codename file\n- open: who knows it?") || !strings.Contains(stdout, "Jabuticaba") {
 		t.Fatalf("code=%d heard=%q stdout=%s stderr=%s", code, heard, stdout, stderr)
+	}
+}
+
+func TestCEOSavesAnApprovedComposedFlowOnce(t *testing.T) {
+	composed := strings.Replace(strings.Replace(twoStepFlow, "name: two", "name: mine", 1), "    approval: user\n", "", 1)
+	definition, _ := json.Marshal(composed)
+	home := promptTestSetup(t, []fake.Step{
+		proposeStep(`{"mode":"flow","flow":{"definition":` + string(definition) + `},"goal":"check","criteria":["verdict"],"reason":"r"}`),
+		deliverStep("found it"), deliverStep("looks right"),
+	})
+	flowProject(t, twoStepFlow)
+	ceoTerminal(t, "check it\ns\n")
+	code, _, stderr := ceoRun(t, home, "--model", "m")
+	path := filepath.Join(home, ".cerne", "agent", "flows", "mine.yaml")
+	if code != 0 || !strings.Contains(stderr, "[s] approve and save") || !strings.Contains(stderr, "Saved flow mine to "+path) {
+		t.Fatalf("code=%d stderr=%s", code, stderr)
+	}
+	info, err := os.Stat(path)
+	if err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("saved file: %v %v", err, info)
+	}
+	data, _ := os.ReadFile(path)
+	if flow, err := flows.Parse("mine", data); err != nil || len(flow.Steps) != 2 {
+		t.Fatalf("saved flow: %v %s", err, data)
+	}
+	var out bytes.Buffer
+	saveComposedFlow(nil, flows.Flow{Name: "mine"}, home, &out) // never over an existing flow
+	if !strings.Contains(out.String(), "flow-exists") {
+		t.Fatal(out.String())
+	}
+}
+
+func TestCEOFallsBackToGenericAfterThreeInvalidCompositions(t *testing.T) {
+	bad := proposeStep(`{"mode":"flow","flow":{"definition":"name: x"},"goal":"g","criteria":["c"],"reason":"r"}`)
+	home := promptTestSetup(t, []fake.Step{bad, bad, bad})
+	useAgentCWD(t, t.TempDir())
+	code, stdout, stderr := ceoRun(t, home, "--prompt", "do it", "--model", "m", "--json")
+	if code != 2 || !strings.Contains(stdout, `"name":"generic"`) || !strings.Contains(stdout, "Fell back to the generic flow") {
+		t.Fatalf("%d %s %s", code, stdout, stderr)
 	}
 }

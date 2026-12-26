@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -16,6 +17,7 @@ import (
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/openai"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/session"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/teams"
+	"github.com/WilliamSampaio/cerne-cli/internal/privatefile"
 )
 
 // ceoState is the CEO's side of a session (spec 039): the catalog it proposes from and whether this turn proposed.
@@ -24,6 +26,7 @@ type ceoState struct {
 	catalog  ceo.Catalog
 	log      func() *session.Log
 	proposed bool
+	invalid  int        // composed flows refused in a row; the third falls back to generic (FR-005)
 	busy     sync.Mutex // one CEO turn beside a flow at a time
 }
 
@@ -54,9 +57,16 @@ func (s *ceoState) execute(ctx context.Context, name string, arguments []byte) (
 		return s.decide(arguments)
 	}
 	p, flow, err := ceo.Validate(arguments, s.catalog)
+	if err != nil && ceo.Composed(arguments) {
+		if s.invalid++; s.invalid < 3 {
+			return "", err
+		}
+		p, flow, err = ceo.Validate(ceo.FallBack(arguments, err), s.catalog)
+	}
 	if err != nil {
 		return "", err
 	}
+	s.invalid = 0
 	events, _, err := session.Read(s.log().Path)
 	if err != nil {
 		return "", err
@@ -129,6 +139,31 @@ func pendingIn(path string) (pendingProposal, bool) {
 	}
 	_, decided := proposalDecision(events, last.ID)
 	return last, !decided
+}
+
+// saveComposedFlow writes an approved composed flow to the person's flows, never over an existing one (FR-010); a
+// failure is a warning, the flow still runs.
+func saveComposedFlow(log *session.Log, flow flows.Flow, home string, stderr io.Writer) {
+	dir := filepath.Join(openai.NewStore(home).Root, "flows")
+	path := filepath.Join(dir, flow.Name+".yaml")
+	if _, err := os.Stat(path); err == nil { // shortcut: check then write; one person saves at a time
+		fmt.Fprintf(stderr, "warning: flow-exists: %s already exists; the flow was not saved\n", path)
+		return
+	}
+	data, err := flows.Encode(flow)
+	if err == nil {
+		if err = privatefile.EnsureDir(dir); err == nil {
+			err = privatefile.Write(path, data)
+		}
+	}
+	if err == nil {
+		err = log.Append("flow_saved", 0, map[string]any{"name": flow.Name, "path": path})
+	}
+	if err != nil {
+		fmt.Fprintf(stderr, "warning: the flow was not saved: %v\n", err)
+		return
+	}
+	fmt.Fprintf(stderr, "Saved flow %s to %s\n", flow.Name, path)
 }
 
 // writes tells whether a team has a member above read access, so it asks before starting.
@@ -212,11 +247,20 @@ func settleProposal(ctx context.Context, run *agentRun, home string, options age
 			}
 			break
 		}
+		composed := p.Flow != nil && p.Flow.Origin == "composed"
+		options := "      [a] approve   [e] adjust   [r] reject: "
+		if composed {
+			options = "      [a] approve   [s] approve and save   [e] adjust   [r] reject: "
+		}
 		for choice == "" {
-			answer, ok := ask("      [a] approve   [e] adjust   [r] reject: ")
+			answer, ok := ask(options)
 			switch strings.ToLower(strings.TrimSpace(answer)) {
 			case "a":
 				choice = "approved"
+			case "s":
+				if composed {
+					choice = "approved_saved"
+				}
 			case "e":
 				if text, ok = ask("What should change? "); ok && strings.TrimSpace(text) != "" {
 					choice = "adjust"
@@ -232,6 +276,9 @@ func settleProposal(ctx context.Context, run *agentRun, home string, options age
 	if !record(choice, text, source) {
 		fmt.Fprintln(stderr, "error: agent-session-write-failed")
 		return 1, "", true
+	}
+	if choice == "approved_saved" {
+		saveComposedFlow(log, *p.Flow, home, stderr)
 	}
 	switch choice {
 	case "adjust":
@@ -309,7 +356,7 @@ func ceoExtras(events []session.Event) map[string]any {
 	if !ok {
 		return nil
 	}
-	if choice, _ := proposalDecision(events, last.ID); choice != "approved" {
+	if choice, _ := proposalDecision(events, last.ID); choice != "approved" && choice != "approved_saved" {
 		return nil
 	}
 	decisions := []map[string]any{}
