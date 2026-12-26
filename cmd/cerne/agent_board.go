@@ -81,11 +81,19 @@ func runAgentFlow(home string, options agentOptions, stdout, stderr io.Writer) i
 	if terminal {
 		console.listen(setupInput())
 		approve = func(agent harnessagent.Agent, name string, arguments []byte, cwd string) (string, string) {
-			answer, ok := console.ask(ctx, approvalQuestion(agent, name, arguments, cwd))
-			if !ok {
-				return "refused", "user"
+			for {
+				answer, ok := console.ask(ctx, approvalQuestion(agent, name, arguments, cwd))
+				if !ok {
+					return "refused", "user"
+				}
+				if !strings.HasPrefix(answer, "/") {
+					return approvalAnswer(answer)
+				}
+				console.command(answer) // a command typed while the question was open, then ask again
+				if answer == "/stop" {
+					return "refused", "user"
+				}
 			}
-			return approvalAnswer(answer)
 		}
 	}
 	run, code := openAgentSession(home, options, stdout, stderr, approve)
@@ -359,7 +367,9 @@ func (c *flowConsole) command(line string) {
 	case line == "":
 	case line == "/board":
 		fmt.Fprintln(c.out, strings.Join(renderBoard(b), "\n"))
-	case strings.HasPrefix(line, "/task"):
+	case line == "/task":
+		fmt.Fprintln(c.out, "Usage: /task STEP, for example /task "+firstStep(b))
+	case strings.HasPrefix(line, "/task "):
 		fmt.Fprintln(c.out, taskText(b, strings.TrimSpace(strings.TrimPrefix(line, "/task"))))
 	case line == "/stop":
 		c.stopOnce.Do(func() { close(c.stop) })
@@ -367,6 +377,13 @@ func (c *flowConsole) command(line string) {
 	default:
 		fmt.Fprintln(c.out, "Talking to the flow comes with the CEO (spec 039). Commands now: /board, /task STEP, /stop")
 	}
+}
+
+func firstStep(b board.Board) string {
+	if len(b.Flow.Steps) == 0 {
+		return "plan"
+	}
+	return b.Flow.Steps[0].ID
 }
 
 func taskText(b board.Board, step string) string {

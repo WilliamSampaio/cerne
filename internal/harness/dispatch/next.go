@@ -208,7 +208,13 @@ func approved(b *board.Board, step, taskID string) bool {
 			return true
 		}
 	}
-	return b.Decided("approval", "approve", taskID)
+	// Approving a step covers its later attempts too, after an answer, a retry or a return.
+	for _, decision := range b.Decisions {
+		if task := b.Task(decision.TaskID); task != nil && task.Step == step && decision.Reason == "approval" && decision.Choice == "approve" {
+			return true
+		}
+	}
+	return false
 }
 
 func stopping(b board.Board) bool {

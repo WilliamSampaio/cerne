@@ -110,6 +110,34 @@ func TestListSessionsOrdersByActivityAndTruncatesMessage(t *testing.T) {
 	_, _ = os.Stat(dir)
 }
 
+func TestListNamesFlowAndTeamSessionsByTheirGoal(t *testing.T) {
+	dir := t.TempDir()
+	for _, started := range []struct {
+		kind string
+		data map[string]any
+	}{{"flow_started", map[string]any{"goal": "make a\npage"}}, {"team_started", map[string]any{"run": "main", "task": map[string]any{"goal": "fix it"}}}} {
+		log, err := Create(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		log.Append("session_started", 0, map[string]any{"cwd": dir})
+		log.Append(started.kind, 0, started.data)
+		log.As("a1").Append("user_message", 1, map[string]any{"text": "Task from the caller. Do not change it."})
+		log.Close()
+	}
+	sessions, err := List(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	titles := map[string]bool{}
+	for _, s := range sessions {
+		titles[s.FirstMessage] = true
+	}
+	if !titles["make a page"] || !titles["fix it"] {
+		t.Fatalf("titles=%v", titles)
+	}
+}
+
 func TestResumeMarksUnfinishedSubagentsAndTheirDelegateCalls(t *testing.T) {
 	log, err := Create(t.TempDir())
 	if err != nil {

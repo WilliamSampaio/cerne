@@ -228,6 +228,20 @@ func TestReturnedWithoutReturnsToPausesAsBlocked(t *testing.T) {
 	}
 }
 
+func TestApprovingAStepCoversItsLaterAttempts(t *testing.T) {
+	s := newSim(t, "steps:\n  a: {requires: x, approval: user, deliverable: d}\n", nil)
+	s.run(completed)
+	s.decide("approval", "approve", "a.1")
+	if b := s.run(func(string) string { return "blocked" }); b.Pause == nil || b.Pause.Reason != "blocked" {
+		t.Fatalf("pause=%+v", b.Pause)
+	}
+	s.decide("blocked", "answer", "a.1")
+	s.add("task_created", map[string]any{"task_id": "a.2", "step": "a", "attempt": 2, "team": "", "inputs": []string{"Answer from the person: go"}, "reason": "answer"}) // as Runner.decide does
+	if b := s.run(completed); b.Finished != "completed" || b.Latest("a").ID != "a.2" {
+		t.Fatalf("finished=%q pause=%+v", b.Finished, b.Pause)
+	}
+}
+
 func TestBudgetWarnsPausesAndRetriesAfterAnIncrease(t *testing.T) {
 	s := newSim(t, "limits: {budget: 100}\nsteps:\n  a: {requires: x, deliverable: d}\n  b: {requires: x, depends_on: [a], deliverable: d}\n", nil)
 	s.step()

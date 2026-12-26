@@ -154,15 +154,25 @@ func List(directory string) ([]Summary, error) {
 		}
 		_ = json.Unmarshal(events[0].Data, &meta)
 		item.CWD, item.Model = meta.CWD, meta.Model
+		// A flow or team session is named by its goal; the first message there is the task block of a member.
 		for _, event := range events {
-			if event.Type != "user_message" {
+			var data struct {
+				Text, Goal, Run string
+				Task            struct{ Goal string }
+			}
+			_ = json.Unmarshal(event.Data, &data)
+			title := ""
+			switch {
+			case event.Type == "flow_started":
+				title = data.Goal
+			case event.Type == "team_started" && data.Run == "main":
+				title = data.Task.Goal
+			case event.Type == "user_message":
+				title = data.Text
+			default:
 				continue
 			}
-			var message struct {
-				Text string `json:"text"`
-			}
-			_ = json.Unmarshal(event.Data, &message)
-			text := []rune(message.Text)
+			text := []rune(strings.Join(strings.Fields(title), " "))
 			if len(text) > 80 {
 				text = text[:80]
 			}
