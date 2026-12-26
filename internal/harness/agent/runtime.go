@@ -201,6 +201,9 @@ func (r *Runtime) approveHost(agent Agent) func(ctx context.Context, host string
 				return err
 			}
 		}
+		if decision == "refused" && source == "policy" {
+			r.warn("web_fetch: reading " + host + " needs approval; with --prompt, run with --allow-host " + host)
+		}
 		if decision == "refused" {
 			return &tools.WebError{Code: "web-host-not-approved", Detail: "reading " + host + " was not approved; run with --allow-host " + host}
 		}
