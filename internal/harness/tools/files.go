@@ -5,10 +5,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"github.com/WilliamSampaio/cerne-cli/internal/privatefile"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -48,11 +51,14 @@ func ReadFileWithHash(root, name string, offset, limit int) (string, string, err
 	return strings.Join(lines[offset:end], ""), FileHash(data), nil
 }
 func ListFiles(root, pattern string) ([]string, error) {
-	pattern = strings.TrimPrefix(pattern, "**/")
+	pattern = strings.TrimPrefix(filepath.ToSlash(pattern), "**/")
 	if pattern == "" {
 		pattern = "*" // The API sends every schema field in strict mode, so an unused glob arrives empty.
 	}
-	var out []string
+	if strings.HasPrefix(pattern, "/") || slices.Contains(strings.Split(pattern, "/"), "..") {
+		return nil, fmt.Errorf("glob %q points outside the working directory; only files inside it can be listed or searched", pattern)
+	}
+	out := []string{}
 	err := filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
 			if path == root {
@@ -70,8 +76,7 @@ func ListFiles(root, pattern string) ([]string, error) {
 			}
 			return nil
 		}
-		ok, _ := filepath.Match(pattern, filepath.Base(rel))
-		if ok {
+		if matchGlob(pattern, filepath.ToSlash(rel)) {
 			out = append(out, rel)
 		}
 		return nil
@@ -80,6 +85,25 @@ func ListFiles(root, pattern string) ([]string, error) {
 		return nil, err
 	}
 	return out, nil
+}
+
+// matchGlob matches a path relative to the root: a pattern without / matches the file name anywhere; with /, the
+// whole path, where dir/** stands for everything under dir and dir/**/*.go for every .go file under it.
+func matchGlob(pattern, rel string) bool {
+	if !strings.Contains(pattern, "/") {
+		ok, _ := path.Match(pattern, path.Base(rel))
+		return ok
+	}
+	if prefix, rest, deep := strings.Cut(pattern, "**"); deep {
+		if !strings.HasPrefix(rel, prefix) {
+			return false
+		}
+		rest = strings.TrimPrefix(rest, "/")
+		ok, _ := path.Match(rest, path.Base(rel))
+		return rest == "" || ok
+	}
+	ok, _ := path.Match(pattern, rel)
+	return ok
 }
 
 type Match struct {
