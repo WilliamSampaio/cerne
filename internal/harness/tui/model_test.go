@@ -178,12 +178,14 @@ func TestNewLineKeysKeepOneMessage(t *testing.T) {
 	h.do(tea.KeyPressMsg{Code: tea.KeyEnter, Mod: tea.ModAlt})
 	h.typeText("c")
 	h.do(tea.KeyPressMsg{Code: 'j', Mod: tea.ModCtrl})
-	h.typeText("d")
-	if len(h.sent) != 0 || h.m.input.Height() != 4 {
+	h.typeText("d\\")
+	h.do(enter) // a line that ends in \ breaks instead of sending, for terminals without Shift-Enter
+	h.typeText("e")
+	if len(h.sent) != 0 || h.m.input.Height() != 5 {
 		t.Fatalf("sent %q height %d", h.sent, h.m.input.Height())
 	}
 	h.do(enter)
-	if len(h.sent) != 1 || h.sent[0] != "a\nb\nc\nd" {
+	if len(h.sent) != 1 || h.sent[0] != "a\nb\nc\nd\ne" {
 		t.Fatalf("sent %q", h.sent)
 	}
 	h.do(tea.WindowSizeMsg{Width: 60, Height: 20})

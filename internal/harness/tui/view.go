@@ -76,7 +76,7 @@ func (m model) boxHeight() int {
 }
 
 func (m model) status() string {
-	keys := "Alt-Enter new line · Tab agents · PgUp/PgDn scroll · Ctrl-C interrupt · /exit"
+	keys := "\\ Enter new line · Tab agents · PgUp/PgDn scroll · Ctrl-C interrupt · /exit"
 	switch {
 	case m.detail != "":
 		keys = "Esc conversation · PgUp/PgDn scroll"

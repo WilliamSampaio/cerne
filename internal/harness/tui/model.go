@@ -155,7 +155,12 @@ type model struct {
 func newModel(options Options, send, answered func(string)) model {
 	input := textarea.New()
 	input.ShowLineNumbers = false
-	input.Prompt = "> "
+	input.SetPromptFunc(2, func(info textarea.PromptInfo) string { // "> " only on the first line, so a message reads as one
+		if info.LineNumber == 0 {
+			return "> "
+		}
+		return "  "
+	})
 	input.DynamicHeight = true      // grows with the wrapped text up to MaxHeight, set by the window in layout
 	input.MaxContentHeight = 10_000 // without it the textarea refuses text past MaxHeight lines, cutting a long paste
 	input.Focus()
@@ -225,6 +230,11 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.input.InsertString("\n")
 			return m.layout(), nil
 		case "enter":
+			if value := m.input.Value(); strings.HasSuffix(value, "\\") && m.input.Line() == m.input.LineCount()-1 {
+				// \ then Enter breaks the line in any terminal; Shift-Enter needs the kitty keyboard protocol
+				m.input.SetValue(strings.TrimSuffix(value, "\\") + "\n")
+				return m.layout(), nil
+			}
 			text := strings.TrimSpace(m.input.Value())
 			m.input.Reset()
 			if len(m.asks) > 0 {

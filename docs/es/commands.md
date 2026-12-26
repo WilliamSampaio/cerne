@@ -630,7 +630,7 @@ al modelo por turno, para cada agente (1–200; predeterminado 50).
 **La pantalla completa.** En una terminal, `cerne agent` abre una pantalla completa: la conversación a la izquierda,
 los agentes de la sesión (rol, estado, tokens) y, durante un flujo, el tablero a la derecha, y la línea de entrada
 abajo. La línea sobre la entrada dice quién está trabajando (el CEO, un equipo y su miembro) o que es tu turno. Las preguntas (aprobación de herramientas y sitios, el plan, pausas del flujo) se abren en su propio cuadro;
-mientras una está abierta, lo que escribes la responde y nunca llega a la conversación. `Enter` envía; `Shift-Enter` (en terminales con el protocolo de teclado de kitty), `Alt-Enter` o `Ctrl-J` empiezan una línea nueva. `Tab` va al panel de agentes,
+mientras una está abierta, lo que escribes la responde y nunca llega a la conversación. `Enter` envía; `Shift-Enter` (en terminales con el protocolo de teclado de kitty), `Alt-Enter`, `Ctrl-J` o una `\` al final de la línea seguida de `Enter` empiezan una línea nueva. `Tab` va al panel de agentes,
 `↑`/`↓` y `Enter` abren el texto y las herramientas de un agente, `Esc` vuelve, `PgUp`/`PgDn` desplazan. `Ctrl-C`
 interrumpe el turno o rechaza la pregunta abierta, y un segundo sale. Al salir, la pantalla imprime la última
 respuesta y la sesión para reanudar. `--plain`, `--json`, `--prompt`, `TERM=dumb` o una salida que no es terminal
