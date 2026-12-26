@@ -224,6 +224,51 @@ func teamWrites(runtime *harnessagent.Runtime, team teams.Team) bool {
 	return false
 }
 
+// unapprovedEditor names a role of the approved work that edits files when no terminal can approve the edits and
+// --allow edit was not given; it fails fast instead of spending a run whose every edit is refused.
+func unapprovedEditor(run *agentRun, options agentOptions, p pendingProposal, home string) string {
+	if run.runtime.Approve != nil || options.allow["edit_file"] {
+		return ""
+	}
+	var candidates []string
+	if p.Mode == "team" {
+		candidates = []string{p.Proposal.Team}
+		if p.Team != nil {
+			candidates = []string{p.Team.Name}
+		}
+	} else if p.Flow != nil {
+		saved, _ := flows.ReadBindings(agentBindingsPath(home))
+		if saved == nil {
+			saved = map[string]string{}
+		}
+		for k, v := range p.Proposal.Bindings {
+			saved[k] = v
+		}
+		resolution := flows.Resolve(*p.Flow, run.runtime.Teams, saved)
+		for _, team := range resolution.Teams {
+			candidates = append(candidates, team)
+		}
+		for _, choices := range resolution.Choices {
+			candidates = append(candidates, choices...)
+		}
+	}
+	for _, name := range candidates {
+		team, ok := run.runtime.Teams.Find(name)
+		if p.Team != nil && name == p.Team.Name {
+			team, ok = *p.Team, true
+		}
+		if !ok {
+			continue
+		}
+		for _, member := range team.Members() {
+			if role, found := run.runtime.Roles.Find(member); found && role.Access == "write" {
+				return member
+			}
+		}
+	}
+	return ""
+}
+
 // proposalText is the screen of contracts/cli.md.
 func proposalText(p pendingProposal) string {
 	var b strings.Builder
@@ -322,6 +367,12 @@ func settleProposal(ctx context.Context, run *agentRun, home string, options age
 			if !ok {
 				choice = "rejected"
 			}
+		}
+	}
+	if choice == "approved" || choice == "approved_saved" {
+		if editor := unapprovedEditor(run, options, p, home); editor != "" {
+			newCommandOutput(stdout, stderr, outputOptions{JSON: options.json}).Error("agent-approval-unavailable", "error: the approved work has "+editor+", which edits files, and without a terminal nobody can approve its edits", "run it in a terminal, or add --allow edit (and --allow shell to run tests)")
+			return 2, "", true // the proposal stays pending
 		}
 	}
 	if !record(choice, text, source) {

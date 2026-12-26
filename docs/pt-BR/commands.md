@@ -625,7 +625,8 @@ ou um fluxo (do catálogo, ou composto quando nenhum serve) para trabalho em eta
 verificáveis e o motivo. A proposta é mostrada para aprovação: `[a]` aprovar, `[e]` ajustar (seu texto volta ao CEO,
 até 5 revisões) ou `[r]` recusar. Uma equipe cujos papéis só leem começa direto; uma equipe que escreve pergunta
 `[y/N]`. Sem terminal, a sessão pausa com `pause.reason: plan_approval` (código 2) e
-`cerne agent --resume ID --approve-plan` a executa. O CEO nunca recebe `edit_file`, `shell` nem `delegate`; a equipe ou
+`cerne agent --resume ID --approve-plan` a executa; trabalho que edita arquivos precisa então de `--allow edit`, já que ninguém pode aprovar as edições, ou
+para com `agent-approval-unavailable` e a proposta continua pendente. O CEO nunca recebe `edit_file`, `shell` nem `delegate`; a equipe ou
 o fluxo aprovado faz o trabalho, com as aprovações de sempre. `--budget N` limita a sessão, e o fluxo recebe o menor
 entre ele e o orçamento da proposta. O resultado JSON ganha `mode` (`answer`, `team` ou `flow`) e, em equipe e fluxo,
 a `proposal`. Até a spec 039 o padrão era o agente único `assistant`; use `--role assistant` para ele.

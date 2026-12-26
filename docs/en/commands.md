@@ -610,7 +610,8 @@ task, or a flow (from the catalog, or composed when none fits) for work in steps
 and the reason. A proposal is shown for approval: `[a]` approve, `[e]` adjust (your text goes back to the CEO, up to
 5 revisions) or `[r]` reject. A team whose roles only read starts at once; a team that writes asks `[y/N]`. Without a
 terminal the session pauses with `pause.reason: plan_approval` (exit 2) and `cerne agent --resume ID --approve-plan`
-runs it. The CEO never gets `edit_file`, `shell` or `delegate`; the approved team or flow does the work, with the
+runs it; work that edits files then needs `--allow edit`, since nobody can approve its edits, or it stops with
+`agent-approval-unavailable` and the proposal stays pending. The CEO never gets `edit_file`, `shell` or `delegate`; the approved team or flow does the work, with the
 usual approvals. `--budget N` caps the session and the flow gets the smaller of it and the proposal's budget. JSON
 results add `mode` (`answer`, `team` or `flow`) and, for team and flow, the `proposal`. Until spec 039 the default
 was the single `assistant` agent; use `--role assistant` for it.

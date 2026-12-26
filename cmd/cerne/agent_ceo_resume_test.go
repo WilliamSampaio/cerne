@@ -139,7 +139,11 @@ func TestCEORecordedProposalHoldsAfterACrashAndACatalogChange(t *testing.T) {
 		if err := os.Remove(filepath.Join(project, ".cerne", "teams", "fixer.yaml")); err != nil {
 			t.Fatal(err)
 		}
-		if code, stdout, stderr := ceoRun(t, home, "--resume", id, "--approve-plan", "--json"); code != 0 || !strings.Contains(stdout, `"summary":"fixed"`) {
+		// No terminal and no --allow edit: nobody could approve the edits, so it stops before spending and stays pending.
+		if code, stdout, stderr := ceoRun(t, home, "--resume", id, "--approve-plan", "--json"); code != 2 || !strings.Contains(stderr, "agent-approval-unavailable") {
+			t.Fatalf("approve without --allow: %d %s %s", code, stdout, stderr)
+		}
+		if code, stdout, stderr := ceoRun(t, home, "--resume", id, "--approve-plan", "--allow", "edit", "--json"); code != 0 || !strings.Contains(stdout, `"summary":"fixed"`) {
 			t.Fatalf("approve: %d %s %s", code, stdout, stderr)
 		}
 	})

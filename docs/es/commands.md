@@ -633,7 +633,8 @@ acotada, o un flujo (del catálogo, o compuesto cuando ninguno sirve) para traba
 verificables y el motivo. La propuesta se muestra para aprobarla: `[a]` aprobar, `[e]` ajustar (su texto vuelve al
 CEO, hasta 5 revisiones) o `[r]` rechazar. Un equipo cuyos roles solo leen empieza enseguida; un equipo que escribe
 pregunta `[y/N]`. Sin terminal, la sesión se pausa con `pause.reason: plan_approval` (código 2) y
-`cerne agent --resume ID --approve-plan` la ejecuta. El CEO nunca recibe `edit_file`, `shell` ni `delegate`; el equipo
+`cerne agent --resume ID --approve-plan` la ejecuta; el trabajo que edita archivos necesita entonces `--allow edit`, ya que nadie puede aprobar sus
+ediciones, o se detiene con `agent-approval-unavailable` y la propuesta sigue pendiente. El CEO nunca recibe `edit_file`, `shell` ni `delegate`; el equipo
 o flujo aprobado hace el trabajo, con las aprobaciones habituales. `--budget N` limita la sesión, y el flujo recibe el
 menor entre él y el presupuesto de la propuesta. El resultado JSON añade `mode` (`answer`, `team` o `flow`) y, en
 equipo y flujo, la `proposal`. Hasta la spec 039 el valor predeterminado era el agente único `assistant`; use
