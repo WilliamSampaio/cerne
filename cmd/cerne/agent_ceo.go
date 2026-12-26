@@ -37,6 +37,7 @@ type pendingProposal struct {
 	Mode     string       `json:"mode"`
 	Proposal ceo.Proposal `json:"proposal"`
 	Flow     *flows.Flow  `json:"definition,omitempty"`
+	Team     *teams.Team  `json:"team_definition,omitempty"` // the team as proposed, so it holds if the catalog changes (FR-025)
 }
 
 func newCEOState(runtime *harnessagent.Runtime, home string, budget int) *ceoState {
@@ -134,6 +135,8 @@ func (s *ceoState) execute(ctx context.Context, name string, arguments []byte) (
 	pending := pendingProposal{ID: fmt.Sprintf("p-%d", count+1), Revision: revision, Mode: p.Mode, Proposal: p}
 	if p.Mode == "flow" {
 		pending.Flow = &flow
+	} else if team, ok := s.catalog.Teams.Find(p.Team); ok {
+		pending.Team = &team
 	}
 	if err := s.log().Append("proposal", 0, pending); err != nil {
 		return "", err
@@ -268,6 +271,9 @@ func settleProposal(ctx context.Context, run *agentRun, home string, options age
 	}
 	choice, text, source := "", "", "user"
 	team, _ := run.runtime.Teams.Find(p.Proposal.Team)
+	if p.Team != nil {
+		team = *p.Team
+	}
 	switch {
 	case options.approvePlan:
 		choice, source = "approved", "flag"
