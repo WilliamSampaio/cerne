@@ -107,8 +107,8 @@ func TestAgentWebFetchOnlyForWebRoles(t *testing.T) {
 }
 
 func TestApprovalQuestionForAHost(t *testing.T) {
-	question := approvalQuestion(harnessagent.Agent{Role: "researcher", Depth: 1}, "web_fetch", []byte(`{"host":"docs.example.com"}`), "/tmp")
-	if !strings.HasSuffix(question, "Allow reading docs.example.com? [y/N]: ") {
-		t.Fatal(question)
+	question, choice := approvalQuestion(harnessagent.Agent{Role: "researcher", Depth: 1}, "web_fetch", []byte(`{"host":"docs.example.com"}`), "/tmp")
+	if !strings.HasSuffix(question, "Allow reading docs.example.com? [y/N]: ") || len(choice.Options) != 2 || choice.Options[0].Key != "y" || choice.Options[1].Key != "n" {
+		t.Fatal(question, choice)
 	}
 }

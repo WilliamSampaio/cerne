@@ -674,12 +674,13 @@ func openAgentSession(home string, options agentOptions, stdout, stderr io.Write
 
 // agentWorkRoot is where .cerne/roles and .agents/skills live: the workspace root inside a Cerne workspace (FR-003).
 // approvalQuestion shows what a tool wants to do and asks whether it may.
-func approvalQuestion(agent harnessagent.Agent, name string, arguments []byte, cwd string) string {
+func approvalQuestion(agent harnessagent.Agent, name string, arguments []byte, cwd string) (string, tui.Choice) {
 	var input map[string]any
 	_ = json.Unmarshal(arguments, &input)
 	text := fmt.Sprintf("[%s · level %d] ", agent.Role, agent.Depth)
 	if name == "web_fetch" {
-		return text + fmt.Sprintf("Allow reading %v? [y/N]: ", input["host"]) // yes or no; a yes holds for the session
+		title := text + fmt.Sprintf("Allow reading %v?", input["host"])
+		return title + " [y/N]: ", tui.Choice{Title: title, Options: []tui.Option{{Key: "y", Label: "Yes"}, {Key: "n", Label: "No"}}} // a yes holds for the session
 	}
 	if name == "shell" {
 		seconds, _ := input["timeout_seconds"].(float64)
@@ -690,7 +691,7 @@ func approvalQuestion(agent harnessagent.Agent, name string, arguments []byte, c
 	} else if name == "edit_file" {
 		text += fmt.Sprintf("\n--- %v\n+++ %v\n@@\n-%v\n+%v\n", input["path"], input["path"], input["old_text"], input["new_text"])
 	}
-	return text + "Approve? [y] yes, [a] allow for this session, [n] no: "
+	return text + "Approve? [y] yes, [a] allow for this session, [n] no: ", tui.Choice{Title: strings.TrimRight(text, "\n"), Options: []tui.Option{{Key: "y", Label: "Yes"}, {Key: "a", Label: "Yes, for this session"}, {Key: "n", Label: "No"}}}
 }
 
 func approvalAnswer(answer string) (string, string) {
@@ -812,9 +813,9 @@ func runAgentInteractive(stdout, stderr io.Writer, home string, args []string) i
 	defer stopSignals()
 	var console agentConsole
 	var screen *tui.Screen
-	realOut, realErr := stdout, stderr // where the screen draws, and where its summary goes after it closes
+	realErr := stderr // where the session line goes after the view closes
 	if useScreen(options, true, setupIsTerminal(stdout), os.Getenv("TERM")) {
-		screen = tui.New(tui.Options{Interrupt: signals.Interrupt}, os.Stdin, stdout)
+		screen = tui.New(tui.Options{Interrupt: signals.Interrupt, Commands: agentCommands}, os.Stdin, stdout)
 		screen.Start()
 		go func() { <-signals.Done(); screen.Close() }() // a second Ctrl-C ends the screen, as it ends the command
 		console, stdout, stderr = screen, screen, screen
@@ -824,7 +825,8 @@ func runAgentInteractive(stdout, stderr io.Writer, home string, args []string) i
 	lines := console.Lines()
 	turn := context.Background()
 	approve := func(agent harnessagent.Agent, name string, arguments []byte, cwd string) (string, string) {
-		answer, ok := console.Ask(turn, approvalQuestion(agent, name, arguments, cwd))
+		question, choice := approvalQuestion(agent, name, arguments, cwd)
+		answer, ok := console.Ask(turn, question, choice)
 		if !ok {
 			return "refused", "user" // Ctrl-C at the question refuses and the turn stops
 		}
@@ -838,10 +840,7 @@ func runAgentInteractive(stdout, stderr io.Writer, home string, args []string) i
 	}()
 	if screen != nil {
 		defer func() {
-			answer, _ := screen.Close()
-			if answer != "" {
-				fmt.Fprintln(realOut, answer)
-			}
+			_ = screen.Close() // the conversation stays in the terminal's scrollback
 			if run != nil {
 				fmt.Fprintf(realErr, "Session %s · resume with: cerne agent --resume %s\n", run.session.Log.ID, run.session.Log.ID)
 			}
@@ -856,7 +855,7 @@ func runAgentInteractive(stdout, stderr io.Writer, home string, args []string) i
 		screen.Replay(events)
 		run.session.Log.Observe(screen.Event)
 		run.session.Loop.OnText = func(delta string) error { screen.Text(delta); return nil }
-		run.runtime.Notice = nil // the screen's agents panel shows subagents from their events (FR-004)
+		run.runtime.Notice = nil // the view shows subagents from their events (FR-004)
 		return 0
 	}
 	if options.approvePlan {
@@ -907,7 +906,7 @@ func runAgentInteractive(stdout, stderr io.Writer, home string, args []string) i
 			code := runAgentTurn(turn, run, options, stdout, stderr)
 			options.prompt = ""
 			if code == ceoProposed {
-				ask := func(question string) (string, bool) { return console.Ask(turn, question) }
+				ask := func(question string, choice tui.Choice) (string, bool) { return console.Ask(turn, question, choice) }
 				withInput := options
 				withInput.input = &lineReader{lines: lines}
 				var next string
@@ -930,6 +929,14 @@ func runAgentInteractive(stdout, stderr io.Writer, home string, args []string) i
 			}
 		}
 	}
+}
+
+// agentCommands are the slash commands the view's menu offers (contracts/screen.md, Teclas).
+var agentCommands = []tui.Command{
+	{Name: "/board", Description: "Show the flow's board (during a flow)"},
+	{Name: "/task", Args: "STEP", Description: "Show a step's latest task (during a flow)"},
+	{Name: "/stop", Description: "Stop the flow (during a flow)"},
+	{Name: "/exit", Description: "Leave; resume later with --resume"},
 }
 
 // unknownCommand is a single word after a slash; a path such as /tmp/x or a sentence goes to the agent.

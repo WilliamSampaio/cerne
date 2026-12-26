@@ -604,13 +604,19 @@ your ChatGPT plan and share its usage limit with your other apps. Use `cerne age
 models and `cerne agent models --set SLUG` to choose a default. `cerne agent logout` revokes the connection
 when available and removes its tokens.
 
-**The full screen.** In a terminal, `cerne agent` opens a full-screen view: the conversation on the left, the agents
-of the session (role, state, tokens) and, during a flow, the board on the right, and the input line below. The line above the input says who is working (the CEO, a team and its member) or that it is your turn. Questions
-(tool and site approvals, the plan, flow pauses) open in their own box; while one is open, what you type answers it
-and never reaches the conversation. `Enter` sends; `Shift-Enter` (in terminals with the kitty keyboard protocol), `Alt-Enter`, `Ctrl-J` or a `\` at the end of the line followed by `Enter` start a new line. `Tab` moves to the agents panel, `↑`/`↓` and `Enter` open an agent's text and
-tool calls, `Esc` returns, `PgUp`/`PgDn` scroll. `Ctrl-C` interrupts the turn or refuses the open question, and a
-second one exits. On leaving, the screen prints the last answer and the session to resume. `--plain`, `--json`,
-`--prompt`, `TERM=dumb` or a non-terminal keep the line-by-line text.
+**The terminal view.** In a terminal, `cerne agent` writes the conversation into the terminal itself, so the mouse
+wheel, selection and copy work as usual and the conversation stays when you leave. Your messages have a bar on the
+left; each tool call of the main agent shows as `⏺ tool(argument)` with a one-line result under `⎿`; teams and
+subagents show when they start and when they finish, with their calls, tokens and time; each answer ends with the
+agent, the model, the time and the tokens. While something works, a line above the input says who works, for how long
+and how many tokens it spent, with the running subagents and their last calls under it; during a flow the board
+shows there too. Questions (tool and site approvals, the plan, flow pauses) open in their own box with numbered
+options: `↑`/`↓` or the number, then `Enter`; while one is open, nothing you type reaches the conversation. `Enter`
+sends; `Shift-Enter` (in terminals with the kitty keyboard protocol), `Alt-Enter`, `Ctrl-J` or a `\` at the end of
+the line followed by `Enter` start a new line; the input grows up to a third of the window. `/` lists the commands
+and `?` the shortcuts. `Esc` or `Ctrl-C` interrupts the turn or refuses the open question; a second `Ctrl-C` exits.
+Colors follow the terminal's theme and `NO_COLOR` turns them off. `--plain`, `--json`, `--prompt`, `TERM=dumb` or a
+non-terminal keep the line-by-line text.
 
 **The CEO.** Without `--role`, `--team` or `--flow`, `cerne agent` talks with the CEO, a built-in role that only reads
 and proposes. For each request it answers directly, or calls `propose` with a team from the catalog for a bounded

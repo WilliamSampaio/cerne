@@ -1,22 +1,29 @@
 package tui
 
 import (
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/colorprofile"
+	"github.com/charmbracelet/x/ansi"
 )
 
 type harness struct {
 	m           model
 	sent        []string
 	interrupted int
-	answer      string
 }
+
+var commands = []Command{{Name: "/board", Description: "Show the board"}, {Name: "/task", Args: "STEP", Description: "Show a step's task"}, {Name: "/exit", Description: "Leave"}}
 
 func newHarness() *harness {
 	h := &harness{}
-	h.m = newModel(Options{Interrupt: func() { h.interrupted++ }}, func(line string) { h.sent = append(h.sent, line) }, func(a string) { h.answer = a })
+	h.m = newModel(Options{Interrupt: func() { h.interrupted++ }, Commands: commands}, func(line string) { h.sent = append(h.sent, line) })
+	h.m.now = func() time.Time { return time.Date(2026, 12, 26, 10, 0, 12, 0, time.UTC) }
 	h.do(tea.WindowSizeMsg{Width: 100, Height: 30})
 	return h
 }
@@ -34,73 +41,116 @@ func (h *harness) typeText(text string) {
 	}
 }
 
+func (h *harness) height() int { return lipgloss.Height(h.m.render()) }
+
 var enter = tea.KeyPressMsg{Code: tea.KeyEnter}
 
 // TestEnterSendsTheLineAndAPasteStaysOneMessage (spec 043, US1).
 func TestEnterSendsTheLineAndAPasteStaysOneMessage(t *testing.T) {
 	h := newHarness()
+	h.typeText("hello")
 	h.do(enter)
-	h.typeText("hi there")
-	h.do(enter)
-	h.do(tea.PasteMsg{Content: "one\ntwo\nthree"}, enter)
-	if len(h.sent) != 2 || h.sent[0] != "hi there" || h.sent[1] != "one\ntwo\nthree" {
+	h.do(tea.PasteMsg{Content: "line one\nline two"}, enter)
+	if len(h.sent) != 2 || h.sent[0] != "hello" || h.sent[1] != "line one\nline two" {
 		t.Fatalf("sent %q", h.sent)
 	}
-	if h.m.input.Value() != "" {
-		t.Fatalf("input kept %q", h.m.input.Value())
-	}
 }
 
-// TestConversationShowsTheStreamThenTheLoggedAnswer: streaming text shows at once; the logged answer replaces it.
-func TestConversationShowsTheStreamThenTheLoggedAnswer(t *testing.T) {
+// TestTheStreamShowsUntilTheLoggedAnswer: the answer streams in the bottom, then goes to the scrollback.
+func TestTheStreamShowsUntilTheLoggedAnswer(t *testing.T) {
 	h := newHarness()
-	h.do(eventMsg(ev("main", "session_started", map[string]any{"role": "assistant"})), eventMsg(ev("main", "user_message", map[string]any{"text": "hi"})), textMsg("Hel"), textMsg("lo"))
-	if view := h.m.render(); !strings.Contains(view, "Hello") || !strings.Contains(view, "you") {
+	h.do(eventMsg(ev("main", "session_started", map[string]any{"role": "ceo", "model": "m1"})), eventMsg(ev("main", "user_message", map[string]any{"text": "hi"})))
+	h.do(textMsg("Hel"), textMsg("lo"))
+	view := h.m.render()
+	if !strings.Contains(view, "Hello") || !strings.Contains(view, "ceo working…") || !strings.Contains(view, "esc to interrupt") || !strings.Contains(view, "m1") {
 		t.Fatalf("stream not shown:\n%s", view)
 	}
-	h.do(eventMsg(ev("main", "model_response", map[string]any{"items": []any{map[string]any{"type": "message", "text": "Hello"}}, "usage": map[string]any{"input_tokens": 1500, "output_tokens": 20}})))
-	view := h.m.render()
-	if strings.Count(view, "Hello") != 1 || !strings.Contains(view, "tokens 1.5k") || h.answer != "Hello" {
-		t.Fatalf("answer %q view:\n%s", h.answer, view)
-	}
-	h.do(outputMsg("Proposal rejected.\n"))
-	if !strings.Contains(h.m.render(), "Proposal rejected.") {
-		t.Fatal("command output not shown")
+	h.do(eventMsg(ev("main", "model_response", map[string]any{"items": []any{map[string]any{"type": "message", "text": "Hello"}}})), eventMsg(ev("main", "turn_finished", map[string]any{})))
+	if view := h.m.render(); strings.Contains(view, "Hello") || strings.Contains(view, "working") {
+		t.Fatalf("the logged answer must leave the bottom:\n%s", view)
 	}
 }
 
-// TestAnOpenQuestionTakesEveryTypedLine (US3, FR-008): answers go to the questions in order, never to the conversation.
-func TestAnOpenQuestionTakesEveryTypedLine(t *testing.T) {
+// TestAQuestionWithOptionsTakesArrowsAndNumbers (T026): typing never reaches the conversation while it is open.
+func TestAQuestionWithOptionsTakesArrowsAndNumbers(t *testing.T) {
 	h := newHarness()
-	first, second, third := make(chan string, 1), make(chan string, 1), make(chan string, 1)
-	h.do(askMsg{text: "[reviewer · level 1] Shell: go test\nApprove? [y] yes, [a] allow for this session, [n] no: ", reply: first}, askMsg{text: "Allow reading example.com? [y/N]: ", reply: second}, askMsg{text: "third", reply: third})
-	view := h.m.render()
-	if !strings.Contains(view, "Shell: go test") || strings.Contains(view, "example.com") || !strings.Contains(view, "(+2 waiting)") {
-		t.Fatalf("box:\n%s", view)
+	first, second := make(chan string, 1), make(chan string, 1)
+	choice := Choice{Title: "Shell: go test", Options: []Option{{"y", "Yes"}, {"a", "Yes, for this session"}, {"n", "No"}}}
+	h.do(askMsg{choice: choice, reply: first}, askMsg{choice: choice, reply: second})
+	if view := h.m.render(); !strings.Contains(view, "❯ 1. Yes") || !strings.Contains(view, "3. No") || !strings.Contains(view, "+1 waiting") {
+		t.Fatalf("question:\n%s", view)
 	}
-	h.typeText("n")
+	h.typeText("x")
+	h.do(tea.KeyPressMsg{Code: tea.KeyDown}, enter)
+	h.typeText("3")
+	if a, b := <-first, <-second; a != "a" || b != "n" || len(h.sent) != 0 || h.m.input.Value() != "" {
+		t.Fatalf("answers %q %q sent %q input %q", a, b, h.sent, h.m.input.Value())
+	}
+	free := make(chan string, 1)
+	h.do(askMsg{choice: Choice{Title: "What should change?"}, reply: free})
+	h.typeText("smaller")
 	h.do(enter)
-	h.do(askDoneMsg{reply: third}) // its asker gave up (Ctrl-C ended the turn)
-	h.typeText("y")
-	h.do(enter)
-	if <-first != "n" || <-second != "y" || len(h.sent) != 0 || len(h.m.asks) != 0 {
-		t.Fatalf("sent %q asks %d", h.sent, len(h.m.asks))
+	if got := <-free; got != "smaller" || len(h.sent) != 0 {
+		t.Fatalf("typed answer %q sent %q", got, h.sent)
 	}
 }
 
-// TestCtrlCIsTheCommandsInterrupt (FR-010): the key reaches the command's own interrupt handling.
-func TestCtrlCIsTheCommandsInterrupt(t *testing.T) {
+// TestEscAndCtrlCInterrupt (T025): both run the command's interrupt while there is work or a question; Esc with
+// nothing to stop does nothing.
+func TestEscAndCtrlCInterrupt(t *testing.T) {
 	h := newHarness()
-	h.do(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
-	if h.interrupted != 1 {
+	h.do(tea.KeyPressMsg{Code: tea.KeyEscape})
+	if h.interrupted != 0 {
+		t.Fatal("esc interrupted with nothing running")
+	}
+	h.do(eventMsg(ev("main", "user_message", map[string]any{"text": "go"})), tea.KeyPressMsg{Code: tea.KeyEscape}, tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
+	if h.interrupted != 2 {
 		t.Fatalf("interrupted %d", h.interrupted)
 	}
 }
 
-func TestASmallWindowAsksToGrow(t *testing.T) {
+// TestTheSlashMenuCompletesCommands: "/" lists the commands; Enter runs one, or completes one that takes arguments.
+func TestTheSlashMenuCompletesCommands(t *testing.T) {
+	h := newHarness()
+	h.typeText("/")
+	if view := h.m.render(); !strings.Contains(view, "/board") || !strings.Contains(view, "Show a step's task") {
+		t.Fatalf("menu:\n%s", view)
+	}
+	h.typeText("t")
+	h.do(enter)
+	if h.m.input.Value() != "/task " || len(h.sent) != 0 {
+		t.Fatalf("input %q sent %q", h.m.input.Value(), h.sent)
+	}
+	h.m.input.Reset()
+	h.typeText("/b")
+	h.do(enter)
+	if len(h.sent) != 1 || h.sent[0] != "/board" {
+		t.Fatalf("sent %q", h.sent)
+	}
+	h.typeText("/nothing")
+	h.do(enter)
+	if len(h.sent) != 2 || h.sent[1] != "/nothing" { // the command says it is unknown
+		t.Fatalf("sent %q", h.sent)
+	}
+}
+
+// TestRunningSubagentsShowTheirLastCalls (T024).
+func TestRunningSubagentsShowTheirLastCalls(t *testing.T) {
+	h := newHarness()
+	h.do(eventMsg(ev("main", "team_started", map[string]any{"run": "p-1", "team": "implement-review"})), eventMsg(ev("a1", "subagent_started", map[string]any{"role": "reviewer", "depth": 1, "call_id": "p-1"})))
+	for _, command := range []string{"one", "two", "three", "four"} {
+		h.do(eventMsg(ev("a1", "model_response", map[string]any{"items": []any{toolCall(command, "shell", map[string]any{"command": command})}})))
+	}
+	view := h.m.render()
+	if !strings.Contains(view, "team implement-review working · reviewer…") || !strings.Contains(view, "⏺ reviewer") || strings.Contains(view, "shell(one)") || !strings.Contains(view, "shell(four)") {
+		t.Fatalf("working bottom:\n%s", view)
+	}
+}
+
+func TestANarrowWindowAsksToGrow(t *testing.T) {
 	h := newHarness()
 	h.do(tea.WindowSizeMsg{Width: 30, Height: 8})
-	if h.m.render() != "Make the window larger to see the session." {
+	if h.m.render() != "Make the window wider to see the session." {
 		t.Fatal(h.m.render())
 	}
 }
@@ -121,55 +171,7 @@ func TestQueueKeepsOrder(t *testing.T) {
 	close(stop)
 }
 
-// TestPanelListsAgentsAndOpensTheirDetail (US2): agents appear as their events arrive; Enter opens one, Esc returns.
-func TestPanelListsAgentsAndOpensTheirDetail(t *testing.T) {
-	h := newHarness()
-	for _, e := range sampleEvents() {
-		h.do(eventMsg(e))
-	}
-	h.do(boardMsg{"Flow generic · add retries", "  plan  plan  running  8.0k"})
-	view := h.m.render()
-	for _, want := range []string{"✓ ", "explorer", "team review", "board", "plan  plan  running"} {
-		if !strings.Contains(view, want) {
-			t.Fatalf("missing %q in:\n%s", want, view)
-		}
-	}
-	if strings.Contains(view, "→ search") {
-		t.Fatal("a subagent's work leaked into the conversation")
-	}
-	rowFits := false // a row keeps its tokens on the same line (tui-design review)
-	for _, line := range strings.Split(view, "\n") {
-		rowFits = rowFits || strings.Contains(line, "│ ● ceo") && strings.Contains(line, "264")
-	}
-	if !rowFits || strings.Count(view, "\n")+1 != h.m.height {
-		t.Fatalf("panel rows or height wrong:\n%s", view)
-	}
-	h.do(tea.KeyPressMsg{Code: tea.KeyTab}, tea.KeyPressMsg{Code: tea.KeyDown}, enter)
-	if view := h.m.render(); h.m.detail != "a1" || !strings.Contains(view, "→ search func Total") || !strings.Contains(view, "explorer · done") {
-		t.Fatalf("detail %q:\n%s", h.m.detail, view)
-	}
-	h.do(tea.KeyPressMsg{Code: tea.KeyEscape})
-	h.typeText("next")
-	h.do(enter)
-	if h.m.detail != "" || len(h.sent) != 1 || h.sent[0] != "next" {
-		t.Fatalf("detail %q sent %q", h.m.detail, h.sent)
-	}
-}
-
-// TestNarrowWindowShowsThePanelOnTab: under 80 columns the panel replaces the conversation.
-func TestNarrowWindowShowsThePanelOnTab(t *testing.T) {
-	h := newHarness()
-	h.do(eventMsg(ev("main", "session_started", map[string]any{"role": "ceo"})), tea.WindowSizeMsg{Width: 60, Height: 20})
-	if strings.Contains(h.m.render(), "│") {
-		t.Fatal("panel shown in a narrow window")
-	}
-	h.do(tea.KeyPressMsg{Code: tea.KeyTab})
-	if view := h.m.render(); !strings.Contains(view, "│") || !strings.Contains(view, "● ceo   ") {
-		t.Fatalf("panel not shown:\n%s", h.m.render())
-	}
-}
-
-// TestNewLineKeysKeepOneMessage: Shift-Enter, Alt-Enter and Ctrl-J break the line; Enter sends it all.
+// TestNewLineKeysKeepOneMessage: Shift-Enter, Alt-Enter, Ctrl-J and \ then Enter break the line; Enter sends it all.
 func TestNewLineKeysKeepOneMessage(t *testing.T) {
 	h := newHarness()
 	h.typeText("a")
@@ -179,7 +181,7 @@ func TestNewLineKeysKeepOneMessage(t *testing.T) {
 	h.typeText("c")
 	h.do(tea.KeyPressMsg{Code: 'j', Mod: tea.ModCtrl})
 	h.typeText("d\\")
-	h.do(enter) // a line that ends in \ breaks instead of sending, for terminals without Shift-Enter
+	h.do(enter)
 	h.typeText("e")
 	if len(h.sent) != 0 || h.m.input.Height() != 5 {
 		t.Fatalf("sent %q height %d", h.sent, h.m.input.Height())
@@ -188,30 +190,45 @@ func TestNewLineKeysKeepOneMessage(t *testing.T) {
 	if len(h.sent) != 1 || h.sent[0] != "a\nb\nc\nd\ne" {
 		t.Fatalf("sent %q", h.sent)
 	}
-	h.do(tea.WindowSizeMsg{Width: 60, Height: 20})
-	if view := h.m.render(); strings.Count(view, "\n")+1 != 20 {
-		t.Fatalf("a narrow window wrapped a line:\n%s", view)
+}
+
+// TestTheBottomFitsTheWindow: a long input, a long stream and a long question never push the bottom past the window.
+func TestTheBottomFitsTheWindow(t *testing.T) {
+	h := newHarness() // 100x30
+	h.do(tea.PasteMsg{Content: strings.Repeat("line\n", 200) + "end"})
+	if got := h.m.input.Height(); got != 10 {
+		t.Fatalf("input height %d, want a third of 30", got)
+	}
+	h.do(eventMsg(ev("main", "user_message", map[string]any{"text": "go"})), textMsg(strings.Repeat("word ", 2000)))
+	if got := h.height(); got > 30 {
+		t.Fatalf("bottom of %d lines in a window of 30", got)
+	}
+	h.do(askMsg{choice: Choice{Title: strings.Repeat("diff line\n", 100), Options: []Option{{"y", "Yes"}}}, reply: make(chan string, 1)})
+	if view := h.m.render(); !strings.Contains(view, "more lines") {
+		t.Fatalf("a long question is not cut:\n%s", view)
 	}
 }
 
-// TestInputGrowsWithTheText: wrapped text grows the input up to a third of the window, and a long paste is kept whole.
-func TestInputGrowsWithTheText(t *testing.T) {
-	h := newHarness() // 100x30
-	h.do(tea.PasteMsg{Content: strings.Repeat("word ", 50)})
-	if got := h.m.input.Height(); got < 3 {
-		t.Fatalf("height %d for 250 wrapped columns", got)
+// TestRenderLinesMarksEachKind: symbols carry the meaning, so nothing is told by color alone (FR-013).
+func TestRenderLinesMarksEachKind(t *testing.T) {
+	text := renderLines([]Line{{Kind: "you", Text: "hi"}, {Kind: "tool", Text: "read_file(a.go)"}, {Kind: "result", Text: "3 lines"}, {Kind: "ok", Text: "reviewer", Depth: 1}, {Kind: "fail", Text: "explorer failed"}, {Kind: "note", Text: "error: boom"}}, 80)
+	text = ansi.Strip(text)
+	if strings.Contains(text, "hi ") {
+		t.Fatal("a wrapped line keeps its padding")
 	}
-	long := strings.Repeat("line\n", 200) + "end"
-	h.m.input.Reset()
-	h.do(tea.PasteMsg{Content: long})
-	if got := h.m.input.Height(); got != 10 {
-		t.Fatalf("height %d, want a third of 30", got)
+	for _, want := range []string{"┃", "hi", "⏺ read_file", "(a.go)", "⎿ 3 lines", "    ✓ reviewer", "✗ explorer failed", "error: boom"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("missing %q in:\n%s", want, text)
+		}
 	}
-	if view := h.m.render(); strings.Count(view, "\n")+1 != 30 {
-		t.Fatalf("the screen grew past the window:\n%s", view)
-	}
-	h.do(enter)
-	if len(h.sent) != 1 || h.sent[0] != long {
-		t.Fatalf("paste cut: %d lines", strings.Count(h.sent[0], "\n"))
+}
+
+// TestPrintedLinesFollowTheColorProfile (T021): with NO_COLOR (the ASCII profile) the scrollback gets no color.
+func TestPrintedLinesFollowTheColorProfile(t *testing.T) {
+	h := newHarness()
+	h.m.profile = colorprofile.ASCII
+	msg := h.m.print([]Line{{Kind: "tool", Text: "read_file(a.go)"}})()
+	if text := fmt.Sprint(msg); strings.Contains(text, "38;5") || !strings.Contains(text, "read_file") {
+		t.Fatalf("%q", text)
 	}
 }

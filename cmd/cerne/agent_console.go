@@ -5,13 +5,17 @@ import (
 	"context"
 	"fmt"
 	"io"
+
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/tui"
 )
 
 // agentConsole is where the conversation reads what the person types and asks its questions (spec 043): the
 // line-by-line text of specs 035–039, or the full-screen view.
 type agentConsole interface {
 	Lines() <-chan string
-	Ask(ctx context.Context, question string) (string, bool) // false: input ended or ctx was cancelled
+	// Ask asks question and returns the answer; false: input ended or ctx was cancelled. The text console prints
+	// question as it always did; the terminal view shows choice, with numbered options, when it has some.
+	Ask(ctx context.Context, question string, choice tui.Choice) (string, bool)
 }
 
 // textConsole is the line-by-line console: one reader for the whole conversation, so a question can stop waiting
@@ -35,7 +39,7 @@ func newTextConsole(in io.Reader, out io.Writer) *textConsole {
 
 func (c *textConsole) Lines() <-chan string { return c.lines }
 
-func (c *textConsole) Ask(ctx context.Context, question string) (string, bool) {
+func (c *textConsole) Ask(ctx context.Context, question string, _ tui.Choice) (string, bool) {
 	fmt.Fprint(c.out, question)
 	select {
 	case line, ok := <-c.lines:

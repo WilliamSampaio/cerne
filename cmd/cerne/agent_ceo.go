@@ -17,6 +17,7 @@ import (
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/openai"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/session"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/teams"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/tui"
 	"github.com/WilliamSampaio/cerne-cli/internal/privatefile"
 )
 
@@ -301,7 +302,7 @@ func proposalText(p pendingProposal) string {
 }
 
 // proposalAsk asks the person on a terminal; ok is false when nobody can answer.
-type proposalAsk func(question string) (string, bool)
+type proposalAsk func(question string, choice tui.Choice) (string, bool)
 
 // settleProposal decides a pending proposal and runs it once approved. next is the message for the CEO's next turn
 // when the person asks for an adjustment.
@@ -335,7 +336,8 @@ func settleProposal(ctx context.Context, run *agentRun, home string, options age
 	default:
 		fmt.Fprint(stderr, "\n"+proposalText(p))
 		if p.Mode == "team" {
-			answer, ok := ask("Run team " + p.Proposal.Team + "? [y/N] ")
+			title := "Run team " + p.Proposal.Team + "?"
+			answer, ok := ask(title+" [y/N] ", tui.Choice{Title: title, Options: []tui.Option{{Key: "y", Label: "Yes"}, {Key: "n", Label: "No"}}})
 			if ok && strings.EqualFold(strings.TrimSpace(answer), "y") {
 				choice = "approved"
 			} else {
@@ -348,8 +350,13 @@ func settleProposal(ctx context.Context, run *agentRun, home string, options age
 		if composed {
 			options = "      [a] approve   [s] approve and save   [e] adjust   [r] reject: "
 		}
+		menu := tui.Choice{Title: "Proposal " + p.ID, Options: []tui.Option{{Key: "a", Label: "Approve"}}}
+		if composed {
+			menu.Options = append(menu.Options, tui.Option{Key: "s", Label: "Approve and save the flow"})
+		}
+		menu.Options = append(menu.Options, tui.Option{Key: "e", Label: "Adjust"}, tui.Option{Key: "r", Label: "Reject"})
 		for choice == "" {
-			answer, ok := ask(options)
+			answer, ok := ask(options, menu)
 			switch strings.ToLower(strings.TrimSpace(answer)) {
 			case "a":
 				choice = "approved"
@@ -358,7 +365,7 @@ func settleProposal(ctx context.Context, run *agentRun, home string, options age
 					choice = "approved_saved"
 				}
 			case "e":
-				if text, ok = ask("What should change? "); ok && strings.TrimSpace(text) != "" {
+				if text, ok = ask("What should change? ", tui.Choice{}); ok && strings.TrimSpace(text) != "" {
 					choice = "adjust"
 				}
 			case "r":

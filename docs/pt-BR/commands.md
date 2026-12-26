@@ -619,13 +619,19 @@ antes da tarefa. `--allow shell` permite comandos de shell que começam na pasta
 outros caminhos permitidos ao usuário: use apenas
 em tarefas confiáveis. `--max-steps N` limita as chamadas ao modelo por turno, para cada agente (1–200; padrão 50).
 
-**A tela inteira.** Num terminal, `cerne agent` abre uma tela inteira: a conversa à esquerda, os agentes da sessão
-(papel, estado, tokens) e, durante um fluxo, o quadro à direita, e a linha de entrada embaixo. A linha acima da entrada diz quem está trabalhando (o CEO, uma equipe e seu membro) ou que é a sua vez. As perguntas
-(aprovação de ferramenta e de site, o plano, pausas do fluxo) abrem numa caixa própria; enquanto uma está aberta, o
-que você digita responde a ela e nunca vai para a conversa. `Enter` envia; `Shift-Enter` (em terminais com o protocolo de teclado do kitty), `Alt-Enter`, `Ctrl-J` ou uma `\` no fim da linha seguida de `Enter` quebram a linha. `Tab` vai ao painel de agentes, `↑`/`↓` e `Enter` abrem o
-texto e as ferramentas de um agente, `Esc` volta, `PgUp`/`PgDn` rolam. `Ctrl-C` interrompe o turno ou recusa a pergunta
-aberta, e um segundo sai. Ao sair, a tela imprime a última resposta e a sessão para retomar. `--plain`, `--json`,
-`--prompt`, `TERM=dumb` ou a saída fora de um terminal mantêm o texto linha a linha.
+**A tela no terminal.** Num terminal, `cerne agent` escreve a conversa no próprio terminal: a rodinha do mouse, a
+seleção e a cópia funcionam como sempre, e a conversa fica lá ao sair. As suas mensagens têm uma barra à esquerda;
+cada chamada de ferramenta do agente principal aparece como `⏺ ferramenta(argumento)`, com o resultado em uma linha
+sob `⎿`; equipes e subagentes aparecem ao começar e ao terminar, com chamadas, tokens e tempo; cada resposta termina
+com o agente, o modelo, o tempo e os tokens. Enquanto algo trabalha, uma linha acima da entrada diz quem trabalha, há
+quanto tempo e quantos tokens gastou, com os subagentes em execução e as últimas chamadas deles embaixo; durante um
+fluxo, o quadro também fica ali. As perguntas (aprovação de ferramenta e de site, o plano, pausas do fluxo) abrem numa
+caixa própria com opções numeradas: `↑`/`↓` ou o número, depois `Enter`; enquanto uma está aberta, nada do que você
+digita vai para a conversa. `Enter` envia; `Shift-Enter` (em terminais com o protocolo de teclado do kitty),
+`Alt-Enter`, `Ctrl-J` ou uma `\` no fim da linha seguida de `Enter` quebram a linha; a entrada cresce até um terço da
+janela. `/` lista os comandos e `?` os atalhos. `Esc` ou `Ctrl-C` interrompe o turno ou recusa a pergunta aberta; um
+segundo `Ctrl-C` sai. As cores seguem o tema do terminal, e `NO_COLOR` as desliga. `--plain`, `--json`, `--prompt`,
+`TERM=dumb` ou a saída fora de um terminal mantêm o texto linha a linha.
 
 **O CEO.** Sem `--role`, `--team` ou `--flow`, `cerne agent` conversa com o CEO, um papel embutido que só lê e
 propõe. Para cada pedido ele responde direto, ou chama `propose` com uma equipe do catálogo para uma tarefa delimitada,

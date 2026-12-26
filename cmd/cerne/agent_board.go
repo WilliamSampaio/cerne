@@ -92,7 +92,8 @@ func runAgentFlow(home string, options agentOptions, stdout, stderr io.Writer) i
 		console.listen(input)
 		approve = func(agent harnessagent.Agent, name string, arguments []byte, cwd string) (string, string) {
 			for {
-				answer, ok := console.ask(ctx, approvalQuestion(agent, name, arguments, cwd))
+				question, choice := approvalQuestion(agent, name, arguments, cwd)
+				answer, ok := console.ask(ctx, question, choice)
 				if !ok {
 					return "refused", "user"
 				}
@@ -490,11 +491,11 @@ func (c *flowConsole) draw(b board.Board) {
 }
 
 // ask writes a question and waits for the next typed line; false when input ended or ctx was cancelled.
-func (c *flowConsole) ask(ctx context.Context, question string) (string, bool) {
+func (c *flowConsole) ask(ctx context.Context, question string, choice tui.Choice) (string, bool) {
 	c.askMu.Lock()
 	defer c.askMu.Unlock()
 	if c.screen != nil {
-		return c.screen.Ask(ctx, question)
+		return c.screen.Ask(ctx, question, choice)
 	}
 	answer := make(chan string, 1)
 	c.mu.Lock()
@@ -527,9 +528,13 @@ func (c *flowConsole) decide(ctx context.Context) func(board.Board) (board.Decis
 			fmt.Fprintf(&question, "  %d) %s\n", i+1, choiceLabels[choice])
 		}
 		question.WriteString("Choose: ")
+		menu := tui.Choice{Title: pauseText(b)}
+		for i, choice := range choices {
+			menu.Options = append(menu.Options, tui.Option{Key: strconv.Itoa(i + 1), Label: choiceLabels[choice]})
+		}
 		again := fmt.Sprintf("Type a number from 1 to %d: ", len(choices))
 		for asked := question.String(); ; asked = again {
-			line, ok := c.ask(ctx, asked)
+			line, ok := c.ask(ctx, asked, menu)
 			if !ok {
 				return board.Decision{}, false
 			}
@@ -551,7 +556,7 @@ func (c *flowConsole) decide(ctx context.Context) func(board.Board) (board.Decis
 			decision := board.Decision{Reason: b.Pause.Reason, Choice: choice, Source: "user", TaskID: b.Pause.TaskID}
 			switch choice {
 			case "answer":
-				value, ok := c.ask(ctx, "Your answer: ")
+				value, ok := c.ask(ctx, "Your answer: ", tui.Choice{})
 				if !ok {
 					return board.Decision{}, false
 				}
@@ -560,7 +565,7 @@ func (c *flowConsole) decide(ctx context.Context) func(board.Board) (board.Decis
 				}
 				decision.Value = value
 			case "increase":
-				value, ok := c.ask(ctx, fmt.Sprintf("New budget in tokens (used %d): ", b.Used))
+				value, ok := c.ask(ctx, fmt.Sprintf("New budget in tokens (used %d): ", b.Used), tui.Choice{})
 				if !ok {
 					return board.Decision{}, false
 				}

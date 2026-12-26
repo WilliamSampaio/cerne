@@ -15,6 +15,7 @@ import (
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/dispatch"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/session"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/teams"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/tui"
 )
 
 // researchTeam runs the researcher alone, built in code: Research is the CEO's, never a catalog team (spec 039).
@@ -422,8 +423,9 @@ func (s *ceoState) amend(ctx context.Context, console *flowConsole, arguments []
 		return "", err
 	}
 	question := ceo.AmendText(amended) + "\n      Apply it? [y/N]: "
+	choice := tui.Choice{Title: ceo.AmendText(amended) + "\nApply it?", Options: []tui.Option{{Key: "y", Label: "Yes"}, {Key: "n", Label: "No"}}}
 	for {
-		answer, ok := console.ask(ctx, question)
+		answer, ok := console.ask(ctx, question, choice)
 		answer = strings.ToLower(answer)
 		if ok && answer == "y" {
 			break

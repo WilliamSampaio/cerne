@@ -3,24 +3,42 @@ package tui
 import (
 	"context"
 	"io"
+	"os"
+	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"charm.land/bubbles/v2/textarea"
-	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/colorprofile"
 
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/session"
 )
 
-// Options are what the command lends the screen.
+// Options are what the command lends the view.
 type Options struct {
-	// Interrupt runs on Ctrl-C: in raw mode the key never becomes a signal, so the command's own interrupt handling
-	// (cancel the turn, refuse the open question, a second one exits) stays the single rule.
+	// Interrupt runs on Esc and Ctrl-C: in raw mode the keys never become a signal, so the command's own interrupt
+	// handling (cancel the turn, refuse the open question, a second one exits) stays the single rule.
 	Interrupt func()
+	// Commands are the slash commands the menu offers as the person types "/".
+	Commands []Command
 }
 
-// Screen runs the full-screen view. Every method may be called from any goroutine.
+// Command is a slash command: Name with its "/", Args when it takes some (the menu then completes it with a space).
+type Command struct{ Name, Args, Description string }
+
+// Option is one numbered answer to a question: Key is what the command receives, as if typed.
+type Option struct{ Key, Label string }
+
+// Choice is a question with numbered answers (contracts/screen.md, Perguntas). Without options the question takes
+// a typed line.
+type Choice struct {
+	Title   string
+	Options []Option
+}
+
+// Screen runs the terminal view. Every method may be called from any goroutine.
 type Screen struct {
 	program   *tea.Program
 	msgs      *queue[tea.Msg]
@@ -28,11 +46,10 @@ type Screen struct {
 	done      chan struct{}
 	err       error
 	mu        sync.Mutex
-	last      string // the main agent's last answer, printed after the screen closes
 	interrupt func()
 }
 
-// New prepares a screen on input and output (the terminal). Start runs it.
+// New prepares the view on input and output (the terminal). Start runs it.
 func New(options Options, input io.Reader, output io.Writer) *Screen {
 	s := &Screen{msgs: newQueue[tea.Msg](), lines: make(chan string), done: make(chan struct{}), interrupt: options.Interrupt}
 	typed := newQueue[string]() // typed lines wait in order while the command is busy with a turn
@@ -44,7 +61,8 @@ func New(options Options, input io.Reader, output io.Writer) *Screen {
 			interrupt()
 		}
 	}
-	m := newModel(options, typed.push, func(answer string) { s.mu.Lock(); s.last = answer; s.mu.Unlock() })
+	m := newModel(options, typed.push)
+	m.profile = colorprofile.Detect(output, os.Environ()) // printed lines skip the program's own downsampling
 	s.program = tea.NewProgram(m, tea.WithInput(input), tea.WithOutput(output), tea.WithoutSignalHandler())
 	go func() {
 		typed.run(func(line string) bool {
@@ -61,7 +79,7 @@ func New(options Options, input io.Reader, output io.Writer) *Screen {
 	return s
 }
 
-// Start runs the screen until Close or until the program ends; Lines closes then.
+// Start runs the view until Close or until the program ends; Lines closes then.
 func (s *Screen) Start() {
 	go func() {
 		_, s.err = s.program.Run()
@@ -69,13 +87,17 @@ func (s *Screen) Start() {
 	}()
 }
 
-// Lines are the messages and commands the person sends; closed when the screen ends.
+// Lines are the messages and commands the person sends; closed when the view ends.
 func (s *Screen) Lines() <-chan string { return s.lines }
 
-// Ask shows question in its own box and waits for the typed answer; false when ctx ends or the screen closes.
-func (s *Screen) Ask(ctx context.Context, question string) (string, bool) {
+// Ask shows question in its own box and waits for the answer: the Key of the chosen option, or the typed line when
+// choice has no options. False when ctx ends or the view closes.
+func (s *Screen) Ask(ctx context.Context, question string, choice Choice) (string, bool) {
 	reply := make(chan string, 1)
-	s.msgs.push(askMsg{text: question, reply: reply})
+	if len(choice.Options) == 0 {
+		choice.Title = strings.TrimRight(question, " \n")
+	}
+	s.msgs.push(askMsg{choice: choice, reply: reply})
 	select {
 	case answer := <-reply:
 		return answer, true
@@ -93,13 +115,14 @@ func (s *Screen) Event(event session.Event) { s.msgs.push(eventMsg(event)) }
 // Text shows a streamed piece of the main agent's answer.
 func (s *Screen) Text(delta string) { s.msgs.push(textMsg(delta)) }
 
-// Replay applies the events already in the log, as on --resume.
+// Replay prints the events already in the log, as on --resume.
 func (s *Screen) Replay(events []session.Event) { s.msgs.push(replayMsg(events)) }
 
-// Board shows the flow board's lines in the side panel.
+// Board shows the flow board's lines above the input while a flow runs; nil hides it.
 func (s *Screen) Board(lines []string) { s.msgs.push(boardMsg(lines)) }
 
-// SetInterrupt points Ctrl-C at another interrupt, as when a flow runs with its own; it returns the previous one.
+// SetInterrupt points Esc and Ctrl-C at another interrupt, as when a flow runs with its own; it returns the
+// previous one.
 func (s *Screen) SetInterrupt(interrupt func()) func() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -108,25 +131,23 @@ func (s *Screen) SetInterrupt(interrupt func()) func() {
 	return previous
 }
 
-// Write shows what the command prints (reports, errors, notices) in the conversation.
+// Write prints what the command prints (reports, errors, notices) to the conversation, a whole line at a time.
 func (s *Screen) Write(p []byte) (int, error) {
 	s.msgs.push(outputMsg(string(p)))
 	return len(p), nil
 }
 
-// Close ends the screen and gives the terminal back as it was; it returns the main agent's last answer.
-func (s *Screen) Close() (string, error) {
-	s.program.Quit()
+// Close ends the view: the bottom goes away, the conversation stays in the terminal.
+func (s *Screen) Close() error {
+	s.msgs.push(closeMsg{})
 	<-s.done
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.last, s.err
+	return s.err
 }
 
 type (
 	askMsg struct {
-		text  string
-		reply chan string
+		choice Choice
+		reply  chan string
 	}
 	askDoneMsg struct{ reply chan string }
 	eventMsg   session.Event
@@ -134,6 +155,8 @@ type (
 	textMsg    string
 	outputMsg  string
 	boardMsg   []string
+	tickMsg    struct{}
+	closeMsg   struct{}
 )
 
 // model is the Bubble Tea model. It holds no harness rule: it shows state and hands typed lines on.
@@ -142,145 +165,231 @@ type model struct {
 	send          func(string)
 	state         State
 	asks          []askMsg
+	selected      int // the highlighted option of the open question
+	menu          int // the highlighted command of the slash menu
 	width, height int
 	input         textarea.Model
-	conversation  viewport.Model
-	answered      func(string)
 	board         []string
-	panel         bool   // focus on the agents panel instead of the input
-	selected      int    // row of the agents panel
-	detail        string // the agent whose detail replaces the conversation; empty for the conversation
+	partial       string    // command output waiting for the end of its line
+	since         time.Time // when the current work started
+	sinceTokens   int       // the session's tokens then
+	frame         int       // the spinner's frame
+	ticking       bool
+	help          bool // the shortcuts show under the input
+	closing       bool
+	now           func() time.Time
+	profile       colorprofile.Profile // the terminal's colors; NO_COLOR or no color support drop them
 }
 
-func newModel(options Options, send, answered func(string)) model {
+func newModel(options Options, send func(string)) model {
 	input := textarea.New()
 	input.ShowLineNumbers = false
 	input.SetPromptFunc(2, func(info textarea.PromptInfo) string { // "> " only on the first line, so a message reads as one
 		if info.LineNumber == 0 {
-			return "> "
+			return styleUser.Render(">") + " "
 		}
 		return "  "
 	})
 	input.DynamicHeight = true      // grows with the wrapped text up to MaxHeight, set by the window in layout
 	input.MaxContentHeight = 10_000 // without it the textarea refuses text past MaxHeight lines, cutting a long paste
+	input.Placeholder = "Type a message · \\ then Enter for a new line"
 	input.Focus()
-	conversation := viewport.New()
-	return model{options: options, send: send, input: input, conversation: conversation, answered: answered, width: 80, height: 24}
+	return model{options: options, send: send, input: input, width: 80, height: 24, now: time.Now, profile: colorprofile.TrueColor}
 }
 
 func (m model) Init() tea.Cmd { return nil }
 
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	var printed []Line
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
+	case tea.ColorProfileMsg:
+		m.profile = msg.Profile
 	case eventMsg:
-		m.state.Apply(session.Event(msg))
+		printed = m.state.Apply(session.Event(msg))
 	case replayMsg:
 		for _, event := range msg {
-			m.state.Apply(event)
+			printed = append(printed, m.state.Apply(event)...)
 		}
 	case textMsg:
 		m.state.Text(string(msg))
 	case outputMsg:
-		m.state.Output(string(msg))
+		m.partial += string(msg)
+		if i := strings.LastIndex(m.partial, "\n"); i >= 0 {
+			for _, text := range strings.Split(m.partial[:i], "\n") {
+				printed = append(printed, Line{Kind: "note", Text: text})
+			}
+			m.partial = m.partial[i+1:]
+		}
 	case boardMsg:
 		m.board = msg
 	case askMsg:
 		m.asks = append(m.asks, msg)
-		m.input.Reset()
+		if len(m.asks) == 1 {
+			m.selected = 0
+			m.input.Reset()
+		}
 	case askDoneMsg:
 		for i, ask := range m.asks {
 			if ask.reply == msg.reply {
 				m.asks = append(m.asks[:i:i], m.asks[i+1:]...)
+				if i == 0 {
+					m.selected = 0
+				}
 				break
 			}
 		}
+	case tickMsg:
+		m.ticking = false
+		m.frame++
+	case closeMsg:
+		m.closing = true
+		if m.partial != "" {
+			printed = append(printed, Line{Kind: "note", Text: m.partial})
+		}
+		return m, tea.Sequence(m.print(printed), tea.Quit)
 	case tea.PasteMsg:
 		m.input.InsertString(msg.Content) // a paste of many lines stays one message
 	case tea.KeyPressMsg:
-		switch msg.String() {
-		case "ctrl+c":
-			if m.options.Interrupt != nil {
-				m.options.Interrupt()
-			}
-			return m.layout(), nil
-		case "tab", "shift+tab":
-			m.panel = !m.panel
-			return m.layout(), nil
-		case "esc":
-			m.detail, m.panel = "", false
-			return m.layout(), nil
-		}
-		if m.panel && len(m.asks) == 0 {
-			switch msg.String() {
-			case "up":
-				m.selected = max(m.selected-1, 0)
-			case "down":
-				m.selected = min(m.selected+1, len(m.state.Agents)-1)
-			case "enter":
-				if m.selected < len(m.state.Agents) {
-					m.detail, m.panel = m.state.Agents[m.selected].ID, false
-				}
-			}
-			return m.layout(), nil
-		}
-		switch msg.String() {
-		case "shift+enter", "alt+enter", "ctrl+j": // shift+enter needs the kitty keyboard protocol; the others work anywhere
-			m.input.InsertString("\n")
-			return m.layout(), nil
-		case "enter":
-			if value := m.input.Value(); strings.HasSuffix(value, "\\") && m.input.Line() == m.input.LineCount()-1 {
-				// \ then Enter breaks the line in any terminal; Shift-Enter needs the kitty keyboard protocol
-				m.input.SetValue(strings.TrimSuffix(value, "\\") + "\n")
-				return m.layout(), nil
-			}
-			text := strings.TrimSpace(m.input.Value())
-			m.input.Reset()
-			if len(m.asks) > 0 {
-				m.asks[0].reply <- text // buffered; while a question is open nothing goes to the conversation
-				m.asks = m.asks[1:]
-				return m.layout(), nil
-			}
-			if text != "" {
-				m.send(text)
-			}
-			return m.layout(), nil
-		case "pgup":
-			m.conversation.PageUp()
-			return m, nil
-		case "pgdown":
-			m.conversation.PageDown()
-			return m, nil
+		if cmd, handled := m.key(msg); handled {
+			m = m.layout()
+			return m, tea.Batch(cmd, m.tick())
 		}
 		var cmd tea.Cmd
 		m.input, cmd = m.input.Update(msg)
 		return m.layout(), cmd
 	}
-	return m.layout(), nil
+	m = m.layout()
+	return m, tea.Batch(m.print(printed), m.tick())
 }
 
-// layout sizes the parts and refreshes the conversation, keeping the reader's place unless they were at the end.
+// key handles the keys of the view; false leaves the key to the input.
+func (m *model) key(msg tea.KeyPressMsg) (tea.Cmd, bool) {
+	key := msg.String()
+	if key == "ctrl+c" || key == "esc" && (len(m.asks) > 0 || m.working()) {
+		if m.options.Interrupt != nil {
+			m.options.Interrupt() // the command cancels the turn and refuses the open question
+		}
+		return nil, true
+	}
+	if len(m.asks) > 0 && len(m.asks[0].choice.Options) > 0 {
+		options := m.asks[0].choice.Options
+		switch key {
+		case "up", "k":
+			m.selected = (m.selected + len(options) - 1) % len(options)
+		case "down", "j", "tab":
+			m.selected = (m.selected + 1) % len(options)
+		case "enter":
+			m.answer(options[m.selected].Key)
+		default:
+			if n, err := strconv.Atoi(key); err == nil && n >= 1 && n <= len(options) {
+				m.answer(options[n-1].Key)
+			}
+		}
+		return nil, true // a question with options takes no typing
+	}
+	if items := m.menuItems(); len(items) > 0 {
+		switch key {
+		case "up":
+			m.menu = (m.menu + len(items) - 1) % len(items)
+			return nil, true
+		case "down":
+			m.menu = (m.menu + 1) % len(items)
+			return nil, true
+		case "tab", "enter":
+			c := items[min(m.menu, len(items)-1)]
+			m.menu = 0
+			if c.Args != "" || key == "tab" {
+				m.input.SetValue(c.Name + " ")
+				return nil, true
+			}
+			m.input.Reset()
+			m.send(c.Name)
+			return nil, true
+		}
+	}
+	switch key {
+	case "shift+enter", "alt+enter", "ctrl+j": // shift+enter needs the kitty keyboard protocol; the others work anywhere
+		m.input.InsertString("\n")
+		return nil, true
+	case "?":
+		if m.input.Value() == "" && len(m.asks) == 0 {
+			m.help = !m.help
+			return nil, true
+		}
+	case "enter":
+		if value := m.input.Value(); strings.HasSuffix(value, "\\") && m.input.Line() == m.input.LineCount()-1 {
+			// \ then Enter breaks the line in any terminal; Shift-Enter needs the kitty keyboard protocol
+			m.input.SetValue(strings.TrimSuffix(value, "\\") + "\n")
+			return nil, true
+		}
+		text := strings.TrimSpace(m.input.Value())
+		m.input.Reset()
+		m.help = false
+		if len(m.asks) > 0 {
+			m.answer(text)
+			return nil, true
+		}
+		if text != "" {
+			m.send(text)
+		}
+		return nil, true
+	}
+	m.help = false
+	return nil, false
+}
+
+// menuItems are the commands whose name starts with what is typed, while it is one word after "/".
+func (m model) menuItems() []Command {
+	value := m.input.Value()
+	if !strings.HasPrefix(value, "/") || strings.ContainsAny(value, " \n") || len(m.asks) > 0 {
+		return nil
+	}
+	var items []Command
+	for _, c := range m.options.Commands {
+		if strings.HasPrefix(c.Name, value) {
+			items = append(items, c)
+		}
+	}
+	return items
+}
+
+func (m *model) answer(text string) {
+	m.asks[0].reply <- text // buffered; while a question is open nothing goes to the conversation
+	m.asks, m.selected = m.asks[1:], 0
+}
+
+func (m model) working() bool { return m.state.Activity() != "" }
+
+// tick keeps the spinner turning while there is work, and stops asking for frames when there is none.
+func (m *model) tick() tea.Cmd {
+	if !m.working() || m.ticking || m.closing {
+		return nil
+	}
+	m.ticking = true
+	return tea.Tick(100*time.Millisecond, func(time.Time) tea.Msg { return tickMsg{} })
+}
+
+// print sends finished lines to the scrollback, above the bottom.
+func (m model) print(lines []Line) tea.Cmd {
+	if len(lines) == 0 {
+		return nil
+	}
+	var text strings.Builder
+	w := colorprofile.Writer{Forward: &text, Profile: m.profile}
+	_, _ = w.WriteString(renderLines(lines, m.width))
+	return tea.Println(text.String())
+}
+
+// layout sizes the input and tracks when work starts, for the working line.
 func (m model) layout() model {
-	m.answered(m.state.LastAnswer())
 	m.input.MaxHeight = max(m.height/3, 3) // a third of the window; longer text scrolls inside the input
-	m.input.SetWidth(max(m.width, 10))
-	follow := m.conversation.AtBottom()
-	width := m.mainWidth()
-	m.conversation.SetWidth(width)
-	m.conversation.SetHeight(max(m.height-m.input.Height()-m.boxHeight()-2, 1)) // status and activity lines
-	if m.panel && len(m.asks) == 0 {
-		m.input.Blur() // one place has the focus: the panel
-	} else {
-		m.input.Focus()
-	}
-	if agent := m.state.Agent(m.detail); agent != nil {
-		m.conversation.SetContent(renderDetail(agent, width))
-	} else {
-		m.conversation.SetContent(renderConversation(m.state, width))
-	}
-	if follow {
-		m.conversation.GotoBottom()
+	m.input.SetWidth(max(m.width-4, 10))   // the border and its padding
+	if m.working() && m.since.IsZero() {
+		m.since, m.sinceTokens = m.now(), m.state.Tokens
+	} else if !m.working() {
+		m.since = time.Time{}
 	}
 	return m
 }
