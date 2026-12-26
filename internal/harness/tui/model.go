@@ -137,6 +137,12 @@ func (s *Screen) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+// Command shows a typed /command in the conversation, as the user's line, before its output.
+func (s *Screen) Command(line string) { s.msgs.push(commandMsg(line)) }
+
+// Copy puts text on the terminal's clipboard (OSC 52), for /copy.
+func (s *Screen) Copy(text string) { s.msgs.push(copyMsg(text)) }
+
 // Close ends the view: the bottom goes away, the conversation stays in the terminal.
 func (s *Screen) Close() error {
 	s.msgs.push(closeMsg{})
@@ -154,8 +160,10 @@ type (
 	replayMsg  []session.Event
 	textMsg    string
 	outputMsg  string
+	commandMsg string
 	boardMsg   []string
 	tickMsg    struct{}
+	copyMsg    string
 	closeMsg   struct{}
 )
 
@@ -222,6 +230,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			m.partial = m.partial[i+1:]
 		}
+	case commandMsg:
+		printed = append(printed, Line{Kind: "you", Text: string(msg)})
 	case boardMsg:
 		m.board = msg
 	case askMsg:
@@ -240,6 +250,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				break
 			}
 		}
+	case copyMsg:
+		return m.layout(), tea.SetClipboard(string(msg))
 	case tickMsg:
 		m.ticking = false
 		m.frame++

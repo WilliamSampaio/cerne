@@ -638,7 +638,13 @@ el plan, pausas del flujo) se abren en su propio cuadro con opciones numeradas: 
 mientras una está abierta, nada de lo que escribes llega a la conversación. `Enter` envía; `Shift-Enter` (en
 terminales con el protocolo de teclado de kitty), `Alt-Enter`, `Ctrl-J` o una `\` al final de la línea seguida de
 `Enter` empiezan una línea nueva; la entrada crece hasta un tercio de la ventana. `/` lista los comandos y `?` los
-atajos. `Esc` o `Ctrl-C` interrumpe el turno o rechaza la pregunta abierta; un segundo `Ctrl-C` sale. Los colores
+atajos. Los comandos: `/help`; `/status` (rol, modelo, carpeta, sesión); `/usage` (tokens por agente, caché,
+presupuesto); `/model` lista los modelos y `/model SLUG` cambia el modelo del agente principal desde el siguiente
+mensaje, también en `--resume`; `/agents`, `/teams` y `/flows` listan el catálogo; `/compact` resume la conversación
+más antigua antes del siguiente mensaje; `/copy` copia la última respuesta por el portapapeles de la terminal (OSC 52);
+`/new` cierra la sesión y empieza otra con el siguiente mensaje; `/resume` lista las sesiones recientes y `/resume ID`
+abre una conversación (una sesión de equipo o de flujo se reanuda con `cerne agent --resume ID`); `/board`,
+`/task STEP` y `/stop` durante un flujo; `/exit`. `Esc` o `Ctrl-C` interrumpe el turno o rechaza la pregunta abierta; un segundo `Ctrl-C` sale. Los colores
 siguen el tema de la terminal y `NO_COLOR` los apaga. `--plain`, `--json`, `--prompt`, `TERM=dumb` o una salida que
 no es terminal mantienen el texto línea a línea.
 

@@ -49,6 +49,8 @@ type Loop struct {
 	// OnUsage, when set, hears the usage of every model response (spec 038 budget).
 	OnUsage  func(conn.Usage)
 	Reminder string
+	// CompactNow compacts the history before this run whatever its size, as /compact asks (spec 043).
+	CompactNow bool
 }
 
 type callIDKey struct{}
@@ -91,7 +93,11 @@ func (l Loop) Run(ctx context.Context, user string) (Result, error) {
 		if !compacted {
 			var actions []Compaction
 			before := items
-			items, actions = Compact(items, 0, estimatedTokens(items), l.ContextWindow)
+			window, estimate := l.ContextWindow, estimatedTokens(items)
+			if l.CompactNow {
+				window, estimate = forcedWindow, max(estimate, 2)
+			}
+			items, actions = Compact(items, 0, estimate, window)
 			var itemSeq []int
 			if len(actions) > 0 && l.Log != nil {
 				events, warning, err := session.Read(l.Log.Path)

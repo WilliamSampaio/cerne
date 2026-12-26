@@ -98,6 +98,13 @@ func ProjectAgent(all []Event, agent string) Projection {
 			result.Role, result.Access, result.WorkRoot, result.Skills, result.Limits = data.Role, data.Access, data.WorkRoot, data.Skills, data.Limits
 			result.Instructions = data.Instructions
 			result.Tools = data.Tools
+		case "model_changed": // /model: a resumed session keeps the model chosen last
+			var data struct {
+				Model string `json:"model"`
+			}
+			if json.Unmarshal(event.Data, &data) == nil && data.Model != "" {
+				result.Model = data.Model
+			}
 		case "context_loaded":
 			result.Context = event.Data
 		case "user_message":

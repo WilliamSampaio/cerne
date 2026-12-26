@@ -890,8 +890,30 @@ func runAgentInteractive(stdout, stderr io.Writer, home string, args []string) i
 		if line == "" {
 			continue
 		}
-		if unknownCommand.MatchString(line) { // a typo like /model must not reach the model as a message
-			fmt.Fprintf(stderr, "Unknown command %s. Commands: /exit\n", line)
+		if strings.HasPrefix(line, "/") {
+			if screen != nil {
+				screen.Command(line)
+			}
+			switch runChatCommand(line, home, run, &options, screen, stderr, realErr) {
+			case commandDone:
+				continue
+			case commandClosed:
+				run.session.Close()
+				run = nil
+				continue
+			case commandResume:
+				if run != nil {
+					run.session.Close()
+					run = nil
+				}
+				if open() != 0 { // the error is printed; the conversation goes on without a session
+					options.resumeID = ""
+				}
+				continue
+			}
+		}
+		if unknownCommand.MatchString(line) { // a typo like /modle must not reach the model as a message
+			fmt.Fprintf(stderr, "Unknown command %s. /help lists the commands.\n", line)
 			continue
 		}
 		// The session opens with the first message, so an empty visit leaves no log behind.
@@ -929,14 +951,6 @@ func runAgentInteractive(stdout, stderr io.Writer, home string, args []string) i
 			}
 		}
 	}
-}
-
-// agentCommands are the slash commands the view's menu offers (contracts/screen.md, Teclas).
-var agentCommands = []tui.Command{
-	{Name: "/board", Description: "Show the flow's board (during a flow)"},
-	{Name: "/task", Args: "STEP", Description: "Show a step's latest task (during a flow)"},
-	{Name: "/stop", Description: "Stop the flow (during a flow)"},
-	{Name: "/exit", Description: "Leave; resume later with --resume"},
 }
 
 // unknownCommand is a single word after a slash; a path such as /tmp/x or a sentence goes to the agent.

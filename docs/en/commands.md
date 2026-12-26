@@ -614,7 +614,13 @@ shows there too. Questions (tool and site approvals, the plan, flow pauses) open
 options: `↑`/`↓` or the number, then `Enter`; while one is open, nothing you type reaches the conversation. `Enter`
 sends; `Shift-Enter` (in terminals with the kitty keyboard protocol), `Alt-Enter`, `Ctrl-J` or a `\` at the end of
 the line followed by `Enter` start a new line; the input grows up to a third of the window. `/` lists the commands
-and `?` the shortcuts. `Esc` or `Ctrl-C` interrupts the turn or refuses the open question; a second `Ctrl-C` exits.
+and `?` the shortcuts. The commands: `/help`; `/status` (role, model, folder, session); `/usage` (tokens by agent,
+cache, budget); `/model` lists the models and `/model SLUG` changes the main agent's model from the next message,
+also on `--resume`; `/agents`, `/teams` and `/flows` list the catalog; `/compact` summarizes the older conversation
+before the next message; `/copy` copies the last answer through the terminal's clipboard (OSC 52); `/new` closes the
+session and starts another with the next message; `/resume` lists recent sessions and `/resume ID` opens a
+conversation (a team or flow session resumes with `cerne agent --resume ID`); `/board`, `/task STEP` and `/stop`
+during a flow; `/exit`. `Esc` or `Ctrl-C` interrupts the turn or refuses the open question; a second `Ctrl-C` exits.
 Colors follow the terminal's theme and `NO_COLOR` turns them off. `--plain`, `--json`, `--prompt`, `TERM=dumb` or a
 non-terminal keep the line-by-line text.
 

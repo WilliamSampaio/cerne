@@ -629,7 +629,13 @@ fluxo, o quadro também fica ali. As perguntas (aprovação de ferramenta e de s
 caixa própria com opções numeradas: `↑`/`↓` ou o número, depois `Enter`; enquanto uma está aberta, nada do que você
 digita vai para a conversa. `Enter` envia; `Shift-Enter` (em terminais com o protocolo de teclado do kitty),
 `Alt-Enter`, `Ctrl-J` ou uma `\` no fim da linha seguida de `Enter` quebram a linha; a entrada cresce até um terço da
-janela. `/` lista os comandos e `?` os atalhos. `Esc` ou `Ctrl-C` interrompe o turno ou recusa a pergunta aberta; um
+janela. `/` lista os comandos e `?` os atalhos. Os comandos: `/help`; `/status` (papel,
+modelo, pasta, sessão); `/usage` (tokens por agente, cache, orçamento); `/model` lista os modelos e `/model SLUG` troca
+o modelo do agente principal a partir da próxima mensagem, também no `--resume`; `/agents`, `/teams` e `/flows`
+listam o catálogo; `/compact` resume a conversa mais antiga antes da próxima mensagem; `/copy` copia a última resposta
+pela área de transferência do terminal (OSC 52); `/new` fecha a sessão e começa outra na próxima mensagem; `/resume`
+lista as sessões recentes e `/resume ID` abre uma conversa (sessão de equipe ou de fluxo retoma com
+`cerne agent --resume ID`); `/board`, `/task STEP` e `/stop` durante um fluxo; `/exit`. `Esc` ou `Ctrl-C` interrompe o turno ou recusa a pergunta aberta; um
 segundo `Ctrl-C` sai. As cores seguem o tema do terminal, e `NO_COLOR` as desliga. `--plain`, `--json`, `--prompt`,
 `TERM=dumb` ou a saída fora de um terminal mantêm o texto linha a linha.
 

@@ -38,7 +38,9 @@ All notable changes to Cerne are documented in this file. This project follows
 - `cerne agent` terminal view: the conversation goes to the terminal's own scrollback, with tool calls, subagents
   and teams summarized in it and colors that follow the terminal's theme; a working line with time and tokens;
   questions in their own box with numbered options that typed text cannot reach from the conversation; an input that
-  grows with the text; `/` and `?` menus; `Esc` interrupts; `--plain` keeps the line-by-line text. New dependencies:
+  grows with the text; `/` and `?` menus; `Esc` interrupts; `--plain` keeps the line-by-line text.
+- `cerne agent` conversation commands: `/help`, `/status`, `/usage`, `/model [SLUG]` (logged as `model_changed`, kept
+  on `--resume`), `/agents`, `/teams`, `/flows`, `/compact`, `/copy`, `/new` and `/resume [ID]`. New dependencies:
   Bubble Tea v2, Bubbles v2 and Lip Gloss v2.
 - `cerne agent` started inside a registered repository works in that repository, as with `--repo`; from the
   workspace root it keeps using the only repository, or the root when there are several.

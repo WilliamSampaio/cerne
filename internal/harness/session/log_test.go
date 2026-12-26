@@ -1,6 +1,7 @@
 package session
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -142,5 +143,17 @@ func TestObserveSeesEveryWrittenEventInFileOrder(t *testing.T) {
 	}
 	if got := strings.Join(seen, " "); got != "1:main:user_message 2:a1:subagent_started" {
 		t.Fatalf("seen %q", got)
+	}
+}
+
+// TestProjectKeepsTheLastModelChange: a session resumed after /model keeps the model chosen last (spec 043).
+func TestProjectKeepsTheLastModelChange(t *testing.T) {
+	raw := func(v any) json.RawMessage { b, _ := json.Marshal(v); return b }
+	events := []Event{
+		{Type: "session_started", Data: raw(map[string]any{"model": "a"})},
+		{Type: "model_changed", Data: raw(map[string]any{"model": "b"})},
+	}
+	if got := Project(events).Model; got != "b" {
+		t.Fatalf("model %q", got)
 	}
 }

@@ -204,3 +204,26 @@ func TestLoopKeepsReasoningFirstAndGroupsCallsBeforeResults(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// TestLoopCompactNowCompactsAShortHistory: /compact summarizes a history far below the window (spec 043).
+func TestLoopCompactNowCompactsAShortHistory(t *testing.T) {
+	var history []conn.Item
+	for range 7 {
+		history = append(history, conn.Item{Type: conn.UserText, Text: "question"}, conn.Item{Type: conn.AssistantText, Text: "answer"})
+	}
+	if !Compactable(history) || Compactable(history[:12]) {
+		t.Fatal("Compactable must need more than six messages from the person")
+	}
+	var sent []conn.Request
+	model := fake.New(nil, []fake.Step{
+		{Check: func(r conn.Request) error { sent = append(sent, r); return nil }, Events: []conn.Event{{Type: conn.TextDelta, Text: "the summary"}, {Type: conn.Final, Status: conn.Completed}}},
+		{Check: func(r conn.Request) error { sent = append(sent, r); return nil }, Events: []conn.Event{{Type: conn.Final, Status: conn.Completed}}},
+	})
+	loop := Loop{Connection: model, Model: "test", History: history, ContextWindow: 1_000_000, CompactNow: true}
+	if _, err := loop.Run(t.Context(), "next"); err != nil {
+		t.Fatal(err)
+	}
+	if len(sent) != 2 || len(sent[1].Items) >= len(history)+1 {
+		t.Fatalf("requests %d, items in the turn %d", len(sent), len(sent[1].Items))
+	}
+}

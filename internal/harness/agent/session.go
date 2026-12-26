@@ -37,6 +37,9 @@ func (s *Session) Turn(ctx context.Context, prompt string) (Result, string, erro
 		}
 	}
 	result, err := loop.Run(ctx, prompt)
+	if err == nil {
+		s.Loop.CompactNow = false // done once; a failed turn keeps the request for the next
+	}
 	outcome, code := "completed", ""
 	switch {
 	case err == nil:

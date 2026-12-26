@@ -12,6 +12,16 @@ type Compaction struct {
 	Markers  map[int]string
 }
 
+// forcedWindow makes any history pass the compaction threshold (window minus the 16384 kept for the answer).
+const forcedWindow = 16385
+
+// Compactable tells whether a compaction forced now would change items: more than ten tool outputs to prune, or
+// more than six messages from the person, so the ones before the last six can be summarized.
+func Compactable(items []conn.Item) bool {
+	_, actions := Compact(items, 0, 2, forcedWindow)
+	return len(actions) > 0
+}
+
 func Compact(items []conn.Item, inputTokens, estimate, window int) ([]conn.Item, []Compaction) {
 	if window <= 0 {
 		window = 128000 // Conservative default when the model listing has no window (spec 035).
