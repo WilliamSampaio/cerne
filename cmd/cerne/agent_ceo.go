@@ -1,0 +1,302 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"path/filepath"
+	"strings"
+
+	harnessagent "github.com/WilliamSampaio/cerne-cli/internal/harness/agent"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/ceo"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/flows"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/openai"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/session"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/teams"
+)
+
+// ceoState is the CEO's side of a session (spec 039): the catalog it proposes from and whether this turn proposed.
+type ceoState struct {
+	catalog  ceo.Catalog
+	log      func() *session.Log
+	proposed bool
+}
+
+// pendingProposal is the last proposal without a decision.
+type pendingProposal struct {
+	ID       string       `json:"proposal_id"`
+	Revision int          `json:"revision"`
+	Mode     string       `json:"mode"`
+	Proposal ceo.Proposal `json:"proposal"`
+	Flow     *flows.Flow  `json:"definition,omitempty"`
+}
+
+func newCEOState(runtime *harnessagent.Runtime, home string, budget int) *ceoState {
+	bindings, _ := flows.ReadBindings(agentBindingsPath(home))
+	state := &ceoState{catalog: ceo.Catalog{Teams: runtime.Teams, Flows: flows.Load(runtime.WorkRoot, filepath.Join(openai.NewStore(home).Root, "flows")), Bindings: bindings, Budget: budget},
+		log: func() *session.Log { return runtime.Log }}
+	runtime.Extra = &harnessagent.ExtraTools{Tools: []conn.Tool{ceo.ProposeDefinition}, Execute: state.execute, Done: func() bool { return state.proposed }}
+	return state
+}
+
+func (s *ceoState) execute(_ context.Context, name string, arguments []byte) (string, error) {
+	p, flow, err := ceo.Validate(arguments, s.catalog)
+	if err != nil {
+		return "", err
+	}
+	events, _, err := session.Read(s.log().Path)
+	if err != nil {
+		return "", err
+	}
+	count, revision := 0, 1
+	if last, ok := lastProposal(events); ok {
+		count = proposalNumber(last.ID)
+		if decision, decided := proposalDecision(events, last.ID); decided && decision == "adjust" {
+			revision = last.Revision + 1
+		}
+	}
+	if revision > 5 {
+		return "", fmt.Errorf("proposal-revisions-exceeded: five revisions already; ask the person what they want")
+	}
+	pending := pendingProposal{ID: fmt.Sprintf("p-%d", count+1), Revision: revision, Mode: p.Mode, Proposal: p}
+	if p.Mode == "flow" {
+		pending.Flow = &flow
+	}
+	if err := s.log().Append("proposal", 0, pending); err != nil {
+		return "", err
+	}
+	s.proposed = true
+	return "Proposal " + pending.ID + " recorded. The person decides now; you hear back.", nil
+}
+
+func proposalNumber(id string) int {
+	var n int
+	fmt.Sscanf(id, "p-%d", &n)
+	return n
+}
+
+func lastProposal(events []session.Event) (pendingProposal, bool) {
+	var last pendingProposal
+	found := false
+	for _, event := range events {
+		if event.Type == "proposal" && json.Unmarshal(event.Data, &last) == nil {
+			found = true
+		}
+	}
+	return last, found
+}
+
+func proposalDecision(events []session.Event, id string) (string, bool) {
+	for _, event := range events {
+		var data struct {
+			ID     string `json:"proposal_id"`
+			Choice string `json:"choice"`
+		}
+		if event.Type == "proposal_decision" && json.Unmarshal(event.Data, &data) == nil && data.ID == id {
+			return data.Choice, true
+		}
+	}
+	return "", false
+}
+
+// pending gives the proposal waiting for the person, if any.
+func pendingIn(path string) (pendingProposal, bool) {
+	events, _, err := session.Read(path)
+	if err != nil {
+		return pendingProposal{}, false
+	}
+	last, ok := lastProposal(events)
+	if !ok {
+		return last, false
+	}
+	_, decided := proposalDecision(events, last.ID)
+	return last, !decided
+}
+
+// writes tells whether a team has a member above read access, so it asks before starting.
+func teamWrites(runtime *harnessagent.Runtime, team teams.Team) bool {
+	for _, name := range team.Members() {
+		if role, ok := runtime.Roles.Find(name); ok && role.Access != "read" {
+			return true
+		}
+	}
+	return false
+}
+
+// proposalText is the screen of contracts/cli.md.
+func proposalText(p pendingProposal) string {
+	var b strings.Builder
+	pr := p.Proposal
+	if p.Mode == "team" {
+		fmt.Fprintf(&b, "ceo   Proposal: team %s\n", pr.Team)
+	} else {
+		fmt.Fprintf(&b, "ceo   Proposal: flow %s %s (%s)\n", p.Flow.Name, p.Flow.Version, p.Flow.Origin)
+	}
+	fmt.Fprintf(&b, "      Goal: %s\n", pr.Goal)
+	for _, criterion := range pr.Criteria {
+		fmt.Fprintf(&b, "      - %s\n", criterion)
+	}
+	fmt.Fprintf(&b, "      Why: %s\n", pr.Reason)
+	if p.Flow != nil {
+		steps := make([]string, 0, len(p.Flow.Steps))
+		for _, step := range p.Flow.Steps {
+			text := step.ID + " (" + step.Requires + ")"
+			if step.Approval == "user" {
+				text += ", asks approval"
+			}
+			steps = append(steps, text)
+		}
+		fmt.Fprintf(&b, "      Steps: %s\n", strings.Join(steps, " → "))
+	}
+	if pr.Budget > 0 {
+		fmt.Fprintf(&b, "      Budget: %d tokens\n", pr.Budget)
+	}
+	return b.String()
+}
+
+// proposalAsk asks the person on a terminal; ok is false when nobody can answer.
+type proposalAsk func(question string) (string, bool)
+
+// settleProposal decides a pending proposal and runs it once approved. next is the message for the CEO's next turn
+// when the person asks for an adjustment.
+func settleProposal(ctx context.Context, run *agentRun, home string, options agentOptions, ask proposalAsk, stdout, stderr io.Writer) (code int, next string, ran bool) {
+	log := run.session.Log
+	p, ok := pendingIn(log.Path)
+	if !ok {
+		return 0, "", false
+	}
+	record := func(choice, text, source string) bool {
+		return log.Append("proposal_decision", 0, map[string]any{"proposal_id": p.ID, "choice": choice, "text": text, "source": source}) == nil
+	}
+	choice, text, source := "", "", "user"
+	team, _ := run.runtime.Teams.Find(p.Proposal.Team)
+	switch {
+	case options.approvePlan:
+		choice, source = "approved", "flag"
+	case p.Mode == "team" && !teamWrites(run.runtime, team):
+		choice, source = "approved", "read_only" // a team that only reads starts at once
+	case ask == nil:
+		if options.json {
+			_ = newCommandOutput(stdout, stderr, outputOptions{JSON: true}).Result(map[string]any{"schema_version": 1, "mode": p.Mode, "status": "paused", "session_id": log.ID, "pause": map[string]any{"reason": "plan_approval"}, "proposal": p})
+		} else {
+			fmt.Fprint(stdout, proposalText(p))
+			fmt.Fprintf(stderr, "Paused for plan approval. Approve with: cerne agent --resume %s --approve-plan\n", log.ID)
+		}
+		return 2, "", true
+	default:
+		fmt.Fprint(stderr, "\n"+proposalText(p))
+		if p.Mode == "team" {
+			answer, ok := ask("Run team " + p.Proposal.Team + "? [y/N] ")
+			if ok && strings.EqualFold(strings.TrimSpace(answer), "y") {
+				choice = "approved"
+			} else {
+				choice = "rejected"
+			}
+			break
+		}
+		for choice == "" {
+			answer, ok := ask("      [a] approve   [e] adjust   [r] reject: ")
+			switch strings.ToLower(strings.TrimSpace(answer)) {
+			case "a":
+				choice = "approved"
+			case "e":
+				if text, ok = ask("What should change? "); ok && strings.TrimSpace(text) != "" {
+					choice = "adjust"
+				}
+			case "r":
+				choice = "rejected"
+			}
+			if !ok {
+				choice = "rejected"
+			}
+		}
+	}
+	if !record(choice, text, source) {
+		fmt.Fprintln(stderr, "error: agent-session-write-failed")
+		return 1, "", true
+	}
+	switch choice {
+	case "adjust":
+		return 0, "Adjust proposal " + p.ID + ": " + text, true
+	case "rejected":
+		fmt.Fprintln(stderr, "Proposal rejected.")
+		if ask == nil && options.json {
+			_ = newCommandOutput(stdout, stderr, outputOptions{JSON: true}).Result(map[string]any{"schema_version": 1, "mode": p.Mode, "status": "stopped", "session_id": log.ID, "proposal": p})
+		}
+		return 0, "", true
+	}
+	if p.Mode == "team" {
+		task := teams.Task{Goal: p.Proposal.Goal, AcceptanceCriteria: p.Proposal.Criteria, Inputs: []string{}}
+		result, err := run.runtime.RunTeamAs(ctx, team, task, p.ID)
+		if err != nil && ctx.Err() == nil {
+			errorCode := harnessagent.ErrorCode(err)
+			code, hint := agentFailureExit(errorCode, err)
+			newCommandOutput(stdout, stderr, outputOptions{JSON: options.json}).Error(errorCode, "error: "+safeAgentError(err), hint)
+			return code, "", true
+		}
+		status := result.Delivery.Status
+		if ctx.Err() != nil {
+			status = "interrupted"
+		}
+		return reportTeam(stdout, stderr, options.json, log.ID, status, result, run.runtime, map[string]any{"mode": "team", "proposal": p, "summary": result.Delivery.Summary}), "", true
+	}
+	return startProposedFlow(run, home, options, p, ask != nil, stdout, stderr), "", true
+}
+
+// startProposedFlow writes flow_started for the approved proposal and runs it as a resumed flow session (spec 038).
+func startProposedFlow(run *agentRun, home string, options agentOptions, p pendingProposal, terminal bool, stdout, stderr io.Writer) int {
+	flow := *p.Flow
+	bindings, code := resolveFlowTeams(flow, run.runtime.Teams, home, terminal, stderr, p.Proposal.Bindings)
+	if code != 0 {
+		return code
+	}
+	budget := p.Proposal.Budget
+	if budget == 0 {
+		budget = flow.Limits.Budget
+	}
+	if options.budget > 0 && (budget == 0 || options.budget < budget) {
+		budget = options.budget // FR-024: the flow gets the smaller of the proposal and the session's budget
+	}
+	data := map[string]any{"flow": flow.Name, "version": flow.Version, "origin": flow.Origin, "definition": flow, "goal": p.Proposal.Goal, "bindings": bindings, "limits": flows.Limits{Returns: flow.Limits.Returns, Budget: budget}, "approved_steps": []string{}, "proposal_id": p.ID}
+	log := run.session.Log
+	if log.Append("flow_started", 0, data) != nil {
+		fmt.Fprintln(stderr, "error: agent-session-write-failed")
+		return 1
+	}
+	run.session.Close() // the flow takes the session over, as a resume
+	resumed := agentOptions{resumeID: log.ID, json: options.json, allow: options.allow, approve: options.approve, input: options.input}
+	return runAgentFlow(home, resumed, stdout, stderr)
+}
+
+// ceoExtras are the CEO's fields in a flow result: the proposal that started it.
+func ceoExtras(events []session.Event) map[string]any {
+	last, ok := lastProposal(events)
+	if !ok {
+		return nil
+	}
+	if choice, _ := proposalDecision(events, last.ID); choice != "approved" {
+		return nil
+	}
+	return map[string]any{"mode": last.Mode, "proposal": last}
+}
+
+// lineReader turns the conversation's lines back into a reader, so a flow started from it reads the same terminal.
+type lineReader struct {
+	lines <-chan string
+	rest  []byte
+}
+
+func (r *lineReader) Read(p []byte) (int, error) {
+	if len(r.rest) == 0 {
+		line, ok := <-r.lines
+		if !ok {
+			return 0, io.EOF
+		}
+		r.rest = []byte(line + "\n")
+	}
+	n := copy(p, r.rest)
+	r.rest = r.rest[n:]
+	return n, nil
+}

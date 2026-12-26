@@ -59,6 +59,8 @@ type Runtime struct {
 	Notice func(string)
 	// OnUsage, when set, hears the usage of each model response of any agent, with the agent's id.
 	OnUsage func(agent string, usage conn.Usage)
+	// Extra, when set, gives the main agent tools of its own instead of delegate (the CEO's propose, spec 039).
+	Extra *ExtraTools
 	// SubagentsBefore is how many subagents a resumed session already created, so new ids do not repeat.
 	SubagentsBefore int
 
@@ -67,6 +69,22 @@ type Runtime struct {
 	created   int
 	subagents struct{ total, failed int }
 	usage     conn.Usage
+}
+
+// ExtraTools are tools code runs for the main agent; they need no approval, and Done ends its turn.
+type ExtraTools struct {
+	Tools   []conn.Tool
+	Execute func(ctx context.Context, name string, arguments []byte) (string, error)
+	Done    func() bool
+}
+
+func (e *ExtraTools) has(name string) bool {
+	for _, tool := range e.Tools {
+		if tool.Name == name {
+			return true
+		}
+	}
+	return false
 }
 
 // Subagents reports how many subagents ran, how many did not complete, and the tokens they used.
@@ -92,7 +110,13 @@ func (r *Runtime) Prepare(agent Agent, role roles.Role, model string) Loop {
 	registry := &tools.Registry{Root: r.Root, Policy: tools.Policy{Allow: r.Allow}, Access: agent.Access, Skills: names, SkillDirs: dirs}
 	offered := registry.Definitions()
 	// Team members never delegate; a leader delegates only to its team's roles (spec 037, FR-015a).
-	if agent.Depth < r.Limits.MaxDepth && (agent.team == nil || agent.leads) {
+	extra := r.Extra
+	if agent.ID != "main" || agent.team != nil {
+		extra = nil
+	}
+	if extra != nil {
+		offered = append(offered, extra.Tools...)
+	} else if agent.Depth < r.Limits.MaxDepth && (agent.team == nil || agent.leads) {
 		offered = append(offered, delegateDefinition)
 	}
 	if agent.closes {
@@ -108,6 +132,9 @@ func (r *Runtime) Prepare(agent Agent, role roles.Role, model string) Loop {
 	}
 	allowedForSession := map[string]bool{} // "allow for this session" covers only this agent (FR-010)
 	loop.Authorize = func(name string, arguments []byte) (string, string) {
+		if extra != nil && extra.has(name) {
+			return "approved", "policy" // code checks these; what they propose waits for the person
+		}
 		decision := registry.Policy.Decision(name, false)
 		if decision.Decision != "refused" || r.Approve == nil {
 			return decision.Decision, decision.Source
@@ -124,6 +151,9 @@ func (r *Runtime) Prepare(agent Agent, role roles.Role, model string) Loop {
 		return answer, source
 	}
 	loop.ExecuteContext = func(ctx context.Context, name string, arguments []byte) (string, error) {
+		if extra != nil && extra.has(name) {
+			return extra.Execute(ctx, name, arguments)
+		}
 		switch name {
 		case DelegateTool:
 			return r.delegate(ctx, agent, arguments)
@@ -138,6 +168,9 @@ func (r *Runtime) Prepare(agent Agent, role roles.Role, model string) Loop {
 	if agent.closes {
 		loop.Finished = agent.team.done
 		loop.Reminder = deliverReminder
+	}
+	if extra != nil && extra.Done != nil {
+		loop.Finished = extra.Done
 	}
 	return loop
 }

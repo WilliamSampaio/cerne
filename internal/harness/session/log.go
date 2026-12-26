@@ -126,6 +126,13 @@ func mustSync(kind string) bool {
 }
 
 // Close closes the session log for every agent.
+// Closed tells whether Close ran, as when a flow took the session over.
+func (l *Log) Closed() bool {
+	l.w.mu.Lock()
+	defer l.w.mu.Unlock()
+	return l.w.file == nil
+}
+
 func (l *Log) Close() error {
 	w := l.w
 	w.mu.Lock()

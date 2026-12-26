@@ -38,7 +38,7 @@ func TestAgentInteractiveAsksBeforeShellAndKeepsSessionApproval(t *testing.T) {
 	setupInputIsTerminal = func() bool { return true }
 	setupInput = func() io.Reader { return strings.NewReader("do it\na\n/exit\n") }
 	var stdout, stderr bytes.Buffer
-	if status := runAgent(nil, &stdout, &stderr, localizer{}, home); status != 0 {
+	if status := runAgent([]string{"--role", "assistant"}, &stdout, &stderr, localizer{}, home); status != 0 {
 		t.Fatalf("code=%d stderr=%s", status, stderr.String())
 	}
 	if !strings.Contains(stderr.String(), "echo one") || strings.Contains(stderr.String(), "echo two") {
@@ -76,7 +76,7 @@ func TestAgentInteractiveEditUsesReadFromPreviousTurn(t *testing.T) {
 	setupInputIsTerminal = func() bool { return true }
 	setupInput = func() io.Reader { return strings.NewReader("read\nedit\ny\n/exit\n") }
 	var stdout, stderr bytes.Buffer
-	if code := runAgent(nil, &stdout, &stderr, localizer{}, home); code != 0 {
+	if code := runAgent([]string{"--role", "assistant"}, &stdout, &stderr, localizer{}, home); code != 0 {
 		t.Fatalf("code=%d stderr=%s", code, stderr.String())
 	}
 	data, err := os.ReadFile(filepath.Join(root, "code.txt"))

@@ -108,7 +108,7 @@ func TestAgentSessionUsesTheRole(t *testing.T) {
 		t.Fatalf("result=%s", stdout.String())
 	}
 	stdout.Reset()
-	if code := runAgent([]string{"--prompt", "hello", "--model", "m", "--json"}, &stdout, &stderr, localizer{}, home); code != 0 {
+	if code := runAgent([]string{"--prompt", "hello", "--model", "m", "--role", "assistant", "--json"}, &stdout, &stderr, localizer{}, home); code != 0 {
 		t.Fatal(code)
 	}
 	_ = json.Unmarshal(stdout.Bytes(), &result)
@@ -166,7 +166,7 @@ func TestAgentDelegatesWithTheRoleClassAndSumsUsage(t *testing.T) {
 		t.Fatal(err)
 	}
 	var stdout, stderr bytes.Buffer
-	if code := runAgent([]string{"--prompt", "go", "--model", "main-model", "--json", "--max-agents", "16", "--max-depth", "3", "--subagent-timeout", "2h"}, &stdout, &stderr, localizer{}, home); code != 0 {
+	if code := runAgent([]string{"--prompt", "go", "--model", "main-model", "--role", "assistant", "--json", "--max-agents", "16", "--max-depth", "3", "--subagent-timeout", "2h"}, &stdout, &stderr, localizer{}, home); code != 0 {
 		t.Fatalf("code=%d stderr=%s", code, stderr.String())
 	}
 	var result struct {

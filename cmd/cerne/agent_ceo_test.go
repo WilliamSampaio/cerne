@@ -1,0 +1,155 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn/fake"
+)
+
+func proposeStep(proposal string) fake.Step {
+	return fake.Step{Events: []conn.Event{{Type: conn.ToolCallDone, CallID: "p", Name: "propose", Arguments: json.RawMessage(proposal)}, {Type: conn.Final, Status: conn.Completed}}}
+}
+
+func ceoRun(t *testing.T, home string, args ...string) (int, string, string) {
+	t.Helper()
+	var stdout, stderr bytes.Buffer
+	code := runAgent(args, &stdout, &stderr, localizer{}, home)
+	return code, stdout.String(), stderr.String()
+}
+
+func TestCEOAnswersInTextWithReadOnlyTools(t *testing.T) {
+	var tools []string
+	home := promptTestSetup(t, []fake.Step{{Check: func(r conn.Request) error {
+		for _, tool := range r.Tools {
+			tools = append(tools, tool.Name)
+		}
+		return nil
+	}, Events: []conn.Event{{Type: conn.TextDelta, Text: "It is a Go CLI."}, {Type: conn.Final, Status: conn.Completed}}}})
+	useAgentCWD(t, t.TempDir())
+	code, stdout, stderr := ceoRun(t, home, "--prompt", "what is this?", "--model", "m", "--json")
+	if code != 0 || !strings.Contains(stdout, `"mode":"answer"`) || !strings.Contains(stdout, `"role":"ceo"`) {
+		t.Fatalf("%d %s %s", code, stdout, stderr)
+	}
+	if got := strings.Join(tools, ","); got != "read_file,list_files,search,propose" {
+		t.Fatalf("CEO tools: %s", got)
+	}
+}
+
+func TestCEOReadOnlyTeamStartsAtOnce(t *testing.T) {
+	home := promptTestSetup(t, []fake.Step{
+		proposeStep(`{"mode":"team","team":"explore","goal":"map the code","criteria":["lists packages"],"reason":"one read-only team is enough"}`),
+		deliverStep("packages listed"),
+	})
+	useAgentCWD(t, t.TempDir())
+	code, stdout, stderr := ceoRun(t, home, "--prompt", "map the code", "--model", "m", "--json")
+	if code != 0 || !strings.Contains(stdout, `"mode":"team"`) || !strings.Contains(stdout, `"summary":"packages listed"`) || !strings.Contains(stdout, `"proposal_id":"p-1"`) {
+		t.Fatalf("%d %s %s", code, stdout, stderr)
+	}
+}
+
+func TestCEOFlowWaitsForApprovalThenRuns(t *testing.T) {
+	home := promptTestSetup(t, []fake.Step{
+		proposeStep(`{"mode":"flow","flow":{"name":"two"},"goal":"check the thing","criteria":["verdict given"],"reason":"needs look then check"}`),
+		deliverStep("found it"), deliverStep("looks right"),
+	})
+	flowProject(t, strings.Replace(twoStepFlow, "    approval: user\n", "", 1))
+	code, stdout, stderr := ceoRun(t, home, "--prompt", "check the thing", "--model", "m", "--json")
+	var paused struct {
+		Status    string
+		SessionID string `json:"session_id"`
+		Pause     struct{ Reason string }
+		Proposal  struct {
+			ID string `json:"proposal_id"`
+		}
+	}
+	if code != 2 || json.Unmarshal([]byte(stdout), &paused) != nil || paused.Status != "paused" || paused.Pause.Reason != "plan_approval" || paused.Proposal.ID != "p-1" {
+		t.Fatalf("%d %s %s", code, stdout, stderr)
+	}
+	if code, _, stderr := ceoRun(t, home, "--resume", paused.SessionID, "--approve-plan", "--json"); code != 0 {
+		t.Fatalf("approve: %d %s", code, stderr)
+	} else if code, _, _ := ceoRun(t, home, "--resume", paused.SessionID, "--approve-plan"); code != 0 {
+		// The flow already finished: resuming shows it, the plan is no longer pending.
+		_ = code
+	}
+	log, _ := os.ReadFile(filepath.Join(home, ".cerne", "agent", "sessions", paused.SessionID+".jsonl"))
+	for _, want := range []string{`"type":"proposal"`, `"choice":"approved","proposal_id":"p-1","source":"flag"`, `"proposal_id":"p-1"`, `"type":"flow_finished"`} {
+		if !strings.Contains(string(log), want) {
+			t.Errorf("log lacks %s", want)
+		}
+	}
+}
+
+func TestCEOWritingTeamPausesAndApprovePlanNeedsAProposal(t *testing.T) {
+	home := promptTestSetup(t, []fake.Step{
+		proposeStep(`{"mode":"team","team":"implement-review","goal":"fix it","criteria":["tests pass"],"reason":"a small change"}`),
+		{Events: []conn.Event{{Type: conn.TextDelta, Text: "hi"}, {Type: conn.Final, Status: conn.Completed}}},
+	})
+	useAgentCWD(t, t.TempDir())
+	if code, stdout, _ := ceoRun(t, home, "--prompt", "fix it", "--model", "m", "--json"); code != 2 || !strings.Contains(stdout, "plan_approval") {
+		t.Fatalf("%d %s", code, stdout)
+	}
+	code, stdout, _ := ceoRun(t, home, "--prompt", "hello", "--model", "m", "--json")
+	var answered struct {
+		SessionID string `json:"session_id"`
+	}
+	_ = json.Unmarshal([]byte(stdout), &answered)
+	if code != 0 {
+		t.Fatal(code)
+	}
+	if code, _, stderr := ceoRun(t, home, "--resume", answered.SessionID, "--approve-plan"); code != 2 || !strings.Contains(stderr, "no proposal") {
+		t.Fatalf("%d %s", code, stderr)
+	}
+	if code, _, _ := ceoRun(t, home, "--prompt", "x", "--approve-plan"); code != 2 {
+		t.Fatal("--approve-plan without --resume", code)
+	}
+}
+
+func ceoTerminal(t *testing.T, input string) {
+	t.Helper()
+	oldInput, oldTerminal := setupInput, setupInputIsTerminal
+	t.Cleanup(func() { setupInput, setupInputIsTerminal = oldInput, oldTerminal })
+	setupInputIsTerminal = func() bool { return true }
+	setupInput = func() io.Reader { return strings.NewReader(input) }
+}
+
+func TestCEOAdjustGoesBackToTheCEOThenReject(t *testing.T) {
+	flow := `{"mode":"flow","flow":{"name":"generic"},"goal":"g","criteria":["c"],"reason":"r"}`
+	var adjusted string
+	home := promptTestSetup(t, []fake.Step{
+		proposeStep(flow),
+		{Check: func(r conn.Request) error {
+			adjusted = r.Items[len(r.Items)-1].Text
+			return nil
+		}, Events: proposeStep(flow).Events},
+	})
+	useAgentCWD(t, t.TempDir())
+	ceoTerminal(t, "plan it\ne\nsmaller please\nr\n/exit\n")
+	code, _, stderr := ceoRun(t, home, "--model", "m")
+	if code != 0 || adjusted != "Adjust proposal p-1: smaller please" || !strings.Contains(stderr, "Proposal: flow generic 1.0.0 (builtin)") || !strings.Contains(stderr, "Proposal rejected.") {
+		t.Fatalf("code=%d adjusted=%q stderr=%s", code, adjusted, stderr)
+	}
+	sessions, _ := filepath.Glob(filepath.Join(home, ".cerne", "agent", "sessions", "*.jsonl"))
+	log, _ := os.ReadFile(sessions[0])
+	if !strings.Contains(string(log), `"proposal_id":"p-2","revision":2`) {
+		t.Fatalf("no second revision in %s", log)
+	}
+}
+
+func TestCEOApprovedFlowReadsTheSameTerminal(t *testing.T) {
+	home := promptTestSetup(t, []fake.Step{
+		proposeStep(`{"mode":"flow","flow":{"name":"two"},"goal":"check","criteria":["verdict"],"reason":"r"}`),
+		deliverStep("found it"), deliverStep("looks right"),
+	})
+	flowProject(t, strings.Replace(twoStepFlow, "    approval: user\n", "", 1))
+	ceoTerminal(t, "check it\na\n")
+	if code, _, stderr := ceoRun(t, home, "--model", "m"); code != 0 || !strings.Contains(stderr, "check.1 (checker): completed") {
+		t.Fatalf("code=%d stderr=%s", code, stderr)
+	}
+}

@@ -21,6 +21,9 @@ All notable changes to Cerne are documented in this file. This project follows
   live board, `/board`, `/task` and `/stop`, returns to earlier steps, pauses answered in the terminal or with
   `--approve` and `--retry-interrupted` on resume, and a token `--budget`. New built-in `planner` role and
   `explore`, `plan` and `review` teams.
+- `cerne agent` CEO: without `--role`, `--team` or `--flow` the conversation is with the CEO, which answers or
+  proposes a team or a flow (from the catalog or composed) to approve, adjust or reject; a read-only team starts at
+  once; without a terminal the session pauses for `plan_approval` and `--resume ID --approve-plan` runs it.
 - `cerne agent` API-key providers: `cerne agent connect nvidia | anthropic | NAME --base-url URL` and
   `cerne agent disconnect NAME`; models as `PROVIDER:SLUG` in `--model`, `models --set` and classes, so one session
   can mix ChatGPT, NVIDIA and Claude; ChatGPT is needed only for its own models. Keys are read without echo or from
@@ -31,6 +34,9 @@ All notable changes to Cerne are documented in this file. This project follows
   workspace root it keeps using the only repository, or the root when there are several.
 
 ### Changed
+
+- **`cerne agent` talks with the CEO by default.** Until now it used the single `assistant` agent; to keep that, add
+  `--role assistant`. `--budget` now also works in a conversation with the CEO.
 
 - New dependency `go.yaml.in/yaml/v3` (MIT and Apache-2.0, no further dependencies) to read agent teams and,
   later, flows: they are YAML with nested lists and must refuse unknown keys, which a hand-written reader would

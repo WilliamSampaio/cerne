@@ -17,6 +17,7 @@ import (
 	"time"
 
 	harnessagent "github.com/WilliamSampaio/cerne-cli/internal/harness/agent"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/ceo"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/chat"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/openai"
@@ -48,13 +49,17 @@ Usage:
   cerne agent sessions [--limit N] [--cursor TOKEN] [--json]
   cerne agent roles [--json]
   cerne agent teams [--json]
-  cerne agent [--prompt TEXT] [--resume ID] [--model SLUG] [--role NAME] [--json]
+  cerne agent [--prompt TEXT] [--resume ID] [--model SLUG] [--role NAME] [--budget N] [--json]
+  cerne agent --resume ID --approve-plan [--json]
               [--max-depth N] [--max-agents N] [--subagent-timeout DURATION] [--max-steps N]
   cerne agent --team NAME --prompt GOAL [--criteria TEXT]... [--input TEXT]... [--json]
   cerne agent flows [--json]
   cerne agent bind CAPABILITY TEAM | --unset CAPABILITY | --list [--json]
   cerne agent --flow NAME --prompt GOAL [--approve STEP]... [--budget N] [--retry-interrupted] [--json]
 
+Without --role, --team or --flow you talk with the CEO: it answers, or proposes a team or a flow for you to approve
+([a] approve, [e] adjust, [r] reject). A team that only reads starts at once. Without a terminal a proposal pauses
+the session (exit 2); approve it with --resume ID --approve-plan. --role assistant keeps the single agent.
 Roles come from .cerne/roles, ~/.cerne/agent/roles or the built-in assistant, explorer and reviewer.
 Teams come from .cerne/teams, ~/.cerne/agent/teams or the built-in explore, plan, implement-review and review.
 Flows come from .cerne/flows, ~/.cerne/agent/flows or the built-in generic.
@@ -77,13 +82,17 @@ Uso:
   cerne agent sessions [--limit N] [--cursor TOKEN] [--json]
   cerne agent roles [--json]
   cerne agent teams [--json]
-  cerne agent [--prompt TEXTO] [--resume ID] [--model SLUG] [--role NOME] [--json]
+  cerne agent [--prompt TEXTO] [--resume ID] [--model SLUG] [--role NOME] [--budget N] [--json]
+  cerne agent --resume ID --approve-plan [--json]
               [--max-depth N] [--max-agents N] [--subagent-timeout DURAÇÃO] [--max-steps N]
   cerne agent --team NOME --prompt OBJETIVO [--criteria TEXTO]... [--input TEXTO]... [--json]
   cerne agent flows [--json]
   cerne agent bind CAPACIDADE EQUIPE | --unset CAPACIDADE | --list [--json]
   cerne agent --flow NOME --prompt OBJETIVO [--approve ETAPA]... [--budget N] [--retry-interrupted] [--json]
 
+Sem --role, --team ou --flow você conversa com o CEO: ele responde, ou propõe uma equipe ou um fluxo para você aprovar
+([a] aprovar, [e] ajustar, [r] recusar). Uma equipe que só lê começa direto. Sem terminal, a proposta pausa a sessão
+(código 2); aprove com --resume ID --approve-plan. --role assistant mantém o agente único.
 Papéis vêm de .cerne/roles, ~/.cerne/agent/roles ou dos embutidos assistant, explorer e reviewer.
 Equipes vêm de .cerne/teams, ~/.cerne/agent/teams ou das embutidas explore, plan, implement-review e review.
 Fluxos vêm de .cerne/flows, ~/.cerne/agent/flows ou do embutido generic.
@@ -295,7 +304,7 @@ func runAgentPrompt(args []string, stdout, stderr io.Writer, home string) int {
 	if options.flow != "" || options.resumeID != "" && agentFlowSession(home, options.resumeID) {
 		return runAgentFlow(home, options, stdout, stderr)
 	}
-	if options.prompt == "" {
+	if options.prompt == "" && !options.approvePlan {
 		fmt.Fprintln(stderr, "error: --prompt is required without a terminal")
 		return 2
 	}
@@ -304,10 +313,22 @@ func runAgentPrompt(args []string, stdout, stderr io.Writer, home string) int {
 		return code
 	}
 	defer run.session.Close()
+	if options.approvePlan {
+		code, _, ran := settleProposal(context.Background(), run, home, options, nil, stdout, stderr)
+		if !ran {
+			fmt.Fprintln(stderr, "error: no proposal of this session waits for approval")
+			return 2
+		}
+		return code
+	}
 	if options.team != "" {
 		return runAgentTeam(context.Background(), run, options, stdout, stderr)
 	}
-	return runAgentTurn(context.Background(), run, options, stdout, stderr)
+	code = runAgentTurn(context.Background(), run, options, stdout, stderr)
+	if code == ceoProposed {
+		code, _, _ = settleProposal(context.Background(), run, home, options, nil, stdout, stderr)
+	}
+	return code
 }
 
 type agentOptions struct {
@@ -316,6 +337,8 @@ type agentOptions struct {
 	criteria, inputs, approve           []string
 	budget                              int
 	retryInterrupted                    bool
+	approvePlan                         bool      // --approve-plan: approve the pending CEO proposal (spec 039)
+	input                               io.Reader // the terminal reader when a conversation hands over to a flow
 	allow                               map[string]bool
 	json                                bool
 	limits                              harnessagent.Limits
@@ -340,6 +363,10 @@ func parseAgentOptions(args []string, stderr io.Writer) (agentOptions, int) {
 		}
 		if flag == "--retry-interrupted" {
 			options.retryInterrupted = true
+			continue
+		}
+		if flag == "--approve-plan" {
+			options.approvePlan = true
 			continue
 		}
 		target := map[string]*string{"--prompt": &options.prompt, "--model": &options.model, "--resume": &options.resumeID, "--repo": &options.repo, "--role": &options.role, "--team": &options.team, "--flow": &options.flow}[flag]
@@ -412,8 +439,15 @@ func parseAgentOptions(args []string, stderr io.Writer) (agentOptions, int) {
 	if options.flow != "" && (options.prompt == "" || options.team != "" || options.role != "" || options.resumeID != "") {
 		return usage("--flow needs --prompt and cannot be combined with --team, --role or --resume")
 	}
-	if options.flow == "" && options.resumeID == "" && (options.approve != nil || options.budget != 0 || options.retryInterrupted) {
-		return usage("--approve, --budget and --retry-interrupted need --flow or --resume")
+	ceoSession := options.flow == "" && options.team == "" && options.role == "" && options.resumeID == ""
+	if options.flow == "" && options.resumeID == "" && (options.approve != nil || options.retryInterrupted) {
+		return usage("--approve and --retry-interrupted need --flow or --resume")
+	}
+	if options.budget != 0 && options.flow == "" && !ceoSession {
+		return usage("--budget needs --flow, or a conversation with the CEO")
+	}
+	if options.approvePlan && options.resumeID == "" {
+		return usage("--approve-plan needs --resume ID of a session waiting for plan approval")
 	}
 	if options.resumeID != "" && options.budget != 0 {
 		return usage("--budget cannot change on --resume; answer the budget pause to raise it")
@@ -423,6 +457,9 @@ func parseAgentOptions(args []string, stderr io.Writer) (agentOptions, int) {
 	}
 	if options.team != "" && (options.prompt == "" || options.role != "" || options.resumeID != "") {
 		return usage("--team needs --prompt and cannot be combined with --role or --resume")
+	}
+	if ceoSession {
+		options.role = "ceo" // spec 039: the CEO is the default; --role assistant keeps spec 035
 	}
 	for _, c := range options.resumeID {
 		if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-') {
@@ -438,6 +475,7 @@ type agentRun struct {
 	runtime *harnessagent.Runtime
 	role    string
 	team    teams.Team // set with --team
+	ceo     *ceoState  // set when the main agent is the CEO
 }
 
 // openAgentSession resolves the connection, role, model, working directory and tools once and holds the session lock.
@@ -577,6 +615,14 @@ func openAgentSession(home string, options agentOptions, stdout, stderr io.Write
 		return fail(4, agentNotConnected(model, chatgptErr))
 	}
 	runtime.Scheduler = harnessagent.NewScheduler(runtime.Limits.MaxConcurrent)
+	var ceoRun *ceoState
+	if role.Name == "ceo" && team.Name == "" {
+		if role.Access != "read" {
+			return fail(2, "error: role-ceo-invalid: the ceo role only reads; set access: read")
+		}
+		ceoRun = newCEOState(runtime, home, options.budget)
+		role.Instructions += ceo.Summary(ceoRun.catalog) // a resumed session keeps the instructions it logged
+	}
 	main := harnessagent.Agent{ID: "main", Role: role.Name, Access: role.Access}
 	if log == nil {
 		if log, err = session.Create(filepath.Join(store.Root, "sessions")); err != nil {
@@ -595,7 +641,7 @@ func openAgentSession(home string, options agentOptions, stdout, stderr io.Write
 		loop.OnText = func(delta string) error { _, err := io.WriteString(stdout, delta); return err }
 		runtime.Notice = func(message string) { fmt.Fprintln(stderr, message) }
 	}
-	return &agentRun{session: &harnessagent.Session{Loop: loop, Log: log}, runtime: runtime, role: role.Name, team: team}, 0
+	return &agentRun{session: &harnessagent.Session{Loop: loop, Log: log}, runtime: runtime, role: role.Name, team: team, ceo: ceoRun}, 0
 }
 
 // agentWorkRoot is where .cerne/roles and .agents/skills live: the workspace root inside a Cerne workspace (FR-003).
@@ -643,8 +689,20 @@ func agentWorkRoot(context wsctx.Result) string {
 	return context.CWD
 }
 
+// ceoProposed is runAgentTurn's answer when the CEO ended its turn with a proposal: the caller settles it.
+const ceoProposed = -1
+
 func runAgentTurn(ctx context.Context, run *agentRun, options agentOptions, stdout, stderr io.Writer) int {
+	if run.ceo != nil {
+		run.ceo.proposed = false
+	}
 	result, status, err := run.session.Turn(ctx, options.prompt)
+	if run.ceo != nil && run.ceo.proposed && status == "completed" {
+		if !options.json {
+			fmt.Fprintln(stdout)
+		}
+		return ceoProposed
+	}
 	code, errorCode, hint := 0, "", ""
 	switch status {
 	case "interrupted":
@@ -657,6 +715,9 @@ func runAgentTurn(ctx context.Context, run *agentRun, options agentOptions, stdo
 		total, failed, usage := run.runtime.Subagents()
 		usage.Add(result.Usage)
 		value := map[string]any{"schema_version": 1, "status": status, "session_id": run.session.Log.ID, "model": run.session.Loop.Model, "role": run.role, "final_text": result.Text, "steps": result.Steps, "tool_calls": map[string]int{"total": result.ToolCalls, "refused": result.Rejected, "failed": result.Failed}, "subagents": map[string]int{"total": total, "failed": failed}, "usage": usage}
+		if run.ceo != nil {
+			value["mode"] = "answer"
+		}
 		if status == "failed" {
 			value["error"] = map[string]string{"code": errorCode, "message": safeAgentError(err), "hint": hint}
 		}
@@ -768,13 +829,41 @@ func runAgentInteractive(stdout, stderr io.Writer, home string, args []string) i
 			}
 		}
 		options.prompt = line
-		turn = signals.Operation()
-		if code := runAgentTurn(turn, run, options, stdout, stderr); code != 0 {
-			if code == 130 && signals.ExitCode() == 0 {
-				fmt.Fprintln(stderr, "Interrupted turn")
-				continue
+		for options.prompt != "" {
+			turn = signals.Operation()
+			code := runAgentTurn(turn, run, options, stdout, stderr)
+			options.prompt = ""
+			if code == ceoProposed {
+				ask := func(question string) (string, bool) {
+					fmt.Fprint(stderr, question)
+					select {
+					case line, ok := <-lines:
+						return line, ok
+					case <-turn.Done():
+						fmt.Fprintln(stderr)
+						return "", false
+					}
+				}
+				withInput := options
+				withInput.input = &lineReader{lines: lines}
+				var next string
+				var ran bool
+				code, next, ran = settleProposal(turn, run, home, withInput, ask, stdout, stderr)
+				if ran && next == "" && run.session.Log.Closed() {
+					return code // a flow took the session over and finished
+				}
+				options.prompt = next // an adjustment goes straight back to the CEO
+				if code != 130 {
+					code = 0
+				}
 			}
-			return code
+			if code != 0 {
+				if code == 130 && signals.ExitCode() == 0 {
+					fmt.Fprintln(stderr, "Interrupted turn")
+					break
+				}
+				return code
+			}
 		}
 	}
 }

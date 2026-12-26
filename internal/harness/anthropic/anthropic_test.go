@@ -36,11 +36,11 @@ func events(stop string, blocks ...string) string {
 }
 
 type fakeAPI struct {
-	mu     sync.Mutex
-	bodies []map[string]any
-	raw    []string
+	mu      sync.Mutex
+	bodies  []map[string]any
+	raw     []string
 	replies []string
-	status int
+	status  int
 }
 
 func (f *fakeAPI) client(t *testing.T) *Client {

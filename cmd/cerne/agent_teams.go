@@ -88,16 +88,19 @@ func runAgentTeam(ctx context.Context, run *agentRun, options agentOptions, stdo
 	if ctx.Err() != nil {
 		status = "interrupted"
 	}
-	return reportTeam(stdout, stderr, options.json, run.session.Log.ID, status, result, run.runtime)
+	return reportTeam(stdout, stderr, options.json, run.session.Log.ID, status, result, run.runtime, nil)
 }
 
-func reportTeam(stdout, stderr io.Writer, jsonOutput bool, sessionID, status string, result harnessagent.TeamResult, runtime *harnessagent.Runtime) int {
+func reportTeam(stdout, stderr io.Writer, jsonOutput bool, sessionID, status string, result harnessagent.TeamResult, runtime *harnessagent.Runtime, extra map[string]any) int {
 	code := map[string]int{"completed": 0, "returned": 0, "blocked": 0, "interrupted": 130}[status]
 	if status == "failed" {
 		code = 1
 	}
 	if jsonOutput {
 		value := map[string]any{"schema_version": 1, "status": status, "session_id": sessionID, "team": result.Team, "task": result.Task, "delivery": result.Delivery, "attempts": result.Attempts}
+		for k, v := range extra {
+			value[k] = v
+		}
 		if runtime != nil {
 			total, failed, usage := runtime.Subagents()
 			usage.Add(result.Usage)
@@ -178,7 +181,7 @@ func resumeAgentTeam(home string, options agentOptions, stdout, stderr io.Writer
 			result.Delivery, result.Attempts = *data.Delivery, data.Attempts
 		}
 	}
-	return reportTeam(stdout, stderr, options.json, log.ID, result.Delivery.Status, result, nil), true
+	return reportTeam(stdout, stderr, options.json, log.ID, result.Delivery.Status, result, nil, nil), true
 }
 
 func nonEmpty(list []string) []string {

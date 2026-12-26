@@ -86,7 +86,7 @@ func TestAgentPromptAllowShell(t *testing.T) {
 		}, Events: []conn.Event{{Type: conn.Final, Status: conn.Completed}}},
 	})
 	var stdout, stderr bytes.Buffer
-	if code := runAgent([]string{"--prompt", "do it", "--model", "fake-model", "--allow", "shell", "--json"}, &stdout, &stderr, localizer{}, home); code != 0 {
+	if code := runAgent([]string{"--prompt", "do it", "--model", "fake-model", "--role", "assistant", "--allow", "shell", "--json"}, &stdout, &stderr, localizer{}, home); code != 0 {
 		t.Fatalf("code=%d stderr=%s", code, stderr.String())
 	}
 	if !bytes.Contains(stdout.Bytes(), []byte(`"total":1`)) || !bytes.Contains(stdout.Bytes(), []byte(`"refused":0`)) {
@@ -113,7 +113,7 @@ func TestAgentPromptAllowEdit(t *testing.T) {
 		}, Events: []conn.Event{{Type: conn.Final, Status: conn.Completed}}},
 	})
 	var stdout, stderr bytes.Buffer
-	if code := runAgent([]string{"--prompt", "create", "--model", "fake-model", "--allow", "edit", "--json"}, &stdout, &stderr, localizer{}, home); code != 0 {
+	if code := runAgent([]string{"--prompt", "create", "--model", "fake-model", "--role", "assistant", "--allow", "edit", "--json"}, &stdout, &stderr, localizer{}, home); code != 0 {
 		t.Fatalf("code=%d stderr=%s", code, stderr.String())
 	}
 	data, err := os.ReadFile(filepath.Join(root, "created.txt"))

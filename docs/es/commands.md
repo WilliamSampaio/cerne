@@ -627,6 +627,18 @@ Leer archivos no requiere aprobación. Para editar y ejecutar shell en la termin
 en la carpeta de trabajo, pero pueden acceder a otras rutas permitidas al usuario: úsalo solo con tareas de confianza. `--max-steps N` limita las solicitudes
 al modelo por turno, para cada agente (1–200; predeterminado 50).
 
+**El CEO.** Sin `--role`, `--team` ni `--flow`, `cerne agent` conversa con el CEO, un rol integrado que solo lee y
+propone. Para cada pedido responde directamente, o llama a `propose` con un equipo del catálogo para una tarea
+acotada, o un flujo (del catálogo, o compuesto cuando ninguno sirve) para trabajo por etapas, con objetivo, criterios
+verificables y el motivo. La propuesta se muestra para aprobarla: `[a]` aprobar, `[e]` ajustar (su texto vuelve al
+CEO, hasta 5 revisiones) o `[r]` rechazar. Un equipo cuyos roles solo leen empieza enseguida; un equipo que escribe
+pregunta `[y/N]`. Sin terminal, la sesión se pausa con `pause.reason: plan_approval` (código 2) y
+`cerne agent --resume ID --approve-plan` la ejecuta. El CEO nunca recibe `edit_file`, `shell` ni `delegate`; el equipo
+o flujo aprobado hace el trabajo, con las aprobaciones habituales. `--budget N` limita la sesión, y el flujo recibe el
+menor entre él y el presupuesto de la propuesta. El resultado JSON añade `mode` (`answer`, `team` o `flow`) y, en
+equipo y flujo, la `proposal`. Hasta la spec 039 el valor predeterminado era el agente único `assistant`; use
+`--role assistant` para él.
+
 **Roles y subagentes.** Un rol es un archivo Markdown con una cabecera corta: `description` (obligatorio),
 `access` (`read`, `run` o `write`; predeterminado `read`), `model` (`small`, `default` o `large`; predeterminado
 `default`) y `skills`, seguida de las instrucciones. Cerne busca roles en `.cerne/roles` (en la raíz del

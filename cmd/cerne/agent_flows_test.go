@@ -93,7 +93,7 @@ func TestAgentFlowRefusesBeforeCreatingASession(t *testing.T) {
 	}{
 		{[]string{"--flow", "two"}, 2, "--flow needs --prompt"},
 		{[]string{"--flow", "two", "--prompt", "g", "--team", "looker"}, 2, "--flow needs --prompt"},
-		{[]string{"--prompt", "g", "--budget", "5"}, 2, "need --flow"},
+		{[]string{"--prompt", "g", "--role", "assistant", "--budget", "5"}, 2, "needs --flow"},
 		{[]string{"--flow", "missing", "--prompt", "g"}, 3, "agent-flow-not-found"},
 		{[]string{"--flow", "broken", "--prompt", "g"}, 2, "flow-"},
 		{[]string{"--flow", "two", "--prompt", "g", "--approve", "look"}, 2, "no step look that waits"},

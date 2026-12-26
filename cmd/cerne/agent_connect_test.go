@@ -126,7 +126,7 @@ func TestAgentCustomProviderRunsATurnWithoutChatGPT(t *testing.T) {
 	if code, _, stderr := agentCall(home, testKey+"\n", "connect", "meu", "--base-url", server.URL+"/v1"); code != 0 {
 		t.Fatalf("%d %s", code, stderr)
 	}
-	code, stdout, stderr := agentCall(home, "", "--prompt", "go", "--model", "meu:nvidia/nemo", "--json")
+	code, stdout, stderr := agentCall(home, "", "--prompt", "go", "--model", "meu:nvidia/nemo", "--role", "assistant", "--json")
 	if code != 0 {
 		t.Fatalf("%d %s %s", code, stdout, stderr)
 	}

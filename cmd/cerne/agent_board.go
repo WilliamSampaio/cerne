@@ -33,6 +33,10 @@ func agentFlowSession(home, id string) bool {
 // runAgentFlow starts --flow or resumes a flow session (spec 038, contracts/cli.md).
 func runAgentFlow(home string, options agentOptions, stdout, stderr io.Writer) int {
 	terminal := setupInputIsTerminal()
+	input := setupInput()
+	if options.input != nil {
+		input = options.input // a CEO conversation hands its reader over
+	}
 	var flow flows.Flow
 	var bindings map[string]string
 	budget := 0
@@ -61,7 +65,7 @@ func runAgentFlow(home string, options agentOptions, stdout, stderr io.Writer) i
 		}
 		teamSet := loadAgentTeams(workRoot, home, roles.Load(workRoot, filepath.Join(root, "roles")))
 		var code int
-		if bindings, code = resolveFlowTeams(flow, teamSet, home, terminal, stderr); code != 0 {
+		if bindings, code = resolveFlowTeams(flow, teamSet, home, terminal, stderr, nil); code != 0 {
 			return code
 		}
 		budget = flow.Limits.Budget
@@ -79,7 +83,7 @@ func runAgentFlow(home string, options agentOptions, stdout, stderr io.Writer) i
 	console := newFlowConsole(stderr, terminal && ansiOutput(os.Stderr))
 	var approve harnessagent.Approver
 	if terminal {
-		console.listen(setupInput())
+		console.listen(input)
 		approve = func(agent harnessagent.Agent, name string, arguments []byte, cwd string) (string, string) {
 			for {
 				answer, ok := console.ask(ctx, approvalQuestion(agent, name, arguments, cwd))
@@ -134,19 +138,28 @@ func runAgentFlow(home string, options agentOptions, stdout, stderr io.Writer) i
 	case status == "":
 		status = "paused"
 	}
-	return reportFlow(stdout, stderr, options.json, log.ID, status, final)
+	events, _, _ = session.Read(log.Path)
+	return reportFlow(stdout, stderr, options.json, log.ID, status, final, ceoExtras(events))
 }
 
 // resolveFlowTeams settles each capability's team; on a terminal the person chooses among candidates and the choice
 // is saved (FR-006).
-func resolveFlowTeams(flow flows.Flow, set teams.Set, home string, terminal bool, stderr io.Writer) (map[string]string, int) {
+// proposed are a CEO proposal's bindings: used for this flow only, never saved (spec 039).
+func resolveFlowTeams(flow flows.Flow, set teams.Set, home string, terminal bool, stderr io.Writer, proposed map[string]string) (map[string]string, int) {
 	path := agentBindingsPath(home)
 	saved, err := flows.ReadBindings(path)
 	if err != nil {
 		fmt.Fprintln(stderr, "error:", err)
 		return nil, 1
 	}
-	resolution := flows.Resolve(flow, set, saved)
+	use := map[string]string{}
+	for k, v := range saved {
+		use[k] = v
+	}
+	for k, v := range proposed {
+		use[k] = v
+	}
+	resolution := flows.Resolve(flow, set, use)
 	for _, warning := range resolution.Warnings {
 		fmt.Fprintln(stderr, "warning:", warning)
 	}
@@ -188,7 +201,7 @@ func resolveFlowTeams(flow flows.Flow, set teams.Set, home string, terminal bool
 	return resolution.Teams, 0
 }
 
-func reportFlow(stdout, stderr io.Writer, jsonOutput bool, sessionID, status string, b board.Board) int {
+func reportFlow(stdout, stderr io.Writer, jsonOutput bool, sessionID, status string, b board.Board, extra map[string]any) int {
 	code := map[string]int{"failed": 1, "paused": 2, "interrupted": 130}[status]
 	if jsonOutput {
 		tasks := make([]map[string]any, 0, len(b.Tasks))
@@ -202,6 +215,9 @@ func reportFlow(stdout, stderr io.Writer, jsonOutput bool, sessionID, status str
 		}
 		value := map[string]any{"schema_version": 1, "status": status, "session_id": sessionID, "flow": b.Flow.Name, "flow_version": b.Flow.Version, "pause": b.Pause, "bindings": b.Bindings, "tasks": tasks, "final": final,
 			"usage": map[string]int{"input_tokens": b.Input, "output_tokens": b.Output}, "budget": map[string]int{"limit": b.Limits.Budget, "used": b.Used}}
+		for k, v := range extra {
+			value[k] = v
+		}
 		if newCommandOutput(stdout, stderr, outputOptions{JSON: true}).Result(value) != nil {
 			return 1
 		}

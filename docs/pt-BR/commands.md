@@ -619,6 +619,17 @@ antes da tarefa. `--allow shell` permite comandos de shell que começam na pasta
 outros caminhos permitidos ao usuário: use apenas
 em tarefas confiáveis. `--max-steps N` limita as chamadas ao modelo por turno, para cada agente (1–200; padrão 50).
 
+**O CEO.** Sem `--role`, `--team` ou `--flow`, `cerne agent` conversa com o CEO, um papel embutido que só lê e
+propõe. Para cada pedido ele responde direto, ou chama `propose` com uma equipe do catálogo para uma tarefa delimitada,
+ou um fluxo (do catálogo, ou composto quando nenhum serve) para trabalho em etapas, com objetivo, critérios
+verificáveis e o motivo. A proposta é mostrada para aprovação: `[a]` aprovar, `[e]` ajustar (seu texto volta ao CEO,
+até 5 revisões) ou `[r]` recusar. Uma equipe cujos papéis só leem começa direto; uma equipe que escreve pergunta
+`[y/N]`. Sem terminal, a sessão pausa com `pause.reason: plan_approval` (código 2) e
+`cerne agent --resume ID --approve-plan` a executa. O CEO nunca recebe `edit_file`, `shell` nem `delegate`; a equipe ou
+o fluxo aprovado faz o trabalho, com as aprovações de sempre. `--budget N` limita a sessão, e o fluxo recebe o menor
+entre ele e o orçamento da proposta. O resultado JSON ganha `mode` (`answer`, `team` ou `flow`) e, em equipe e fluxo,
+a `proposal`. Até a spec 039 o padrão era o agente único `assistant`; use `--role assistant` para ele.
+
 **Papéis e subagentes.** Um papel é um arquivo Markdown com um cabeçalho curto: `description` (obrigatório),
 `access` (`read`, `run` ou `write`; padrão `read`), `model` (`small`, `default` ou `large`; padrão `default`) e
 `skills`, seguido das instruções. O Cerne procura papéis em `.cerne/roles` (na raiz do workspace, dentro de um
