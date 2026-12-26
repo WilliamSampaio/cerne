@@ -126,7 +126,7 @@ func FallBack(raw []byte, cause error) []byte {
 	}
 	p["flow"] = map[string]any{"name": "generic"}
 	reason, _ := p["reason"].(string)
-	p["reason"] = strings.TrimSpace(reason + " (Fell back to the generic flow: the composed flow was invalid three times; last: " + cause.Error() + ")")
+	p["reason"] = strings.TrimSpace(reason + " (Fell back to the generic flow: the composed flow was invalid three times; last: " + strings.Join(strings.Fields(cause.Error()), " ") + ")")
 	out, err := json.Marshal(p)
 	if err != nil {
 		return raw
@@ -245,7 +245,7 @@ var ProposeDefinition = conn.Tool{Name: ProposeTool, Description: "Propose work 
 "criteria":{"type":"array","items":{"type":"string"}},
 "reason":{"type":"string"},
 "team":{"type":"string","description":"mode team: a team from the catalog"},
-"flow":{"type":"object","properties":{"name":{"type":"string","description":"a flow from the catalog"},"definition":{"type":"string","description":"a composed flow in YAML, only when no catalog flow fits"}}},
+"flow":{"type":"object","properties":{"name":{"type":"string","description":"a flow from the catalog"},"definition":{"type":"string","description":"a composed flow in YAML, only when no catalog flow fits. Keys: name (new, lowercase-dashes), version, description, when_to_use, steps: a map from step id to {requires: one capability a team declares, deliverable, depends_on: [step ids], approval: user (optional), returns_to: step id (optional)}. Example:\nname: research-review\nversion: 1.0.0\ndescription: Researches, then reviews the findings.\nwhen_to_use: a question to answer from the project\nsteps:\n  research:\n    requires: research\n    deliverable: findings with sources\n  review:\n    requires: review\n    depends_on: [research]\n    deliverable: a verdict on the findings"}}},
 "bindings":{"type":"object","additionalProperties":{"type":"string"},"description":"capability → team, only where several teams declare it"},
 "budget":{"type":"integer","description":"tokens, optional"},
 "decisions":{"type":"array","items":{"type":"string"}}},
