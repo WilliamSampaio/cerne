@@ -24,7 +24,7 @@ func (m model) render() string {
 	if m.width < 40 {
 		return "Make the window wider to see the session."
 	}
-	var parts []string
+	parts := []string{""} // a blank line keeps the bottom off the last printed line
 	if m.working() {
 		parts = append(parts, m.workLine())
 		parts = append(parts, m.runningLines()...)
