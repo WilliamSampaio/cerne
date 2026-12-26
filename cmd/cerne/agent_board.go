@@ -75,7 +75,8 @@ func runAgentFlow(home string, options agentOptions, stdout, stderr io.Writer) i
 	signals, stopSignals := processSignals()
 	defer stopSignals()
 	ctx := signals.Operation()
-	console := newFlowConsole(stderr)
+	// stderr arrives wrapped, so the terminal check looks at the real one.
+	console := newFlowConsole(stderr, terminal && ansiOutput(os.Stderr))
 	var approve harnessagent.Approver
 	if terminal {
 		console.listen(setupInput())
@@ -264,7 +265,13 @@ func pauseText(b board.Board) string {
 		return fmt.Sprintf("Paused: the token budget ran out (%s).", tokenLine(b))
 	}
 	text := fmt.Sprintf("Paused: task %s %s.", b.Pause.TaskID, pauseReasons[b.Pause.Reason])
-	if task := b.Task(b.Pause.TaskID); task != nil && task.Delivery != nil && task.Delivery.Summary != "" {
+	task := b.Task(b.Pause.TaskID)
+	if b.Pause.Reason == "approval" && task != nil {
+		for _, input := range task.Inputs { // what the step starts from, such as the plan
+			text += "\n" + input
+		}
+	}
+	if task != nil && task.Delivery != nil && task.Delivery.Summary != "" {
 		text += "\n" + task.Delivery.Summary
 		for _, item := range task.Delivery.OpenItems {
 			text += "\n- " + item
@@ -317,9 +324,8 @@ type flowConsole struct {
 	closed  bool
 }
 
-func newFlowConsole(out io.Writer) *flowConsole {
-	file, ok := out.(*os.File)
-	return &flowConsole{out: out, ansi: ok && ansiOutput(file), stop: make(chan struct{}), eof: make(chan struct{}), states: map[string]string{}}
+func newFlowConsole(out io.Writer, ansi bool) *flowConsole {
+	return &flowConsole{out: out, ansi: ansi, stop: make(chan struct{}), eof: make(chan struct{}), states: map[string]string{}}
 }
 
 func (c *flowConsole) listen(in io.Reader) {

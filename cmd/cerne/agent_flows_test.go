@@ -153,7 +153,7 @@ func TestAgentFlowPausesWithoutATerminalAndResumesWithApprove(t *testing.T) {
 func TestFlowConsoleAsksAPauseUntilTheAnswerIsValid(t *testing.T) {
 	in, typing := io.Pipe()
 	var out bytes.Buffer
-	console := newFlowConsole(&out)
+	console := newFlowConsole(&out, false)
 	console.listen(in)
 	// typeLine sends a line once a new question waits for it, so the line is not taken as a command.
 	var answered chan string
@@ -189,7 +189,7 @@ func TestFlowConsoleAsksAPauseUntilTheAnswerIsValid(t *testing.T) {
 
 func TestFlowConsoleRedrawsInPlaceButNotOverAQuestion(t *testing.T) {
 	var out bytes.Buffer
-	console := newFlowConsole(&out)
+	console := newFlowConsole(&out, false)
 	console.ansi = true
 	b := board.Board{Goal: "g", Tasks: []board.Task{{ID: "look.1", Team: "looker", State: "running"}}}
 	console.draw(b)
@@ -210,11 +210,18 @@ func TestFlowConsoleRedrawsInPlaceButNotOverAQuestion(t *testing.T) {
 
 func TestFlowConsoleWarnsOnceAtTheBudgetMark(t *testing.T) {
 	var out bytes.Buffer
-	console := newFlowConsole(&out)
+	console := newFlowConsole(&out, false)
 	b := board.Board{Warned: true}
 	console.draw(b)
 	console.draw(b)
 	if strings.Count(out.String(), "80%") != 1 {
 		t.Fatalf("out=%q", out.String())
+	}
+}
+
+func TestApprovalPauseShowsWhatTheStepStartsFrom(t *testing.T) {
+	b := board.Board{Pause: &board.Pause{Reason: "approval", TaskID: "execute.1"}, Tasks: []board.Task{{ID: "execute.1", Inputs: []string{"Result of plan: change the loop to start at 0"}}}}
+	if text := pauseText(b); !strings.Contains(text, "Result of plan: change the loop") {
+		t.Fatalf("text=%q", text)
 	}
 }

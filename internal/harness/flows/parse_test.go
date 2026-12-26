@@ -21,6 +21,13 @@ func TestGenericIsValidAndKeepsFileOrder(t *testing.T) {
 	if strings.Join(ids, ",") != "understand,plan,execute,verify" || flow.Limits.Returns != 3 {
 		t.Fatalf("steps=%v limits=%+v", ids, flow.Limits)
 	}
+	// The person approves once the plan exists, before any file changes.
+	if plan, _ := flow.Step("plan"); plan.Approval != "" {
+		t.Fatal("plan waits for approval")
+	}
+	if execute, _ := flow.Step("execute"); execute.Approval != "user" {
+		t.Fatal("execute does not wait for approval")
+	}
 	verify, _ := flow.Step("verify")
 	if verify.ReturnsTo != "execute" || verify.MaxReturns != 2 {
 		t.Fatalf("verify=%+v", verify)

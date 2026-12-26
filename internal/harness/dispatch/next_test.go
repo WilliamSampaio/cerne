@@ -105,10 +105,10 @@ func (s *sim) run(outcome func(taskID string) string) board.Board {
 
 func completed(string) string { return "completed" }
 
-const generic = "steps:\n  understand: {requires: research, deliverable: facts}\n  plan: {requires: planning, depends_on: [understand], approval: user, deliverable: plan}\n  execute: {requires: implementation, depends_on: [plan], deliverable: done}\n  verify: {requires: review, depends_on: [execute], returns_to: execute, max_returns: 2, deliverable: ok}\n"
+const generic = "steps:\n  understand: {requires: research, deliverable: facts}\n  plan: {requires: planning, depends_on: [understand], deliverable: plan}\n  execute: {requires: implementation, depends_on: [plan], approval: user, deliverable: done}\n  verify: {requires: review, depends_on: [execute], returns_to: execute, max_returns: 2, deliverable: ok}\n"
 
 func TestFlowRunsInDependencyOrderAndBuildsTheFinalResult(t *testing.T) {
-	s := newSim(t, generic, []string{"plan"}, "execute")
+	s := newSim(t, generic, []string{"execute"}, "execute")
 	b := s.run(completed)
 	if b.Finished != "completed" || strings.Join(s.started, ",") != "understand.1,plan.1,execute.1,verify.1" {
 		t.Fatalf("finished=%q started=%v", b.Finished, s.started)

@@ -10,11 +10,11 @@ steps:
   plan:
     requires: planning
     depends_on: [understand]
-    approval: user
     deliverable: A short plan with steps and how each will be checked.
   execute:
     requires: implementation
     depends_on: [plan]
+    approval: user
     deliverable: The goal done according to the plan, with how it was checked.
   verify:
     requires: review
