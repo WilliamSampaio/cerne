@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn/fake"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/rolemodels"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/roles"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/session"
 )
@@ -33,7 +35,9 @@ func testRuntime(t *testing.T, limits Limits, answer func(role string, request c
 		}
 		return events, nil
 	})
-	return &Runtime{Connection: model, Log: log, Root: t.TempDir(), Roles: roles.Load("", ""), Model: func(class string) string { return "model-" + class }, Limits: limits, Scheduler: NewScheduler(limits.MaxConcurrent)}, log
+	return &Runtime{Connection: model, Log: log, Root: t.TempDir(), Roles: roles.Load("", ""), Model: func(role string) (rolemodels.Binding, error) {
+		return rolemodels.Binding{Model: "model-" + role, Effort: "low"}, nil
+	}, Limits: limits, Scheduler: NewScheduler(limits.MaxConcurrent)}, log
 }
 
 func delegateCall(id, role, task string) conn.Event {
@@ -57,7 +61,7 @@ func lastResults(request conn.Request) []conn.Item {
 
 func mainAgent(r *Runtime, access string) Loop {
 	role, _ := r.Roles.Find("assistant")
-	return r.Prepare(Agent{ID: "main", Role: "assistant", Access: access}, role, "main-model")
+	return r.Prepare(Agent{ID: "main", Role: "assistant", Access: access}, role, rolemodels.Binding{Model: "main-model"})
 }
 
 func TestDelegateRunsASubagentWithOnlyItsRoleAndTask(t *testing.T) {
@@ -65,7 +69,7 @@ func TestDelegateRunsASubagentWithOnlyItsRoleAndTask(t *testing.T) {
 	r, log := testRuntime(t, DefaultLimits, func(role string, request conn.Request) []conn.Event {
 		switch {
 		case role == "explorer":
-			if len(request.Items) != 1 || request.Items[0].Text != "find the total" || request.Model != "model-small" || !strings.HasPrefix(request.Instructions, "You explore a codebase") {
+			if len(request.Items) != 1 || request.Items[0].Text != "find the total" || request.Model != "model-explorer" || request.Effort != "low" || !strings.HasPrefix(request.Instructions, "You explore a codebase") {
 				t.Errorf("subagent request=%+v", request)
 			}
 			for _, tool := range request.Tools {
@@ -133,7 +137,7 @@ func TestDelegateLimitsAccessToTheCallersAndReportsIt(t *testing.T) {
 func TestDelegateStopsAtTheDepthLimit(t *testing.T) {
 	r, _ := testRuntime(t, Limits{MaxDepth: 1, MaxConcurrent: 4, MaxSteps: 5, SubagentTimeoutS: 60}, func(string, conn.Request) []conn.Event { return done("x") })
 	role, _ := r.Roles.Find("assistant")
-	for _, tool := range r.Prepare(Agent{ID: "a1", Role: "assistant", Depth: 1, Access: "write"}, role, "m").Tools {
+	for _, tool := range r.Prepare(Agent{ID: "a1", Role: "assistant", Depth: 1, Access: "write"}, role, rolemodels.Binding{Model: "m"}).Tools {
 		if tool.Name == DelegateTool {
 			t.Fatal("delegate offered at the depth limit")
 		}
@@ -313,8 +317,8 @@ func TestApprovalAsksOnceAtATimeAndSessionApprovalStaysWithTheAgent(t *testing.T
 		return "approved_for_session", "user"
 	}
 	role, _ := r.Roles.Find("assistant")
-	first := r.Prepare(Agent{ID: "a1", Role: "assistant", Depth: 1, Access: "write"}, role, "m")
-	second := r.Prepare(Agent{ID: "a2", Role: "assistant", Depth: 1, Access: "write"}, role, "m")
+	first := r.Prepare(Agent{ID: "a1", Role: "assistant", Depth: 1, Access: "write"}, role, rolemodels.Binding{Model: "m"})
+	second := r.Prepare(Agent{ID: "a2", Role: "assistant", Depth: 1, Access: "write"}, role, rolemodels.Binding{Model: "m"})
 	var wg sync.WaitGroup
 	for _, loop := range []Loop{first, second, first, second} {
 		wg.Add(1)
@@ -356,5 +360,58 @@ func TestWebHostIsAskedOncePerSession(t *testing.T) {
 	}
 	if err := runtime.approveHost(Agent{ID: "a1"})(ctx, "bad.example"); err == nil || !strings.Contains(err.Error(), "web-host-not-approved") {
 		t.Fatal(err)
+	}
+}
+
+// TestParallelSubagentsAskForAModelOnce (spec 045, T012): two subagents of one role without a model ask once; a
+// cancelled choice reaches the agent that delegated as an error with the role's name.
+func TestParallelSubagentsAskForAModelOnce(t *testing.T) {
+	for _, choose := range []bool{true, false} {
+		first := true
+		var results []conn.Item
+		r, _ := testRuntime(t, DefaultLimits, func(role string, request conn.Request) []conn.Event {
+			if role == "explorer" {
+				if request.Model != "chosen" {
+					t.Errorf("model=%s", request.Model)
+				}
+				return done("found")
+			}
+			if first {
+				first = false
+				return []conn.Event{delegateCall("one", "explorer", "a"), delegateCall("two", "explorer", "b"), {Type: conn.Final, Status: conn.Completed}}
+			}
+			results = lastResults(request)
+			return done("end")
+		})
+		var mu sync.Mutex
+		saved, asked := "", 0
+		r.Model = func(role string) (rolemodels.Binding, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			if saved == "" {
+				return rolemodels.Binding{}, &rolemodels.NoModelError{Role: role}
+			}
+			return rolemodels.Binding{Model: saved}, nil
+		}
+		r.ChooseModels = func(_ context.Context, names []string) {
+			mu.Lock()
+			defer mu.Unlock()
+			asked++
+			if choose && slices.Equal(names, []string{"explorer"}) {
+				saved = "chosen"
+			}
+		}
+		loop := mainAgent(r, "write")
+		if _, err := loop.Run(t.Context(), "go"); err != nil {
+			t.Fatal(err)
+		}
+		if choose && asked != 1 || len(results) != 2 {
+			t.Fatalf("asked %d times, results %+v", asked, results)
+		}
+		for _, result := range results {
+			if result.IsError == choose || !choose && !strings.Contains(result.Output, "role explorer has no model") {
+				t.Fatalf("result %+v", result)
+			}
+		}
 	}
 }

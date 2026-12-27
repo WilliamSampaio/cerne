@@ -17,7 +17,6 @@ type Role struct {
 	Path         string   `json:"path"`
 	Description  string   `json:"description"`
 	Access       string   `json:"access"`
-	Model        string   `json:"model"`
 	Skills       []string `json:"skills"`
 	Web          bool     `json:"web,omitempty"` // may use web_fetch; only with access read (spec 039)
 	Instructions string   `json:"-"`
@@ -88,7 +87,9 @@ func Parse(name string, data []byte) (Role, error) {
 			return fail("role-header-invalid", "line %d: key %q appears twice", number, key)
 		}
 		switch key {
-		case "description", "access", "model", "skills", "web":
+		case "description", "access", "skills", "web":
+		case "model":
+			return fail("role-model-invalid", "a role does not name a model: remove the model key and choose the model in /agents or with cerne agent models --set SLUG --role %s", name)
 		case "output":
 			return fail("role-key-reserved", "key output is reserved for a later version")
 		default:
@@ -114,7 +115,7 @@ func Parse(name string, data []byte) (Role, error) {
 			values[key] = unquote(value)
 		}
 	}
-	role := Role{Name: name, Access: "read", Model: "default", Skills: []string{}}
+	role := Role{Name: name, Access: "read", Skills: []string{}}
 	scalar := func(key string) (string, bool) {
 		value, present := values[key]
 		if !present {
@@ -135,11 +136,6 @@ func Parse(name string, data []byte) (Role, error) {
 		return fail("role-access-invalid", "access must be read, run or write")
 	} else if access != "" {
 		role.Access = access
-	}
-	if model, ok := scalar("model"); !ok || (model != "" && model != "small" && model != "default" && model != "large") {
-		return fail("role-model-invalid", "model must be small, default or large")
-	} else if model != "" {
-		role.Model = model
 	}
 	if web, ok := scalar("web"); !ok || (web != "" && web != "true" && web != "false") {
 		return fail("role-web-invalid", "web must be true or false")

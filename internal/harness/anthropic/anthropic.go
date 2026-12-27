@@ -17,7 +17,7 @@ import (
 
 const maxTokens = 32000
 
-type capability struct{ adaptive, effort bool }
+type capability struct{ adaptive bool }
 
 type Client struct {
 	client sdk.Client
@@ -35,7 +35,7 @@ func New(key string, opts ...option.RequestOption) *Client {
 }
 
 func (c *Client) remember(id string, m sdk.ModelInfo) capability {
-	known := capability{adaptive: m.Capabilities.Thinking.Types.Adaptive.Supported, effort: m.Capabilities.Effort.Supported}
+	known := capability{adaptive: m.Capabilities.Thinking.Types.Adaptive.Supported}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.caps[id] = known
@@ -48,7 +48,11 @@ func (c *Client) Models(ctx context.Context) ([]conn.Model, error) {
 	for pager.Next() {
 		m := pager.Current()
 		c.remember(m.ID, m)
-		models = append(models, conn.Model{Slug: m.ID, ContextWindow: int(m.MaxInputTokens)})
+		var efforts []string
+		if m.Capabilities.Effort.Supported {
+			efforts = []string{"low", "medium", "high"} // every model that takes effort takes these three
+		}
+		models = append(models, conn.Model{Slug: m.ID, ContextWindow: int(m.MaxInputTokens), Efforts: efforts})
 	}
 	if err := pager.Err(); err != nil {
 		return nil, classify(err)
@@ -65,12 +69,10 @@ func (c *Client) capability(ctx context.Context, model string) capability {
 	}
 	info, err := c.client.Models.Get(ctx, model, sdk.ModelGetParams{})
 	if err != nil {
-		return capability{} // unknown: send neither, the model's defaults apply
+		return capability{} // unknown: the model's default applies
 	}
 	return c.remember(model, *info)
 }
-
-var efforts = map[string]sdk.OutputConfigEffort{"small": sdk.OutputConfigEffortLow, "default": sdk.OutputConfigEffortMedium, "large": sdk.OutputConfigEffortHigh}
 
 // messages groups the items: model items of one response form one assistant message, results and user text one user message.
 // A reasoning item holds the whole assistant message as the API returned it, and replaces the text and calls rebuilt from items.
@@ -146,10 +148,8 @@ func (c *Client) Stream(ctx context.Context, r conn.Request, emit func(conn.Even
 	if caps.adaptive {
 		params.Thinking = sdk.ThinkingConfigParamUnion{OfAdaptive: &sdk.ThinkingConfigAdaptiveParam{}}
 	}
-	if effort, ok := efforts[r.Class]; ok && caps.effort {
-		params.OutputConfig = sdk.OutputConfigParam{Effort: effort}
-	} else if caps.effort {
-		params.OutputConfig = sdk.OutputConfigParam{Effort: sdk.OutputConfigEffortMedium}
+	if r.Effort != "" { // sent even when the capability lookup failed: the person chose it, so a refusal must show
+		params.OutputConfig = sdk.OutputConfigParam{Effort: sdk.OutputConfigEffort(r.Effort)}
 	}
 	stream := c.client.Messages.NewStreaming(ctx, params)
 	defer stream.Close()

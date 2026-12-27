@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -69,6 +70,7 @@ func runAgentFlow(home string, options agentOptions, stdout, stderr io.Writer) i
 		if bindings, code = resolveFlowTeams(flow, teamSet, home, terminal, stderr, nil); code != 0 {
 			return code
 		}
+		options.needs = teamRoles(findTeams(teamSet, slices.Sorted(maps.Values(bindings))))
 		budget = flow.Limits.Budget
 		if options.budget > 0 {
 			budget = options.budget // explicit, so it may also be larger than the flow's
@@ -107,7 +109,14 @@ func runAgentFlow(home string, options agentOptions, stdout, stderr io.Writer) i
 			}
 		}
 	}
-	run, code := openAgentSession(home, options, stdout, stderr, approve)
+	var ask agentAsk
+	if terminal {
+		ask = console.ask
+	}
+	run, code := openAgentSession(ctx, home, options, stdout, stderr, approve, ask)
+	if code == modelNotChosen {
+		return 2
+	}
 	if code != 0 {
 		return code
 	}
@@ -130,6 +139,14 @@ func runAgentFlow(home string, options agentOptions, stdout, stderr io.Writer) i
 		return 1
 	}
 	started := board.Project(events)
+	if started.Finished == "" { // a new flow was checked before its session opened; a resumed one is checked here
+		if err := run.runtime.RequireModels(ctx, teamRoles(findTeams(run.runtime.Teams, slices.Sorted(maps.Values(started.Bindings))))...); err != nil {
+			errorCode := harnessagent.ErrorCode(err)
+			code, hint := agentFailureExit(errorCode, err)
+			newCommandOutput(stdout, stderr, outputOptions{JSON: options.json}).Error(errorCode, "error: "+errorCode+": "+safeAgentError(err), hint)
+			return code
+		}
+	}
 	access := func(name string) string { role, _ := run.runtime.Roles.Find(name); return role.Access }
 	runner := &dispatch.Runner{Runtime: run.runtime, Log: log, Teams: run.runtime.Teams, Access: access, Approve: options.approve, OnChange: console.draw, Stop: console.stop,
 		Options: dispatch.Options{Write: dispatch.WriteSteps(started.Flow, started.Bindings, run.runtime.Teams, access), RetryInterrupted: options.retryInterrupted}}

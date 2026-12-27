@@ -54,7 +54,7 @@ type State struct {
 	Tokens    int
 	Input     int // input tokens, of which CacheRead came from the provider's cache
 	CacheRead int
-	Model     string // the main agent's model
+	Model     string // the main agent's model, with the effort when one was chosen
 	CWD       string
 	Streaming string // the main agent's answer while it streams; replaced by the logged text
 	last      string // the main agent's last answer
@@ -82,6 +82,14 @@ func (s *State) agent(id string) *Agent {
 	return a
 }
 
+// withEffort is the model as the person sees it, with its effort when they chose one.
+func withEffort(model, effort string) string {
+	if effort == "" || effort == "default" {
+		return model
+	}
+	return model + " · " + effort
+}
+
 // Agent returns the agent of id, or nil.
 func (s *State) Agent(id string) *Agent { return s.byID[id] }
 
@@ -89,10 +97,10 @@ func (s *State) Agent(id string) *Agent { return s.byID[id] }
 // ignored: the log is the truth, the view only shows it.
 func (s *State) Apply(event session.Event) []Line {
 	var data struct {
-		Role, Text, Status, Name, Output, Run, Team, Model, CWD string
-		CallID                                                  string `json:"call_id"`
-		Depth                                                   int
-		Usage                                                   struct {
+		Role, Text, Status, Name, Output, Run, Team, Model, Effort, CWD string
+		CallID                                                          string `json:"call_id"`
+		Depth                                                           int
+		Usage                                                           struct {
 			InputTokens  int `json:"input_tokens"`
 			OutputTokens int `json:"output_tokens"`
 			CacheRead    int `json:"cache_read_input_tokens"`
@@ -121,7 +129,11 @@ func (s *State) Apply(event session.Event) []Line {
 			a.Role = data.Role
 		}
 		if a.ID == "main" && data.Model != "" {
-			s.Model, s.CWD = data.Model, data.CWD
+			s.Model, s.CWD = withEffort(data.Model, data.Effort), data.CWD
+		}
+	case "model_changed":
+		if a.ID == "main" && data.Model != "" {
+			s.Model = withEffort(data.Model, data.Effort)
 		}
 	case "user_message":
 		if a.ID == "main" {

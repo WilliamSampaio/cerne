@@ -3,9 +3,11 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"sync"
 
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/rolemodels"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/roles"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/session"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/skills"
@@ -50,8 +52,10 @@ type Runtime struct {
 	Always []skills.Active
 	Roles  roles.Set
 	Teams  teams.Set
-	// Model gives the model of a class (small, default, large).
-	Model         func(class string) string
+	// Model gives a role's model and effort, or a *rolemodels.NoModelError.
+	Model func(role string) (rolemodels.Binding, error)
+	// ChooseModels, when set, asks the person for the models of roles that have none, and saves the choice.
+	ChooseModels  func(ctx context.Context, roles []string)
 	ContextWindow func(model string) int
 	Allow         map[string]bool
 	Approve       Approver
@@ -98,14 +102,48 @@ func (r *Runtime) Subagents() (total, failed int, usage conn.Usage) {
 	return r.subagents.total, r.subagents.failed, r.usage
 }
 
+// RequireModels checks that every role has a model before any work starts, and asks the person for the missing ones
+// when it can. Agents in parallel ask one at a time, and the next one finds the choice already made.
+func (r *Runtime) RequireModels(ctx context.Context, names ...string) error {
+	missing, err := r.withoutModel(names)
+	if len(missing) == 0 || r.ChooseModels == nil {
+		return err
+	}
+	r.asking.Lock()
+	defer r.asking.Unlock()
+	if missing, err = r.withoutModel(names); len(missing) == 0 {
+		return err
+	}
+	r.ChooseModels(ctx, missing)
+	_, err = r.withoutModel(names)
+	return err
+}
+
+func (r *Runtime) withoutModel(names []string) (missing []string, err error) {
+	var errs []error
+	for _, name := range union(nil, names) {
+		_, err := r.Model(name)
+		var none *rolemodels.NoModelError
+		if errors.As(err, &none) {
+			missing = append(missing, name)
+		} else if err != nil {
+			return nil, err
+		}
+		if err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return missing, errors.Join(errs...)
+}
+
 // Prepare builds one agent's loop: its skills, instructions, tools filtered by access, approval and delegation.
-func (r *Runtime) Prepare(agent Agent, role roles.Role, model string) Loop {
+func (r *Runtime) Prepare(agent Agent, role roles.Role, model rolemodels.Binding) Loop {
 	return r.PrepareWith(agent, role, model, r.Extra)
 }
 
 // PrepareWith is Prepare with the main agent's own tools given here, for a CEO turn beside a running flow, so the
 // shared Runtime is never changed while other agents prepare.
-func (r *Runtime) PrepareWith(agent Agent, role roles.Role, model string, extra *ExtraTools) Loop {
+func (r *Runtime) PrepareWith(agent Agent, role roles.Role, model rolemodels.Binding, extra *ExtraTools) Loop {
 	dirs := skills.Dirs(r.WorkRoot, r.Home)
 	var found []skills.Skill
 	var names []string
@@ -140,9 +178,9 @@ func (r *Runtime) PrepareWith(agent Agent, role roles.Role, model string, extra 
 	}
 	window := 0
 	if r.ContextWindow != nil {
-		window = r.ContextWindow(model)
+		window = r.ContextWindow(model.Model)
 	}
-	loop := Loop{Connection: r.Connection, Model: model, Class: role.Model, Instructions: Instructions(r.Root, role, always, found, r.Context), Tools: offered, MaxSteps: r.Limits.MaxSteps, ContextWindow: window, Scheduler: r.Scheduler}
+	loop := Loop{Connection: r.Connection, Model: model.Model, Role: role.Name, Effort: model.Effort, Instructions: Instructions(r.Root, role, always, found, r.Context), Tools: offered, MaxSteps: r.Limits.MaxSteps, ContextWindow: window, Scheduler: r.Scheduler}
 	if r.Log != nil {
 		loop.Log = r.Log.As(agent.ID)
 	}

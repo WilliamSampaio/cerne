@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/rolemodels"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/session"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/teams"
 )
@@ -108,8 +109,8 @@ func (t *teamRun) finish(log *session.Log, reason string) (teams.Delivery, int) 
 }
 
 // RunTeam runs a team for the main agent (cerne agent --team): a leader or single role runs as the main agent at
-// level 0; script steps run at level 1. model, when set, is the main agent's model (--model).
-func (r *Runtime) RunTeam(ctx context.Context, team teams.Team, task teams.Task, model string) (TeamResult, error) {
+// level 0; script steps run at level 1. model, when set, is the main agent's (--model).
+func (r *Runtime) RunTeam(ctx context.Context, team teams.Team, task teams.Task, model rolemodels.Binding) (TeamResult, error) {
 	return r.runTeam(ctx, Agent{ID: "main", Access: "write"}, team, task, true, model, "main")
 }
 
@@ -118,11 +119,11 @@ func (r *Runtime) RunTeam(ctx context.Context, team teams.Team, task teams.Task,
 // subagents' call_id.
 func (r *Runtime) RunTeamAs(ctx context.Context, team teams.Team, task teams.Task, runID string) (TeamResult, error) {
 	ctx = context.WithValue(ctx, callIDKey{}, runID)
-	return r.runTeam(ctx, Agent{ID: "main", Access: "write"}, team, task, false, "", runID)
+	return r.runTeam(ctx, Agent{ID: "main", Access: "write"}, team, task, false, rolemodels.Binding{}, runID)
 }
 
 // runTeam runs a team for caller. asMain makes the caller itself the leader or single role.
-func (r *Runtime) runTeam(ctx context.Context, caller Agent, team teams.Team, task teams.Task, asMain bool, model, runID string) (TeamResult, error) {
+func (r *Runtime) runTeam(ctx context.Context, caller Agent, team teams.Team, task teams.Task, asMain bool, model rolemodels.Binding, runID string) (TeamResult, error) {
 	for _, name := range team.Members() {
 		if _, ok := r.Roles.Find(name); !ok {
 			return TeamResult{}, fmt.Errorf("%w: team %s needs role %s, which no longer exists", ErrTeamRoleUnknown, team.Name, name)
@@ -145,6 +146,9 @@ func (r *Runtime) runTeam(ctx context.Context, caller Agent, team teams.Team, ta
 			}
 		}
 	}
+	if err := r.RequireModels(ctx, team.Members()...); err != nil { // before the first task, not halfway
+		return TeamResult{}, err
+	}
 	run := &teamRun{id: runID, team: team, task: task, root: r.Root}
 	log := r.Log.As(caller.ID)
 	if err := log.Append("team_started", 0, map[string]any{"run": runID, "team": team.Name, "team_origin": team.Origin, "coordination": team.Coordination, "task": task, "skills": nonNil(team.Skills)}); err != nil {
@@ -163,8 +167,11 @@ func (r *Runtime) runTeam(ctx context.Context, caller Agent, team teams.Team, ta
 		lead := team.Coordination == "leader"
 		prompt := taskBlock(task, leaderNote(team, lead), true)
 		if asMain {
-			if model == "" {
-				model = r.Model(role.Model)
+			if model.Model == "" {
+				var err error
+				if model, err = r.Model(role.Name); err != nil {
+					return result, err
+				}
 			}
 			agent := Agent{ID: caller.ID, Role: role.Name, Depth: caller.Depth, Access: EffectiveAccess(role.Access, caller.Access), team: run, leads: lead, closes: true}
 			loop := r.Prepare(agent, role, model)

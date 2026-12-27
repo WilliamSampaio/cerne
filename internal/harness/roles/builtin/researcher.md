@@ -1,7 +1,6 @@
 ---
 description: Researches a question in the project and on the web and reports facts with sources, without recommending.
 access: read
-model: default
 web: true
 ---
 

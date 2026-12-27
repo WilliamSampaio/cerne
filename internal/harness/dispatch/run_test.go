@@ -14,6 +14,7 @@ import (
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn/fake"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/flows"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/rolemodels"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/roles"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/session"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/teams"
@@ -50,7 +51,7 @@ func flowRunner(t *testing.T, deliver func(role, step string) (string, bool)) (*
 		{Name: "make", Coordination: "single", Roles: []string{"assistant"}, Capabilities: []string{"implementation"}},
 		{Name: "review", Coordination: "single", Roles: []string{"reviewer"}, Capabilities: []string{"review"}},
 	}}
-	runtime := &agent.Runtime{Connection: model, Log: log, Root: t.TempDir(), Roles: roleSet, Teams: teamSet, Model: func(string) string { return "m" }, Limits: agent.DefaultLimits, Scheduler: agent.NewScheduler(4)}
+	runtime := &agent.Runtime{Connection: model, Log: log, Root: t.TempDir(), Roles: roleSet, Teams: teamSet, Model: func(string) (rolemodels.Binding, error) { return rolemodels.Binding{Model: "m"}, nil }, Limits: agent.DefaultLimits, Scheduler: agent.NewScheduler(4)}
 	flow, err := flows.Parse("f", []byte(testFlow))
 	if err != nil {
 		t.Fatal(err)

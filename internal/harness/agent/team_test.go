@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/rolemodels"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/session"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/teams"
 )
@@ -82,7 +83,7 @@ func TestScriptTeamPassesEachStepOnAndRetriesAnInvalidDelivery(t *testing.T) {
 	})
 	var notices []string
 	r.Notice = func(message string) { notices = append(notices, message) }
-	result, err := r.RunTeam(t.Context(), team, task, "")
+	result, err := r.RunTeam(t.Context(), team, task, rolemodels.Binding{})
 	if want := "[a2 · reviewer · level 1] step 2 of 2 completed"; len(notices) != 4 || notices[3] != want {
 		t.Errorf("notices=%q", notices)
 	}
@@ -151,7 +152,7 @@ func TestSingleTeamIsRemindedOnceThenFailsWithoutDelivery(t *testing.T) {
 		calls++
 		return done("I am done")
 	})
-	result, err := r.RunTeam(t.Context(), team, teams.Task{Goal: "g", AcceptanceCriteria: []string{}, Inputs: []string{}}, "")
+	result, err := r.RunTeam(t.Context(), team, teams.Task{Goal: "g", AcceptanceCriteria: []string{}, Inputs: []string{}}, rolemodels.Binding{})
 	if err != nil || result.Delivery.Status != "failed" || !strings.Contains(result.Delivery.Summary, "without calling deliver") || calls != 2 {
 		t.Fatalf("%+v %v calls=%d", result, err, calls)
 	}
@@ -165,7 +166,7 @@ func TestDeliveryFailsTheTeamAfterThreeInvalidAttempts(t *testing.T) {
 	r, _ := testRuntime(t, DefaultLimits, func(role string, request conn.Request) []conn.Event {
 		return deliverCall("v", map[string]any{"status": "completed", "summary": "s", "artifacts": []string{"missing.txt"}})
 	})
-	result, err := r.RunTeam(t.Context(), team, teams.Task{Goal: "g", AcceptanceCriteria: []string{}, Inputs: []string{}}, "")
+	result, err := r.RunTeam(t.Context(), team, teams.Task{Goal: "g", AcceptanceCriteria: []string{}, Inputs: []string{}}, rolemodels.Binding{})
 	if err != nil || result.Delivery.Status != "failed" || result.Attempts != 3 {
 		t.Fatalf("%+v %v", result, err)
 	}
@@ -191,10 +192,10 @@ func TestTeamRefusesToStartBeyondTheDepthLimit(t *testing.T) {
 	limits := DefaultLimits
 	limits.MaxDepth = 1
 	r, _ := testRuntime(t, limits, func(string, conn.Request) []conn.Event { return done("") })
-	if _, err := r.runTeam(t.Context(), Agent{ID: "main", Access: "write"}, team, teams.Task{}, false, "", "t1"); err == nil || !strings.Contains(err.Error(), "depth limit is 1") {
+	if _, err := r.runTeam(t.Context(), Agent{ID: "main", Access: "write"}, team, teams.Task{}, false, rolemodels.Binding{}, "t1"); err == nil || !strings.Contains(err.Error(), "depth limit is 1") {
 		t.Fatalf("err=%v", err)
 	}
-	if _, err := r.RunTeam(t.Context(), team, teams.Task{}, ""); err != nil {
+	if _, err := r.RunTeam(t.Context(), team, teams.Task{}, rolemodels.Binding{}); err != nil {
 		t.Fatalf("leader as main with depth 1: %v", err)
 	}
 }

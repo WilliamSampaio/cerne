@@ -13,6 +13,7 @@ import (
 	harnessagent "github.com/WilliamSampaio/cerne-cli/internal/harness/agent"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn/fake"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/rolemodels"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/roles"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/session"
 )
@@ -27,9 +28,7 @@ func skillTest(t *testing.T, names ...string) (home string, requests *[]conn.Req
 		return []conn.Event{{Type: conn.TextDelta, Text: "ok"}, {Type: conn.Final, Status: conn.Completed}}, nil
 	})
 	agentConnection = func(string) conn.Connection { return model }
-	if err := os.WriteFile(filepath.Join(home, ".cerne", "agent", "default-model"), []byte("fake-model"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	bindRoles(t, home, "fake-model", "assistant", "ceo")
 	for _, name := range names {
 		writeTestSkill(t, home, name, name+" body")
 	}
@@ -145,7 +144,7 @@ func TestCEOTalkTakesASkillDuringAFlow(t *testing.T) {
 		return []conn.Event{{Type: conn.TextDelta, Text: "fine"}, {Type: conn.Final, Status: conn.Completed}}, nil
 	})
 	runtime := &harnessagent.Runtime{Connection: model, Log: log, Root: t.TempDir(), Home: home, Roles: roles.Load("", ""),
-		Model: func(string) string { return "m" }, Limits: harnessagent.DefaultLimits, Scheduler: harnessagent.NewScheduler(4)}
+		Model: func(string) (rolemodels.Binding, error) { return rolemodels.Binding{Model: "m"}, nil }, Limits: harnessagent.DefaultLimits, Scheduler: harnessagent.NewScheduler(4)}
 	state := &ceoState{runtime: runtime, log: func() *session.Log { return log }}
 	var out bytes.Buffer
 	say := state.talk(context.Background(), newFlowConsole(&out, false))

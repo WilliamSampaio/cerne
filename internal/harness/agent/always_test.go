@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/rolemodels"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/skills"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/teams"
 )
@@ -50,7 +51,7 @@ func TestAlwaysActiveSkillsReachTeamMembersThatWrite(t *testing.T) {
 	})
 	r.Always = []skills.Active{{Skill: skills.Skill{Name: "demo"}, Text: "LAZY"}}
 	team := teams.Team{Name: "build", Coordination: "script", Steps: []teams.Step{{Role: "assistant", Instruction: "write"}, {Role: "reviewer", Instruction: "judge"}}}
-	if _, err := r.RunTeam(t.Context(), team, teams.Task{Goal: "g", AcceptanceCriteria: []string{"one"}, Inputs: []string{}}, ""); err != nil {
+	if _, err := r.RunTeam(t.Context(), team, teams.Task{Goal: "g", AcceptanceCriteria: []string{"one"}, Inputs: []string{}}, rolemodels.Binding{}); err != nil {
 		t.Fatal(err)
 	}
 	if len(got) != 2 || !got["assistant"] || got["reviewer"] {

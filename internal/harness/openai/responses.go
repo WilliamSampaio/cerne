@@ -47,6 +47,9 @@ func (c *Client) Stream(ctx context.Context, r conn.Request, emit func(conn.Even
 		tools = append(tools, map[string]any{"type": "function", "name": tool.Name, "description": tool.Description, "parameters": schema})
 	}
 	body := map[string]any{"model": r.Model, "instructions": r.Instructions, "input": input, "tools": tools, "store": false, "stream": true}
+	if r.Effort != "" {
+		body["reasoning"] = map[string]string{"effort": r.Effort}
+	}
 	encoded, err := json.Marshal(body)
 	if err != nil {
 		return err

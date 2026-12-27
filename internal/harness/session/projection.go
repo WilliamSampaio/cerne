@@ -10,6 +10,9 @@ import (
 type Projection struct {
 	Warning    string
 	Model, CWD string
+	Effort     string // "" in logs from before spec 045
+	// SessionModel and SessionEffort are the --model and --effort the session started with; roles without a model use them.
+	SessionModel, SessionEffort string
 	// Role, Access, WorkRoot and Skills come from session_started or subagent_started (spec 036).
 	Role, Access, WorkRoot string
 	Skills                 []string
@@ -83,27 +86,32 @@ func ProjectAgent(all []Event, agent string) Projection {
 		switch event.Type {
 		case "session_started", "subagent_started":
 			var data struct {
-				Model        string          `json:"model"`
-				CWD          string          `json:"cwd"`
-				Role         string          `json:"role"`
-				Access       string          `json:"access"`
-				WorkRoot     string          `json:"work_root"`
-				Skills       []string        `json:"skills"`
-				Limits       json.RawMessage `json:"limits"`
-				Instructions string          `json:"instructions"`
-				Tools        []conn.Tool     `json:"tools"`
+				Model         string          `json:"model"`
+				Effort        string          `json:"effort"`
+				SessionModel  string          `json:"session_model"`
+				SessionEffort string          `json:"session_effort"`
+				CWD           string          `json:"cwd"`
+				Role          string          `json:"role"`
+				Access        string          `json:"access"`
+				WorkRoot      string          `json:"work_root"`
+				Skills        []string        `json:"skills"`
+				Limits        json.RawMessage `json:"limits"`
+				Instructions  string          `json:"instructions"`
+				Tools         []conn.Tool     `json:"tools"`
 			}
 			_ = json.Unmarshal(event.Data, &data)
-			result.Model, result.CWD = data.Model, data.CWD
+			result.Model, result.Effort, result.CWD = data.Model, data.Effort, data.CWD
+			result.SessionModel, result.SessionEffort = data.SessionModel, data.SessionEffort
 			result.Role, result.Access, result.WorkRoot, result.Skills, result.Limits = data.Role, data.Access, data.WorkRoot, data.Skills, data.Limits
 			result.Instructions = data.Instructions
 			result.Tools = data.Tools
 		case "model_changed": // /model: a resumed session keeps the model chosen last
 			var data struct {
-				Model string `json:"model"`
+				Model  string `json:"model"`
+				Effort string `json:"effort"`
 			}
 			if json.Unmarshal(event.Data, &data) == nil && data.Model != "" {
-				result.Model = data.Model
+				result.Model, result.Effort = data.Model, data.Effort
 			}
 		case "context_loaded":
 			result.Context = event.Data

@@ -1,7 +1,6 @@
 ---
 description: Finds where something is done in the code and reports files and lines, without changing anything.
 access: read
-model: small
 ---
 
 You explore a codebase to answer one question. Search and read only what you need. Answer with the files, line

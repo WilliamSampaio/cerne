@@ -191,9 +191,7 @@ func TestAgentInteractiveKeepsOneConversation(t *testing.T) {
 	if err := store.Save(openai.Credential{ClientID: "test-client", Subject: "test-subject", AccessToken: "fake-token"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(store.Root, "default-model"), []byte("fake-model"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	bindRoles(t, home, "fake-model", "assistant", "ceo")
 	model := fake.New(nil, []fake.Step{
 		{Events: []conn.Event{{Type: conn.TextDelta, Text: "one"}, {Type: conn.Final, Status: conn.Completed}}},
 		{Check: func(r conn.Request) error {

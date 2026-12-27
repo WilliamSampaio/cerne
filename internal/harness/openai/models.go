@@ -49,6 +49,8 @@ func (c *Client) Models(ctx context.Context) ([]conn.Model, error) {
 			Visibility    string `json:"visibility"`
 			ContextWindow int    `json:"context_window"`
 			ContextLength int    `json:"context_length"`
+			// Not confirmed on this endpoint (spec 045, plan), so any other shape counts as absent.
+			Levels json.RawMessage `json:"supported_reasoning_levels"`
 		} `json:"models"`
 	}
 	if err := json.NewDecoder(res.Body).Decode(&data); err != nil {
@@ -66,7 +68,31 @@ func (c *Client) Models(ctx context.Context) ([]conn.Model, error) {
 		if window == 0 {
 			window = 128000
 		}
-		models = append(models, conn.Model{Slug: model.Slug, ContextWindow: window})
+		models = append(models, conn.Model{Slug: model.Slug, ContextWindow: window, Efforts: efforts(model.Levels)})
 	}
 	return models, nil
+}
+
+// efforts reads the levels the listing gives; without them it offers the three the service was seen to accept.
+func efforts(raw json.RawMessage) []string {
+	known := []string{"low", "medium", "high"}
+	var levels []struct {
+		Effort string `json:"effort"`
+	}
+	if json.Unmarshal(raw, &levels) != nil || len(levels) == 0 {
+		return known
+	}
+	var offered []string
+	for _, name := range known {
+		for _, level := range levels {
+			if level.Effort == name {
+				offered = append(offered, name)
+				break
+			}
+		}
+	}
+	if offered == nil {
+		return known
+	}
+	return offered
 }

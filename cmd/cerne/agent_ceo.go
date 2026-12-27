@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
@@ -15,6 +17,7 @@ import (
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/flows"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/openai"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/rolemodels"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/session"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/teams"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/tui"
@@ -27,8 +30,9 @@ type ceoState struct {
 	catalog  ceo.Catalog
 	log      func() *session.Log
 	proposed bool
-	invalid  int        // composed flows refused in a row; the third falls back to generic (FR-005)
-	busy     sync.Mutex // one CEO turn beside a flow at a time
+	main     rolemodels.Binding // the main agent's model, for the CEO's turns beside a flow
+	invalid  int                // composed flows refused in a row; the third falls back to generic (FR-005)
+	busy     sync.Mutex         // one CEO turn beside a flow at a time
 }
 
 // pendingProposal is the last proposal without a decision.
@@ -231,36 +235,8 @@ func unapprovedEditor(run *agentRun, options agentOptions, p pendingProposal, ho
 	if run.runtime.Approve != nil || options.allow["edit_file"] {
 		return ""
 	}
-	var candidates []string
-	if p.Mode == "team" {
-		candidates = []string{p.Proposal.Team}
-		if p.Team != nil {
-			candidates = []string{p.Team.Name}
-		}
-	} else if p.Flow != nil {
-		saved, _ := flows.ReadBindings(agentBindingsPath(home))
-		if saved == nil {
-			saved = map[string]string{}
-		}
-		for k, v := range p.Proposal.Bindings {
-			saved[k] = v
-		}
-		resolution := flows.Resolve(*p.Flow, run.runtime.Teams, saved)
-		for _, team := range resolution.Teams {
-			candidates = append(candidates, team)
-		}
-		for _, choices := range resolution.Choices {
-			candidates = append(candidates, choices...)
-		}
-	}
-	for _, name := range candidates {
-		team, ok := run.runtime.Teams.Find(name)
-		if p.Team != nil && name == p.Team.Name {
-			team, ok = *p.Team, true
-		}
-		if !ok {
-			continue
-		}
+	teamList, choices := proposalTeams(run, p, home)
+	for _, team := range append(teamList, choices...) {
 		for _, member := range team.Members() {
 			if role, found := run.runtime.Roles.Find(member); found && role.Access == "write" {
 				return member
@@ -268,6 +244,50 @@ func unapprovedEditor(run *agentRun, options agentOptions, p pendingProposal, ho
 		}
 	}
 	return ""
+}
+
+// proposalTeams are the teams the approved work runs, and the ones the person would still choose among.
+func proposalTeams(run *agentRun, p pendingProposal, home string) (settled, choices []teams.Team) {
+	if p.Mode == "team" {
+		if p.Team != nil {
+			return []teams.Team{*p.Team}, nil
+		}
+		return findTeams(run.runtime.Teams, []string{p.Proposal.Team}), nil
+	}
+	if p.Flow == nil {
+		return nil, nil
+	}
+	saved, _ := flows.ReadBindings(agentBindingsPath(home))
+	if saved == nil {
+		saved = map[string]string{}
+	}
+	for k, v := range p.Proposal.Bindings {
+		saved[k] = v
+	}
+	resolution := flows.Resolve(*p.Flow, run.runtime.Teams, saved)
+	for _, names := range resolution.Choices {
+		choices = append(choices, findTeams(run.runtime.Teams, names)...)
+	}
+	return findTeams(run.runtime.Teams, slices.Sorted(maps.Values(resolution.Teams))), choices
+}
+
+func findTeams(set teams.Set, names []string) []teams.Team {
+	var out []teams.Team
+	for _, name := range names {
+		if team, ok := set.Find(name); ok {
+			out = append(out, team)
+		}
+	}
+	return out
+}
+
+// teamRoles are the roles the teams run.
+func teamRoles(list []teams.Team) []string {
+	var names []string
+	for _, team := range list {
+		names = append(names, team.Members()...)
+	}
+	return names
 }
 
 // proposalText is the screen of contracts/cli.md.
@@ -380,6 +400,17 @@ func settleProposal(ctx context.Context, run *agentRun, home string, options age
 		if editor := unapprovedEditor(run, options, p, home); editor != "" {
 			newCommandOutput(stdout, stderr, outputOptions{JSON: options.json}).Error("agent-approval-unavailable", "error: the approved work has "+editor+", which edits files, and without a terminal nobody can approve its edits", "run it in a terminal, or add --allow edit (and --allow shell to run tests)")
 			return 2, "", true // the proposal stays pending
+		}
+		teamList, _ := proposalTeams(run, p, home)
+		if err := run.runtime.RequireModels(ctx, teamRoles(teamList)...); err != nil {
+			errorCode := harnessagent.ErrorCode(err)
+			code, hint := agentFailureExit(errorCode, err)
+			newCommandOutput(stdout, stderr, outputOptions{JSON: options.json}).Error(errorCode, "error: "+errorCode+": "+safeAgentError(err), hint)
+			if ask != nil {
+				fmt.Fprintln(stderr, "The proposal was not started.")
+				code = 0 // the conversation goes on
+			}
+			return code, "", true // the proposal stays pending
 		}
 	}
 	if !record(choice, text, source) {

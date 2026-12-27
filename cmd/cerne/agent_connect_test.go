@@ -15,7 +15,6 @@ import (
 
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/chat"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn"
-	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn/fake"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/openai"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/providers"
 )
@@ -148,44 +147,5 @@ func TestAgentCustomProviderRunsATurnWithoutChatGPT(t *testing.T) {
 	}
 	if _, ok, _ := providers.NewStore(home).Find("meu"); ok {
 		t.Fatal("custom provider kept")
-	}
-}
-
-func TestAgentClassOnAnotherProvider(t *testing.T) {
-	var models []string
-	record := func(r conn.Request) error { models = append(models, r.Model); return nil }
-	home := classesTestSetup(t, []fake.Step{
-		{Check: record, Events: []conn.Event{{Type: conn.ToolCallDone, CallID: "d1", Name: "delegate", Arguments: json.RawMessage(`{"role":"explorer","task":"look"}`)}, {Type: conn.Final, Status: conn.Completed, Usage: conn.Usage{InputTokens: 10, OutputTokens: 1}}}},
-		{Check: record, Events: []conn.Event{{Type: conn.TextDelta, Text: "done"}, {Type: conn.Final, Status: conn.Completed, Usage: conn.Usage{InputTokens: 20, OutputTokens: 2}}}},
-	})
-	for _, name := range []string{"NVIDIA_API_KEY", "ANTHROPIC_API_KEY"} {
-		t.Setenv(name, "")
-	}
-	nvidia := fake.New([]conn.Model{{Slug: "nemo"}}, []fake.Step{{Check: record, Events: []conn.Event{{Type: conn.TextDelta, Text: "found"}, {Type: conn.Final, Status: conn.Completed, Usage: conn.Usage{InputTokens: 100, OutputTokens: 10}}}}})
-	old := agentProviderConnection
-	t.Cleanup(func() { agentProviderConnection = old })
-	agentProviderConnection = func(providers.Provider, string) (conn.Connection, error) { return nvidia, nil }
-	store := openai.NewStore(home)
-	if err := store.SetClass("default", "mid"); err != nil {
-		t.Fatal(err)
-	}
-	if err := store.SetClass("small", "nvidia:nemo"); err != nil {
-		t.Fatal(err)
-	}
-	// Not connected: the class falls back to the default with a warning.
-	var stdout, stderr bytes.Buffer
-	if code := runAgent([]string{"models"}, &stdout, &stderr, localizer{}, home); code != 0 || strings.Contains(stdout.String(), "  nvidia:") || strings.Contains(stdout.String(), "nvidia ·") {
-		t.Fatalf("%d %s", code, stdout.String())
-	}
-	if err := providers.NewStore(home).SaveKey("nvidia", "k"); err != nil {
-		t.Fatal(err)
-	}
-	stdout.Reset()
-	stderr.Reset()
-	if code := runAgent([]string{"--prompt", "go", "--role", "reviewer", "--json"}, &stdout, &stderr, localizer{}, home); code != 0 {
-		t.Fatalf("code=%d stderr=%s", code, stderr.String())
-	}
-	if strings.Join(models, ",") != "mid,nemo,mid" || !strings.Contains(stdout.String(), `"input_tokens":130`) {
-		t.Fatalf("models=%v stdout=%s", models, stdout.String())
 	}
 }

@@ -12,6 +12,7 @@ import (
 
 	harnessagent "github.com/WilliamSampaio/cerne-cli/internal/harness/agent"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/openai"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/rolemodels"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/roles"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/session"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/teams"
@@ -73,7 +74,7 @@ func runAgentTeams(args []string, stdout, stderr io.Writer, home string) int {
 // runAgentTeam runs --team and reports the delivery (spec 037, contracts/cli.md).
 func runAgentTeam(ctx context.Context, run *agentRun, options agentOptions, stdout, stderr io.Writer) int {
 	task := teams.Task{Goal: options.prompt, AcceptanceCriteria: nonEmpty(options.criteria), Inputs: nonEmpty(options.inputs)}
-	result, err := run.runtime.RunTeam(ctx, run.team, task, options.model)
+	result, err := run.runtime.RunTeam(ctx, run.team, task, rolemodels.Binding{Model: options.model, Effort: options.effort})
 	if err != nil && ctx.Err() == nil {
 		errorCode, code, hint := harnessagent.ErrorCode(err), 1, ""
 		if errors.Is(err, harnessagent.ErrTeamRoleUnknown) {

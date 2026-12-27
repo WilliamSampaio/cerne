@@ -8,11 +8,11 @@ import (
 
 func TestParseAcceptsInlineAndBlockLists(t *testing.T) {
 	for _, header := range []string{"skills: [code-review, \"go-test\"]", "skills:\n  - code-review\n  - go-test"} {
-		role, err := Parse("reviewer", []byte("---\ndescription: Reviews a change.\naccess: run\nmodel: large\n"+header+"\n---\n\nCheck each criterion.\n"))
+		role, err := Parse("reviewer", []byte("---\ndescription: Reviews a change.\naccess: run\n"+header+"\n---\n\nCheck each criterion.\n"))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if role.Access != "run" || role.Model != "large" || strings.Join(role.Skills, ",") != "code-review,go-test" || role.Instructions != "Check each criterion." {
+		if role.Access != "run" || strings.Join(role.Skills, ",") != "code-review,go-test" || role.Instructions != "Check each criterion." {
 			t.Fatalf("%+v", role)
 		}
 	}
@@ -20,7 +20,7 @@ func TestParseAcceptsInlineAndBlockLists(t *testing.T) {
 
 func TestParseDefaults(t *testing.T) {
 	role, err := Parse("x", []byte("---\ndescription: 'Quoted.'\n---\nBody"))
-	if err != nil || role.Access != "read" || role.Model != "default" || role.Description != "Quoted." || role.Skills == nil {
+	if err != nil || role.Access != "read" || role.Description != "Quoted." || role.Skills == nil {
 		t.Fatalf("%+v %v", role, err)
 	}
 }
@@ -49,7 +49,7 @@ func TestParseRejectsEachInvalidCase(t *testing.T) {
 		{"x", "---\ndescription: d\naccess: run\nweb: true\n---\nbody", "role-web-invalid"},
 		{"x", "---\ndescription: " + strings.Repeat("d", 301) + "\n---\nbody", "role-header-invalid"},
 		{"x", "---\ndescription: d\naccess: admin\n---\nbody", "role-access-invalid"},
-		{"x", "---\ndescription: d\nmodel: huge\n---\nbody", "role-model-invalid"},
+		{"x", "---\ndescription: d\nmodel: small\n---\nbody", "role-model-invalid"},
 		{"x", "---\ndescription: d\nskills: code-review\n---\nbody", "role-skills-invalid"},
 		{"x", "---\ndescription: d\nskills: [Bad Skill]\n---\nbody", "role-skills-invalid"},
 		{"x", "---\ndescription: d\n---\n  \n", "role-body-empty"},

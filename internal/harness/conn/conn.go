@@ -10,6 +10,8 @@ import (
 type Model struct {
 	Slug          string `json:"slug"`
 	ContextWindow int    `json:"context_window,omitempty"`
+	// Efforts are the effort levels the model is known to take: some of low, medium and high; empty when unknown.
+	Efforts []string `json:"efforts,omitempty"`
 }
 type ItemType string
 
@@ -39,7 +41,7 @@ type Tool struct {
 }
 type Request struct {
 	Model        string
-	Class        string // the role's model class (small, default, large); Anthropic sets effort from it
+	Effort       string // low, medium or high; empty sends none, and the provider's default applies
 	Instructions string
 	Tools        []Tool
 	Items        []Item

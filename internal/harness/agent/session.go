@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/rolemodels"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/session"
 )
 
@@ -80,6 +81,8 @@ func ErrorCode(err error) string {
 		return "agent-session-write-failed"
 	case errors.Is(err, ErrStreamInterrupted):
 		return "agent-stream-interrupted"
+	case errors.As(err, new(*rolemodels.NoModelError)):
+		return "agent-role-without-model"
 	default:
 		return "agent-model-failed"
 	}

@@ -233,7 +233,7 @@ func (s *ceoState) consult(stderr io.Writer, quiet bool) func(context.Context, b
 			if quiet {
 				return board.Decision{}, false
 			}
-			loop := s.runtime.PrepareWith(harnessagent.Agent{ID: "ceo", Role: role.Name, Access: "read"}, role, s.runtime.Model(role.Model), &harnessagent.ExtraTools{})
+			loop := s.runtime.PrepareWith(harnessagent.Agent{ID: "ceo", Role: role.Name, Access: "read"}, role, s.main, &harnessagent.ExtraTools{})
 			loop.Turn = 1
 			if result, err := loop.Run(ctx, recommendPrompt(b)+s.language()); err == nil && strings.TrimSpace(result.Text) != "" {
 				fmt.Fprintln(stderr, "ceo   "+strings.TrimSpace(result.Text))
@@ -250,7 +250,7 @@ func (s *ceoState) consult(stderr io.Writer, quiet bool) func(context.Context, b
 				decided = &decision
 				return "Decision " + id + " recorded; the flow goes on.", nil
 			}}
-		loop := s.runtime.PrepareWith(harnessagent.Agent{ID: "ceo", Role: role.Name, Access: "read"}, role, s.runtime.Model(role.Model), extra)
+		loop := s.runtime.PrepareWith(harnessagent.Agent{ID: "ceo", Role: role.Name, Access: "read"}, role, s.main, extra)
 		loop.Turn = 1
 		result, err := loop.Run(ctx, pausePrompt(b))
 		if decided != nil {
@@ -271,7 +271,7 @@ func (s *ceoState) summarize(ctx context.Context, b board.Board, status string) 
 	}
 	s.busy.Lock()
 	defer s.busy.Unlock()
-	loop := s.runtime.PrepareWith(harnessagent.Agent{ID: "ceo", Role: role.Name, Access: "read"}, role, s.runtime.Model(role.Model), &harnessagent.ExtraTools{})
+	loop := s.runtime.PrepareWith(harnessagent.Agent{ID: "ceo", Role: role.Name, Access: "read"}, role, s.main, &harnessagent.ExtraTools{})
 	loop.Turn = 1
 	result, err := loop.Run(ctx, summaryPrompt(b, status)+s.language())
 	if err != nil {
@@ -409,7 +409,7 @@ func (s *ceoState) talk(ctx context.Context, console *flowConsole) func(string) 
 		extra := &harnessagent.ExtraTools{Tools: []conn.Tool{ceo.AmendDefinition}, Execute: func(ctx context.Context, _ string, arguments []byte) (string, error) {
 			return s.amend(ctx, console, arguments)
 		}}
-		loop := s.runtime.PrepareWith(harnessagent.Agent{ID: "ceo", Role: role.Name, Access: "read"}, role, s.runtime.Model(role.Model), extra)
+		loop := s.runtime.PrepareWith(harnessagent.Agent{ID: "ceo", Role: role.Name, Access: "read"}, role, s.main, extra)
 		loop.Turn, loop.Skill = 1, skill
 		result, err := loop.Run(ctx, talkPrompt(board.Project(events), line))
 		if text := strings.TrimSpace(result.Text); err == nil && text != "" {

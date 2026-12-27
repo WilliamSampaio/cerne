@@ -94,14 +94,14 @@ func TestStreamRoundTripKeepsHistoryAppendOnly(t *testing.T) {
 	}}
 	c := api.client(t)
 	listed, err := c.Models(t.Context())
-	if err != nil || len(listed) != 1 || listed[0].ContextWindow != 1000000 {
+	if err != nil || len(listed) != 1 || listed[0].ContextWindow != 1000000 || len(listed[0].Efforts) != 3 {
 		var ce *conn.Error
 		_ = errors.As(err, &ce)
 		t.Fatalf("%#v %v %v", listed, err, ce.Cause)
 	}
 	tools := []conn.Tool{{Name: "read_file", Description: "read", Schema: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"}},"required":["path"]}`)}}
 	items := []conn.Item{{Type: conn.UserText, Text: "go"}}
-	first, err := run(t, c, conn.Request{Model: "claude-x", Class: "small", Instructions: "sys", Tools: tools, Items: items})
+	first, err := run(t, c, conn.Request{Model: "claude-x", Effort: "low", Instructions: "sys", Tools: tools, Items: items})
 	if err != nil {
 		t.Fatal(err)
 	}

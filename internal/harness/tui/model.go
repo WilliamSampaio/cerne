@@ -28,14 +28,34 @@ type Options struct {
 // Command is a slash command or a skill: Name with its "/" or "$", Args when it takes some (the menu then completes it with a space).
 type Command struct{ Name, Args, Description string }
 
-// Option is one numbered answer to a question: Key is what the command receives, as if typed.
-type Option struct{ Key, Label string }
+// Option is one numbered answer to a question: Key is what the command receives, as if typed. A Header only names
+// the options under it.
+type Option struct {
+	Key, Label string
+	Header     bool
+}
 
 // Choice is a question with numbered answers (contracts/screen.md, Perguntas). Without options the question takes
-// a typed line.
+// a typed line. With more than nine options the list scrolls and typing filters it.
 type Choice struct {
 	Title   string
 	Options []Option
+	Multi   bool // space marks options; the answer is the marked keys, joined by commas
+	Cancel  bool // Esc answers "" instead of interrupting the work
+}
+
+// maxNumbered is how many options have a number key.
+const maxNumbered = 9
+
+// filters tells whether typing filters the options, because they are too many for the number keys.
+func (c Choice) filters() bool {
+	count := 0
+	for _, option := range c.Options {
+		if !option.Header {
+			count++
+		}
+	}
+	return count > maxNumbered
 }
 
 // Screen runs the terminal view. Every method may be called from any goroutine.
@@ -173,8 +193,10 @@ type model struct {
 	send          func(string)
 	state         State
 	asks          []askMsg
-	selected      int // the highlighted option of the open question
-	menu          int // the highlighted command of the slash menu
+	selected      int             // the highlighted option of the open question, among the visible ones
+	filter        string          // what is typed to filter the open question's options
+	marked        map[string]bool // the keys marked in the open question, when it takes many
+	menu          int             // the highlighted command of the slash menu
 	width, height int
 	input         textarea.Model
 	board         []string
@@ -237,7 +259,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case askMsg:
 		m.asks = append(m.asks, msg)
 		if len(m.asks) == 1 {
-			m.selected = 0
+			m.openQuestion()
 			m.input.Reset()
 		}
 	case askDoneMsg:
@@ -245,7 +267,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if ask.reply == msg.reply {
 				m.asks = append(m.asks[:i:i], m.asks[i+1:]...)
 				if i == 0 {
-					m.selected = 0
+					m.openQuestion()
 				}
 				break
 			}
@@ -279,6 +301,10 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // key handles the keys of the view; false leaves the key to the input.
 func (m *model) key(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 	key := msg.String()
+	if key == "esc" && len(m.asks) > 0 && m.asks[0].choice.Cancel {
+		m.answer("")
+		return nil, true
+	}
 	if key == "ctrl+c" || key == "esc" && (len(m.asks) > 0 || m.working()) {
 		if m.options.Interrupt != nil {
 			m.options.Interrupt() // the command cancels the turn and refuses the open question
@@ -286,19 +312,7 @@ func (m *model) key(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 		return nil, true
 	}
 	if len(m.asks) > 0 && len(m.asks[0].choice.Options) > 0 {
-		options := m.asks[0].choice.Options
-		switch key {
-		case "up", "k":
-			m.selected = (m.selected + len(options) - 1) % len(options)
-		case "down", "j", "tab":
-			m.selected = (m.selected + 1) % len(options)
-		case "enter":
-			m.answer(options[m.selected].Key)
-		default:
-			if n, err := strconv.Atoi(key); err == nil && n >= 1 && n <= len(options) {
-				m.answer(options[n-1].Key)
-			}
-		}
+		m.optionKey(key, msg.Text)
 		return nil, true // a question with options takes no typing
 	}
 	if items := m.menuItems(); len(items) > 0 {
@@ -369,7 +383,105 @@ func (m model) menuItems() []Command {
 
 func (m *model) answer(text string) {
 	m.asks[0].reply <- text // buffered; while a question is open nothing goes to the conversation
-	m.asks, m.selected = m.asks[1:], 0
+	m.asks = m.asks[1:]
+	m.openQuestion()
+}
+
+// openQuestion starts the first waiting question with nothing typed or marked.
+func (m *model) openQuestion() {
+	m.selected, m.filter, m.marked = -1, "", map[string]bool{}
+	m.move(1)
+}
+
+// visible are the open question's options that match the filter, with the headers that still have some.
+func (m model) visible() []Option {
+	if len(m.asks) == 0 {
+		return nil
+	}
+	options, filter := m.asks[0].choice.Options, strings.ToLower(m.filter)
+	if filter == "" {
+		return options
+	}
+	var out []Option
+	var header *Option
+	for _, option := range options {
+		if option.Header {
+			header = &option
+			continue
+		}
+		if !strings.Contains(strings.ToLower(option.Label), filter) {
+			continue
+		}
+		if header != nil {
+			out, header = append(out, *header), nil
+		}
+		out = append(out, option)
+	}
+	return out
+}
+
+// move highlights the next option up or down, past the headers.
+func (m *model) move(step int) {
+	options := m.visible()
+	for range options {
+		m.selected = (m.selected + step + len(options)) % len(options)
+		if !options[m.selected].Header {
+			return
+		}
+	}
+}
+
+// optionKey handles a key while a question with options is open.
+func (m *model) optionKey(key, text string) {
+	choice, options := m.asks[0].choice, m.visible()
+	pick := func(option Option) {
+		if !choice.Multi {
+			m.answer(option.Key)
+			return
+		}
+		m.marked[option.Key] = !m.marked[option.Key]
+	}
+	switch {
+	case key == "up" || key == "k" && !choice.filters():
+		m.move(-1)
+	case key == "down" || key == "tab" || key == "j" && !choice.filters():
+		m.move(1)
+	case key == "enter" && len(options) > 0:
+		var keys []string
+		for _, option := range choice.Options {
+			if m.marked[option.Key] {
+				keys = append(keys, option.Key)
+			}
+		}
+		if len(keys) == 0 {
+			keys = []string{options[m.selected].Key}
+		}
+		m.answer(strings.Join(keys, ","))
+	case key == "space" && choice.Multi && len(options) > 0:
+		pick(options[m.selected])
+	case choice.filters():
+		if key == "backspace" && m.filter != "" {
+			runes := []rune(m.filter)
+			text = string(runes[:len(runes)-1])
+		} else if text != "" {
+			text = m.filter + text
+		} else {
+			return
+		}
+		m.filter, m.selected = text, -1
+		m.move(1)
+	default:
+		n, err := strconv.Atoi(key)
+		for _, option := range options {
+			if option.Header {
+				continue
+			}
+			if n--; err == nil && n == 0 {
+				pick(option)
+				return
+			}
+		}
+	}
 }
 
 func (m model) working() bool { return m.state.Activity() != "" }

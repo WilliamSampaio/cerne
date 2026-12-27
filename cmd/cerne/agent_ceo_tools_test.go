@@ -17,6 +17,7 @@ import (
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn/fake"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/flows"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/rolemodels"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/roles"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/session"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/teams"
@@ -237,7 +238,7 @@ func TestCEOAmendsTheRunningFlowWhenThePersonApproves(t *testing.T) {
 		return []conn.Event{{Type: conn.TextDelta, Text: "Added the docs step."}, {Type: conn.Final, Status: conn.Completed}}, nil
 	})
 	runtime := &harnessagent.Runtime{Connection: model, Log: log, Root: t.TempDir(), Roles: roles.Load("", ""), Teams: teams.Set{Teams: []teams.Team{{Name: "writer", Capabilities: []string{"docs"}}}},
-		Model: func(string) string { return "m" }, Limits: harnessagent.DefaultLimits, Scheduler: harnessagent.NewScheduler(4)}
+		Model: func(string) (rolemodels.Binding, error) { return rolemodels.Binding{Model: "m"}, nil }, Limits: harnessagent.DefaultLimits, Scheduler: harnessagent.NewScheduler(4)}
 	state := &ceoState{runtime: runtime, log: func() *session.Log { return log }}
 	var out bytes.Buffer
 	console := newFlowConsole(&out, false)

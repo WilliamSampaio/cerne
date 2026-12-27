@@ -7,6 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // spinner turns while there is work (plan decision 9).
@@ -94,16 +95,22 @@ func (m model) questionBox() string {
 		title = strings.Join(lines[:keep], "\n") + styleMuted.Render(fmt.Sprintf("\n… %d more lines", len(lines)-keep))
 	}
 	body := []string{title, ""}
-	footer := "Type the answer and press Enter · Esc refuses"
-	if options := ask.choice.Options; len(options) > 0 {
-		for i, option := range options {
-			text := fmt.Sprintf("  %d. %s", i+1, option.Label)
-			if i == m.selected {
-				text = styleWarn.Bold(true).Render(fmt.Sprintf("❯ %d. %s", i+1, option.Label))
-			}
-			body = append(body, text)
+	footer := "Type the answer and press Enter"
+	if len(ask.choice.Options) > 0 {
+		body = append(body, m.optionLines()...)
+		footer = "↑/↓ or a number, then Enter"
+		if ask.choice.filters() {
+			footer = "↑/↓, or type to filter, then Enter"
+			body[1] = "Filter: " + m.filter
 		}
-		footer = "↑/↓ or a number, then Enter · Esc refuses"
+		if ask.choice.Multi {
+			footer = "Space marks · " + footer
+		}
+	}
+	if ask.choice.Cancel {
+		footer += " · Esc cancels"
+	} else {
+		footer += " · Esc refuses"
 	}
 	if waiting := len(m.asks) - 1; waiting > 0 {
 		footer += fmt.Sprintf(" · +%d waiting", waiting)
@@ -111,6 +118,45 @@ func (m model) questionBox() string {
 	body = append(body, "", styleMuted.Render(footer))
 	box := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(styleWarn.GetForeground()).Padding(0, 1).Width(m.width)
 	return box.Render(strings.Join(body, "\n"))
+}
+
+// optionLines are the open question's options, scrolled to keep the highlighted one in the window.
+func (m model) optionLines() []string {
+	choice, options := m.asks[0].choice, m.visible()
+	if len(options) == 0 {
+		return []string{styleMuted.Render("  nothing matches")}
+	}
+	var lines []string
+	number := 0
+	for i, option := range options {
+		if option.Header {
+			lines = append(lines, styleBold.Render(option.Label))
+			continue
+		}
+		number++
+		text := option.Label
+		if !choice.filters() {
+			text = fmt.Sprintf("%d. %s", number, text)
+		}
+		if choice.Multi && m.marked[option.Key] {
+			text = "[x] " + text
+		} else if choice.Multi {
+			text = "[ ] " + text
+		}
+		text = ansi.Truncate(text, max(m.width-6, 1), "…") // the border, its padding and the mark
+		if i == m.selected {
+			text = styleWarn.Bold(true).Render("❯ " + text)
+		} else {
+			text = "  " + text
+		}
+		lines = append(lines, text)
+	}
+	if !choice.filters() {
+		return lines
+	}
+	rows := max(m.height-14, 3)
+	first := max(min(m.selected-rows/2, len(lines)-rows), 0)
+	return lines[first:min(first+rows, len(lines))]
 }
 
 // menuLines lists the commands that match what is typed after "/" or "$" (contracts/screen.md, Teclas).

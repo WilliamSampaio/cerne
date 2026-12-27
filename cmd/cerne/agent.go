@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -21,6 +20,7 @@ import (
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/chat"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/openai"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/rolemodels"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/roles"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/session"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/skills"
@@ -47,12 +47,12 @@ Usage:
   cerne agent logout
   cerne agent connect NAME [--base-url URL]
   cerne agent disconnect NAME
-  cerne agent models [--set [PROVIDER:]SLUG [--class small|default|large]] [--json]
+  cerne agent models [--set [PROVIDER:]SLUG --role NAME [--effort low|medium|high|default]] [--json]
   cerne agent sessions [--limit N] [--cursor TOKEN] [--json]
   cerne agent roles [--json]
   cerne agent skills [--always NAME | --never NAME] [--json]
   cerne agent teams [--json]
-  cerne agent [--prompt TEXT] [--resume ID] [--model SLUG] [--role NAME] [--budget N] [--plain] [--json]
+  cerne agent [--prompt TEXT] [--resume ID] [--model SLUG [--effort LEVEL]] [--role NAME] [--budget N] [--plain] [--json]
   cerne agent --resume ID --approve-plan [--json]
               [--max-depth N] [--max-agents N] [--subagent-timeout DURATION] [--max-steps N]
   cerne agent --team NAME --prompt GOAL [--criteria TEXT]... [--input TEXT]... [--json]
@@ -65,6 +65,8 @@ Without --role, --team or --flow you talk with the CEO: it answers, or proposes 
 the session (exit 2); approve it with --resume ID --approve-plan. --role assistant keeps the single agent.
 In a terminal cerne agent opens the terminal view (input and status at the bottom); --plain keeps the line-by-line text.
 Roles come from .cerne/roles, ~/.cerne/agent/roles or the built-in ones (cerne agent roles lists them).
+Each role uses the model and effort you choose for it, in /agents or with models --set SLUG --role NAME; a role
+without one does not run. --model, with its --effort, serves the main role and the roles without a choice.
 Skills come from .agents/skills, ~/.agents/skills or the built-in ponytail; $NAME in a message sends one. --always
 puts one in the instructions of every agent that writes, in all projects; --never takes it out.
 Teams come from .cerne/teams, ~/.cerne/agent/teams or the built-in explore, plan, implement-review, review
@@ -87,12 +89,12 @@ Uso:
   cerne agent logout
   cerne agent connect NOME [--base-url URL]
   cerne agent disconnect NOME
-  cerne agent models [--set [PROVEDOR:]SLUG [--class small|default|large]] [--json]
+  cerne agent models [--set [PROVEDOR:]SLUG --role NOME [--effort low|medium|high|default]] [--json]
   cerne agent sessions [--limit N] [--cursor TOKEN] [--json]
   cerne agent roles [--json]
   cerne agent skills [--always NOME | --never NOME] [--json]
   cerne agent teams [--json]
-  cerne agent [--prompt TEXTO] [--resume ID] [--model SLUG] [--role NOME] [--budget N] [--plain] [--json]
+  cerne agent [--prompt TEXTO] [--resume ID] [--model SLUG [--effort NÍVEL]] [--role NOME] [--budget N] [--plain] [--json]
   cerne agent --resume ID --approve-plan [--json]
               [--max-depth N] [--max-agents N] [--subagent-timeout DURAÇÃO] [--max-steps N]
   cerne agent --team NOME --prompt OBJETIVO [--criteria TEXTO]... [--input TEXTO]... [--json]
@@ -105,6 +107,8 @@ Sem --role, --team ou --flow você conversa com o CEO: ele responde, ou propõe 
 (código 2); aprove com --resume ID --approve-plan. --role assistant mantém o agente único.
 Num terminal, cerne agent abre a tela do terminal (entrada e status embaixo); --plain mantém o texto linha a linha.
 Papéis vêm de .cerne/roles, ~/.cerne/agent/roles ou dos embutidos (cerne agent roles lista todos).
+Cada papel usa o modelo e o effort que você escolhe, em /agents ou com models --set SLUG --role NOME; sem escolha, o
+papel não roda. --model, com seu --effort, vale para o papel principal e para os papéis sem escolha.
 Skills vêm de .agents/skills, ~/.agents/skills ou da ponytail embutida; $NOME numa mensagem envia uma. --always
 põe uma nas instruções de todo agente que escreve, em todos os projetos; --never a tira.
 Equipes vêm de .cerne/teams, ~/.cerne/agent/teams ou das embutidas explore, plan, implement-review, review
@@ -217,141 +221,6 @@ func runAgentLogout(args []string, stdout, stderr io.Writer, home string) int {
 	return 0
 }
 
-func runAgentModels(args []string, stdout, stderr io.Writer, home string) int {
-	jsonOutput, modelSet, class := false, "", "default"
-	for i := 0; i < len(args); i++ {
-		switch args[i] {
-		case "--json":
-			jsonOutput = true
-		case "--set", "--class":
-			if i+1 >= len(args) || args[i+1] == "" {
-				fmt.Fprintln(stderr, "error:", args[i], "needs a value")
-				return 2
-			}
-			if args[i] == "--set" {
-				modelSet = args[i+1]
-			} else {
-				class = args[i+1]
-			}
-			i++
-		default:
-			fmt.Fprintln(stderr, "error: unknown agent models option", args[i])
-			return 2
-		}
-	}
-	if !slices.Contains(openai.ModelClasses, class) {
-		fmt.Fprintln(stderr, "error: --class must be small, default or large")
-		return 2
-	}
-	if class != "default" && modelSet == "" {
-		fmt.Fprintln(stderr, "error: --class needs --set")
-		return 2
-	}
-	store := openai.NewStore(home)
-	client, chatgptErr, err := agentRouter(context.Background(), home)
-	if err != nil {
-		fmt.Fprintln(stderr, "error:", err)
-		return 1
-	}
-	if client.Default == nil && len(client.Providers) == 0 {
-		fmt.Fprintln(stderr, agentNotConnected("", chatgptErr))
-		return 4
-	}
-	models, _ := client.Models(context.Background())
-	var warnings []string
-	for _, name := range slices.Sorted(maps.Keys(client.Failed)) {
-		warnings = append(warnings, "provider "+name+": "+harnessagent.ErrorCode(client.Failed[name])+": "+safeAgentError(client.Failed[name]))
-	}
-	if len(models) == 0 && len(warnings) > 0 {
-		fmt.Fprintln(stderr, "error:", strings.Join(warnings, "; "))
-		return 4
-	}
-	if !jsonOutput {
-		for _, warning := range warnings {
-			fmt.Fprintln(stderr, "warning:", warning)
-		}
-	}
-	if modelSet != "" {
-		if !slices.ContainsFunc(models, func(model conn.Model) bool { return model.Slug == modelSet }) {
-			fmt.Fprintln(stderr, "error: model unavailable")
-			return 3
-		}
-		if err := store.SetClass(class, modelSet); err != nil {
-			fmt.Fprintln(stderr, "error:", err)
-			return 1
-		}
-	}
-	classes := store.Classes()
-	if jsonOutput {
-		bound := map[string]any{}
-		for name, slug := range classes {
-			bound[name] = nil
-			if slug != "" {
-				bound[name] = slug
-			}
-		}
-		_ = json.NewEncoder(stdout).Encode(map[string]any{"schema_version": 1, "default": classes["default"], "classes": bound, "models": models, "warnings": nonNilStrings(warnings)})
-		return 0
-	}
-	printModels(stdout, models, classes, modelColor(stdout))
-	return 0
-}
-
-// modelColor colors the list on the screen, which fits colors to the terminal itself, and on a terminal that allows them.
-func modelColor(w io.Writer) bool {
-	if _, ok := w.(*tui.Screen); ok {
-		return true
-	}
-	return outputColorEnabled(outputOptions{Color: true}, w)
-}
-
-// printModels lists the models grouped by provider, in the order the connections list them, with the classes on top.
-func printModels(w io.Writer, models []conn.Model, classes map[string]string, color bool) {
-	paint := func(code, text string) string {
-		if !color {
-			return text
-		}
-		return "\x1b[" + code + "m" + text + "\x1b[0m"
-	}
-	var bound []string
-	for _, name := range openai.ModelClasses {
-		if slug := classes[name]; slug != "" {
-			bound = append(bound, paint("32", name)+" "+slug)
-		}
-	}
-	if len(bound) > 0 {
-		fmt.Fprintln(w, paint("1", "Classes")+"  "+strings.Join(bound, " · "))
-	}
-	var order []string
-	groups := map[string][]conn.Model{}
-	for _, model := range models {
-		provider := conn.ProviderOf(model.Slug)
-		if provider == "openai" {
-			provider = "chatgpt"
-		}
-		if _, seen := groups[provider]; !seen {
-			order = append(order, provider)
-		}
-		groups[provider] = append(groups[provider], model)
-	}
-	for _, provider := range order {
-		fmt.Fprintf(w, "%s %s\n", paint("1;36", provider), paint("2", fmt.Sprintf("· %d models", len(groups[provider]))))
-		for _, model := range groups[provider] {
-			var tags []string
-			for _, name := range openai.ModelClasses {
-				if classes[name] == model.Slug {
-					tags = append(tags, name)
-				}
-			}
-			if len(tags) > 0 {
-				fmt.Fprintf(w, "  %s  %s\n", model.Slug, paint("32", strings.Join(tags, ", ")))
-			} else {
-				fmt.Fprintf(w, "  %s\n", model.Slug)
-			}
-		}
-	}
-}
-
 func runAgentPrompt(args []string, stdout, stderr io.Writer, home string) int {
 	options, code := parseAgentOptions(args, stderr)
 	if code != 0 {
@@ -369,7 +238,7 @@ func runAgentPrompt(args []string, stdout, stderr io.Writer, home string) int {
 		fmt.Fprintln(stderr, "error: --prompt is required without a terminal")
 		return 2
 	}
-	run, code := openAgentSession(home, options, stdout, stderr, nil)
+	run, code := openAgentSession(context.Background(), home, options, stdout, stderr, nil, nil)
 	if code != 0 {
 		return code
 	}
@@ -412,6 +281,9 @@ func runAgentPrompt(args []string, stdout, stderr io.Writer, home string) int {
 
 type agentOptions struct {
 	prompt, model, resumeID, repo, role string
+	effort                              string             // of --model; empty is default
+	main                                rolemodels.Binding // chosen with /model before the session, for the main role only
+	needs                               []string           // roles a flow will use: they need a model before the session opens
 	team, flow                          string
 	criteria, inputs, approve           []string
 	budget                              int
@@ -457,7 +329,7 @@ func parseAgentOptions(args []string, stderr io.Writer) (agentOptions, int) {
 			options.allow["web_fetch:*"] = true // every host, an explicit choice of whoever runs it (spec 039)
 			continue
 		}
-		target := map[string]*string{"--prompt": &options.prompt, "--model": &options.model, "--resume": &options.resumeID, "--repo": &options.repo, "--role": &options.role, "--team": &options.team, "--flow": &options.flow}[flag]
+		target := map[string]*string{"--prompt": &options.prompt, "--model": &options.model, "--effort": &options.effort, "--resume": &options.resumeID, "--repo": &options.repo, "--role": &options.role, "--team": &options.team, "--flow": &options.flow}[flag]
 		if target == nil && !slices.Contains([]string{"--max-steps", "--allow", "--max-depth", "--max-agents", "--subagent-timeout", "--criteria", "--input", "--approve", "--budget", "--allow-host"}, flag) {
 			return usage("unknown agent option %s", flag)
 		}
@@ -530,6 +402,12 @@ func parseAgentOptions(args []string, stderr io.Writer) (agentOptions, int) {
 	if options.resumeID != "" && (options.model != "" || options.repo != "" || options.role != "" || options.limitFlags) {
 		return usage("--resume cannot be combined with --model, --repo, --role or limit options; the session keeps its own")
 	}
+	if options.effort != "" && options.model == "" {
+		return usage("--effort needs --model; for a role use cerne agent models --set SLUG --role NAME --effort LEVEL")
+	}
+	if options.effort != "" && !slices.Contains(rolemodels.Efforts, options.effort) {
+		return usage("--effort must be low, medium, high or default")
+	}
 	if options.flow != "" && (options.prompt == "" || options.team != "" || options.role != "" || options.resumeID != "") {
 		return usage("--flow needs --prompt and cannot be combined with --team, --role or --resume")
 	}
@@ -570,11 +448,16 @@ type agentRun struct {
 	role    string
 	team    teams.Team // set with --team
 	ceo     *ceoState  // set when the main agent is the CEO
-	active  []string   // always-active skills in the main agent's instructions
+	models  *modelCatalog
+	active  []string // always-active skills in the main agent's instructions
 }
 
+// modelNotChosen is openAgentSession's answer when the person was asked for a model and gave none: nothing was opened.
+const modelNotChosen = -2
+
 // openAgentSession resolves the connection, role, model, working directory and tools once and holds the session lock.
-func openAgentSession(home string, options agentOptions, stdout, stderr io.Writer, approve harnessagent.Approver) (*agentRun, int) {
+// ask, when set, lets it ask for the model of a role that has none.
+func openAgentSession(ctx context.Context, home string, options agentOptions, stdout, stderr io.Writer, approve harnessagent.Approver, ask agentAsk) (*agentRun, int) {
 	var log *session.Log
 	var previous session.Projection
 	if options.resumeID != "" {
@@ -613,42 +496,28 @@ func openAgentSession(home string, options agentOptions, stdout, stderr io.Write
 		return fail(4, agentNotConnected("", chatgptErr))
 	}
 	warn := func(message string) { fmt.Fprintln(stderr, "warning:", message) }
-	windows, listed := agentModelWindows(client)
-	classes := store.Classes()
-	if options.model == "" && listed && classes["default"] != "" {
-		if _, ok := windows[classes["default"]]; !ok {
-			return fail(3, "error: agent-model-unavailable: the default model "+classes["default"]+" left your account; run cerne agent models --set")
-		}
+	sessionModel := rolemodels.Binding{Model: options.model, Effort: options.effort}
+	if log != nil {
+		sessionModel = rolemodels.Binding{Model: previous.SessionModel, Effort: previous.SessionEffort}
 	}
-	var warned sync.Map
-	model := options.model
-	classModel := func(class string) string {
-		slug := classes[class]
-		if slug == "" && classes["default"] == "" {
-			return model // nothing bound: the session's own model
-		}
-		if slug == "" {
-			return classes["default"]
-		}
-		provider, _ := conn.Split(slug)
-		if _, ok := windows[slug]; class != "default" && (!client.Has(provider) || listed && !ok) {
-			if _, done := warned.LoadOrStore(class, true); !done {
-				warn("model " + slug + " for class " + class + " is unavailable; using the default model")
-			}
-			return classes["default"]
-		}
-		return slug
+	if sessionModel.Effort == "" {
+		sessionModel.Effort = rolemodels.DefaultEffort
 	}
-	runtime := &harnessagent.Runtime{Connection: client, Home: home, Allow: options.allow, Approve: approve, Model: classModel,
-		ContextWindow: func(model string) int {
-			if window := windows[model]; window > 0 {
-				return window
+	catalog := newModelCatalog(home, client, sessionModel)
+	if log == nil && options.model != "" && catalog.refusesEffort(sessionModel.Model, sessionModel.Effort) {
+		return fail(2, "error: "+sessionModel.Model+" is not known to take effort "+sessionModel.Effort+"; leave --effort out")
+	}
+	runtime := &harnessagent.Runtime{Connection: client, Home: home, Allow: options.allow, Approve: approve, Model: catalog.binding,
+		ContextWindow: func(slug string) int {
+			if model, _ := catalog.find(slug); model.ContextWindow > 0 {
+				return model.ContextWindow
 			}
-			if provider, _ := conn.Split(model); provider != "" {
+			if provider, _ := conn.Split(slug); provider != "" {
 				return chat.DefaultWindow // FR-009: a key provider that lists no window
 			}
 			return 0
 		}, Warn: warn}
+	var model rolemodels.Binding // the main agent's
 	var role roles.Role
 	if log != nil {
 		// A resumed session keeps its role, access, limits and model; spec 035 logs have none and keep 035 behaviour.
@@ -661,7 +530,10 @@ func openAgentSession(home string, options agentOptions, stdout, stderr io.Write
 		_ = json.Unmarshal(previous.Limits, &runtime.Limits)
 		role = roles.Role{Name: previous.Role, Access: previous.Access, Skills: previous.Skills}
 		runtime.SubagentsBefore = previous.Subagents
-		model = previous.Model
+		model = rolemodels.Binding{Model: previous.Model, Effort: previous.Effort}
+		if model.Effort == "" {
+			model.Effort = rolemodels.DefaultEffort // a log from before spec 045
+		}
 	} else {
 		contextResult, err := agentContext(context.Background(), mustCWD(), options.repo)
 		if err != nil {
@@ -673,6 +545,11 @@ func openAgentSession(home string, options agentOptions, stdout, stderr io.Write
 		runtime.Root, runtime.WorkRoot, runtime.Context, runtime.Limits = contextResult.CWD, agentWorkRoot(contextResult), contextResult, options.limits
 	}
 	runtime.Roles = roles.Load(runtime.WorkRoot, filepath.Join(store.Root, "roles"))
+	if ask != nil {
+		runtime.ChooseModels = func(ctx context.Context, names []string) {
+			catalog.chooseMissing(ctx, ask, stderr, runtime.Roles, names)
+		}
+	}
 	runtime.Teams = loadAgentTeams(runtime.WorkRoot, home, runtime.Roles)
 	var team teams.Team
 	if options.team != "" {
@@ -699,15 +576,38 @@ func openAgentSession(home string, options agentOptions, stdout, stderr io.Write
 			return fail(3, "error: agent-role-not-found: no role named "+name+"; run cerne agent roles")
 		}
 		role = found
-		if model == "" {
-			model = classModel(role.Model)
+		if model = options.main; model.Model == "" && options.model != "" {
+			model = sessionModel
 		}
-	}
-	if model == "" {
-		return fail(2, "error: choose a model with --model or agent models --set")
-	}
-	if provider, _ := conn.Split(model); !client.Has(provider) {
-		return fail(4, agentNotConnected(model, chatgptErr))
+		if model.Model != "" {
+			if provider, _ := conn.Split(model.Model); !client.Has(provider) {
+				return fail(4, agentNotConnected(model.Model, chatgptErr))
+			}
+		}
+		needs := slices.Concat(options.needs, team.Members())
+		// A flow and a scripted or panel team only run other agents, so their main role needs no model.
+		mainRuns := options.flow == "" && (team.Name == "" || team.Coordination == "leader" || team.Coordination == "single")
+		if mainRuns && model.Model == "" {
+			needs = append(needs, name)
+		}
+		err := runtime.RequireModels(ctx, needs...)
+		if err == nil && mainRuns && model.Model == "" {
+			model, err = catalog.binding(name)
+		}
+		if err != nil {
+			code, errorCode := 2, harnessagent.ErrorCode(err)
+			if errorCode != "agent-role-without-model" {
+				code, errorCode = 1, "agent-role-models-invalid"
+			} else if ask != nil {
+				code = modelNotChosen
+			}
+			newCommandOutput(stdout, stderr, outputOptions{JSON: options.json}).Error(errorCode, "error: "+errorCode+": "+safeAgentError(err), noModelHint(err))
+			return nil, code
+		}
+	} else if model.Model == "" && !agentFlowSession(home, options.resumeID) {
+		return fail(2, "error: the session has no model; start a new one")
+	} else if provider, _ := conn.Split(model.Model); model.Model != "" && !client.Has(provider) {
+		return fail(4, agentNotConnected(model.Model, chatgptErr))
 	}
 	runtime.Scheduler = harnessagent.NewScheduler(runtime.Limits.MaxConcurrent)
 	var ceoRun *ceoState
@@ -720,6 +620,7 @@ func openAgentSession(home string, options agentOptions, stdout, stderr io.Write
 			budget = sessionBudget(log.Path)
 		}
 		ceoRun = newCEOState(runtime, home, budget)
+		ceoRun.main = model
 		role.Instructions += ceo.Summary(ceoRun.catalog) // a resumed session keeps the instructions it logged
 	}
 	main := harnessagent.Agent{ID: "main", Role: role.Name, Access: role.Access}
@@ -743,7 +644,11 @@ func openAgentSession(home string, options agentOptions, stdout, stderr io.Write
 		active = loggedSkills(log.Path) // it keeps the instructions it logged
 	}
 	if options.resumeID == "" {
-		if log.Append("session_started", 0, map[string]any{"cwd": runtime.Root, "work_root": runtime.WorkRoot, "mode": runtime.Context.Mode, "workspace": runtime.Context.WorkspaceName, "repo": options.repo, "provider": conn.ProviderOf(model), "model": model, "role": role.Name, "role_origin": role.Origin, "access": role.Access, "skills": role.Skills, "always_skills": active, "limits": runtime.Limits, "team": team.Name, "instructions": loop.Instructions, "tools": loop.Tools, "budget": options.budget}) != nil ||
+		started := map[string]any{"cwd": runtime.Root, "work_root": runtime.WorkRoot, "mode": runtime.Context.Mode, "workspace": runtime.Context.WorkspaceName, "repo": options.repo, "provider": conn.ProviderOf(model.Model), "model": model.Model, "effort": model.Effort, "role": role.Name, "role_origin": role.Origin, "access": role.Access, "skills": role.Skills, "always_skills": active, "limits": runtime.Limits, "team": team.Name, "instructions": loop.Instructions, "tools": loop.Tools, "budget": options.budget}
+		if options.model != "" { // a resumed session keeps it for the roles without a model
+			started["session_model"], started["session_effort"] = sessionModel.Model, sessionModel.Effort
+		}
+		if log.Append("session_started", 0, started) != nil ||
 			log.Append("context_loaded", 0, runtime.Context) != nil {
 			return fail(1, "error: agent-session-write-failed")
 		}
@@ -752,7 +657,7 @@ func openAgentSession(home string, options agentOptions, stdout, stderr io.Write
 		loop.OnText = func(delta string) error { _, err := io.WriteString(stdout, delta); return err }
 		runtime.Notice = func(message string) { fmt.Fprintln(stderr, message) }
 	}
-	return &agentRun{session: &harnessagent.Session{Loop: loop, Log: log}, runtime: runtime, role: role.Name, team: team, ceo: ceoRun, active: active}, 0
+	return &agentRun{session: &harnessagent.Session{Loop: loop, Log: log}, runtime: runtime, role: role.Name, team: team, ceo: ceoRun, models: catalog, active: active}, 0
 }
 
 // agentWorkRoot is where .cerne/roles and .agents/skills live: the workspace root inside a Cerne workspace (FR-003).
@@ -833,7 +738,7 @@ func runAgentTurn(ctx context.Context, run *agentRun, options agentOptions, stdo
 	if options.json {
 		total, failed, usage := run.runtime.Subagents()
 		usage.Add(result.Usage)
-		value := map[string]any{"schema_version": 1, "status": status, "session_id": run.session.Log.ID, "model": run.session.Loop.Model, "role": run.role, "final_text": result.Text, "steps": result.Steps, "tool_calls": map[string]int{"total": result.ToolCalls, "refused": result.Rejected, "failed": result.Failed}, "subagents": map[string]int{"total": total, "failed": failed}, "usage": usage}
+		value := map[string]any{"schema_version": 1, "status": status, "session_id": run.session.Log.ID, "model": run.session.Loop.Model, "effort": run.session.Loop.Effort, "role": run.role, "final_text": result.Text, "steps": result.Steps, "tool_calls": map[string]int{"total": result.ToolCalls, "refused": result.Rejected, "failed": result.Failed}, "subagents": map[string]int{"total": total, "failed": failed}, "usage": usage}
 		if run.ceo != nil {
 			value["mode"] = "answer"
 		}
@@ -874,6 +779,8 @@ func agentFailureExit(errorCode string, err error) (int, string) {
 		return 4, "Run cerne agent login"
 	case "agent-plan-not-eligible":
 		return 4, ""
+	case "agent-role-without-model":
+		return 2, noModelHint(err)
 	default:
 		return 1, ""
 	}
@@ -936,6 +843,9 @@ func runAgentInteractive(stdout, stderr io.Writer, home string, args []string) i
 		}
 		return approvalAnswer(answer)
 	}
+	ask := func(ctx context.Context, question string, choice tui.Choice) (string, bool) {
+		return console.Ask(ctx, question, choice)
+	}
 	defer func() {
 		if run != nil {
 			run.session.Close()
@@ -951,7 +861,8 @@ func runAgentInteractive(stdout, stderr io.Writer, home string, args []string) i
 	}
 	open := func() int {
 		var code int
-		if run, code = openAgentSession(home, options, stdout, stderr, approve); code != 0 || screen == nil {
+		turn = signals.Operation() // the model question waits for the person
+		if run, code = openAgentSession(turn, home, options, stdout, stderr, approve, ask); code != 0 || screen == nil {
 			return code
 		}
 		events, _, _ := session.Read(run.session.Log.Path)
@@ -998,7 +909,7 @@ func runAgentInteractive(stdout, stderr io.Writer, home string, args []string) i
 			if screen != nil {
 				screen.Command(line)
 			}
-			switch runChatCommand(line, home, run, &options, screen, skillDirs, stderr, realErr) {
+			switch runChatCommand(signals.Operation(), line, home, run, &options, screen, skillDirs, ask, stderr, realErr) {
 			case commandDone:
 				continue
 			case commandClosed:
@@ -1035,9 +946,13 @@ func runAgentInteractive(stdout, stderr io.Writer, home string, args []string) i
 		}
 		// The session opens with the first message, so an empty visit leaves no log behind.
 		if run == nil {
-			if code = open(); code != 0 {
+			if code = open(); code == modelNotChosen {
+				fmt.Fprintln(stderr, "The message was not sent.")
+				continue
+			} else if code != 0 {
 				return code
 			}
+			options.main = rolemodels.Binding{} // it was for this session only
 		}
 		run.session.Loop.Skill, options.prompt = skill, text
 		for options.prompt != "" {
@@ -1064,7 +979,12 @@ func runAgentInteractive(stdout, stderr io.Writer, home string, args []string) i
 					fmt.Fprintln(stderr, "Interrupted turn")
 					break
 				}
-				return code
+				if exit := signals.ExitCode(); exit != 0 {
+					return exit
+				}
+				// The error is already shown; a model that fails must not close the conversation.
+				fmt.Fprintln(stderr, "The conversation is still open: send the message again, or choose another model with /agents or /model SLUG.")
+				break
 			}
 		}
 	}
@@ -1079,19 +999,6 @@ var mustCWD = func() string {
 		return "."
 	}
 	return cwd
-}
-
-// agentModelWindows lists the account's models once: their context windows, and whether the listing worked.
-// A missing window makes compaction use its conservative default.
-func agentModelWindows(client conn.Connection) (map[string]int, bool) {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	models, err := client.Models(ctx)
-	windows := map[string]int{}
-	for _, model := range models {
-		windows[model.Slug] = model.ContextWindow
-	}
-	return windows, err == nil && len(models) > 0 // an empty listing proves nothing about availability
 }
 
 func displayAccount(credential openai.Credential) string {

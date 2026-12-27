@@ -75,7 +75,7 @@ func TestTheStreamShowsUntilTheLoggedAnswer(t *testing.T) {
 func TestAQuestionWithOptionsTakesArrowsAndNumbers(t *testing.T) {
 	h := newHarness()
 	first, second := make(chan string, 1), make(chan string, 1)
-	choice := Choice{Title: "Shell: go test", Options: []Option{{"y", "Yes"}, {"a", "Yes, for this session"}, {"n", "No"}}}
+	choice := Choice{Title: "Shell: go test", Options: []Option{{Key: "y", Label: "Yes"}, {Key: "a", Label: "Yes, for this session"}, {Key: "n", Label: "No"}}}
 	h.do(askMsg{choice: choice, reply: first}, askMsg{choice: choice, reply: second})
 	if view := h.m.render(); !strings.Contains(view, "❯ 1. Yes") || !strings.Contains(view, "3. No") || !strings.Contains(view, "+1 waiting") {
 		t.Fatalf("question:\n%s", view)
@@ -203,7 +203,7 @@ func TestTheBottomFitsTheWindow(t *testing.T) {
 	if got := h.height(); got > 30 {
 		t.Fatalf("bottom of %d lines in a window of 30", got)
 	}
-	h.do(askMsg{choice: Choice{Title: strings.Repeat("diff line\n", 100), Options: []Option{{"y", "Yes"}}}, reply: make(chan string, 1)})
+	h.do(askMsg{choice: Choice{Title: strings.Repeat("diff line\n", 100), Options: []Option{{Key: "y", Label: "Yes"}}}, reply: make(chan string, 1)})
 	if view := h.m.render(); !strings.Contains(view, "more lines") {
 		t.Fatalf("a long question is not cut:\n%s", view)
 	}
@@ -255,5 +255,67 @@ func TestASkillMessageShowsWhatWasTyped(t *testing.T) {
 	lines := s.Apply(ev("main", "user_message", map[string]any{"text": "hi", "skill": map[string]any{"name": "demo", "content": "body"}}))
 	if len(lines) != 1 || lines[0].Text != "$demo hi" {
 		t.Fatalf("%+v", lines)
+	}
+}
+
+// TestALongListFiltersAndMarks (spec 045, T010): typing filters, headers are not answers, space marks, Esc cancels.
+func TestALongListFiltersAndMarks(t *testing.T) {
+	h := newHarness()
+	options := []Option{{Label: "chatgpt", Header: true}}
+	for i := range 40 {
+		if i == 20 {
+			options = append(options, Option{Label: "nvidia", Header: true})
+		}
+		options = append(options, Option{Key: fmt.Sprint(i + 1), Label: fmt.Sprintf("model-%02d", i)})
+	}
+	ask := func(choice Choice) chan string {
+		reply := make(chan string, 1)
+		h.do(askMsg{choice: choice, reply: reply})
+		return reply
+	}
+	list := Choice{Title: "Model", Options: options, Cancel: true}
+	one := ask(list)
+	if view := h.m.render(); h.height() > 30 || !strings.Contains(view, "❯ model-00") || strings.Contains(view, "model-39") {
+		t.Fatalf("list:\n%s", view)
+	}
+	h.do(tea.KeyPressMsg{Code: tea.KeyUp})
+	if view := h.m.render(); !strings.Contains(view, "❯ model-39") {
+		t.Fatalf("the highlighted option is out of the window:\n%s", view)
+	}
+	h.typeText("L-25")
+	if view := h.m.render(); !strings.Contains(view, "❯ model-25") || !strings.Contains(view, "nvidia") || strings.Contains(view, "chatgpt") {
+		t.Fatalf("filtered:\n%s", view)
+	}
+	h.do(enter)
+	if got := <-one; got != "26" {
+		t.Fatalf("answer %q", got)
+	}
+	none := ask(list)
+	h.typeText("zzz")
+	h.do(enter)
+	if view := h.m.render(); !strings.Contains(view, "nothing matches") {
+		t.Fatalf("no match:\n%s", view)
+	}
+	h.do(tea.KeyPressMsg{Code: tea.KeyEscape})
+	if got := <-none; got != "" || h.interrupted != 0 {
+		t.Fatalf("esc answered %q, interrupted %d", got, h.interrupted)
+	}
+	list.Multi = true
+	space := tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}
+	many := ask(list)
+	h.do(space)
+	h.typeText("30")
+	h.do(space, enter)
+	if got := <-many; got != "1,31" {
+		t.Fatalf("marked %q", got)
+	}
+	few := ask(Choice{Title: "Roles", Multi: true, Options: []Option{{Label: "h", Header: true}, {Key: "a", Label: "A"}, {Key: "b", Label: "B"}}})
+	h.typeText("2")
+	if view := h.m.render(); !strings.Contains(view, "❯ [ ] 1. A") || !strings.Contains(view, "[x] 2. B") {
+		t.Fatalf("few:\n%s", view)
+	}
+	h.do(enter)
+	if got := <-few; got != "b" {
+		t.Fatalf("marked %q", got)
 	}
 }

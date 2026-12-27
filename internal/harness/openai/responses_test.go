@@ -189,3 +189,25 @@ func TestReasoningGoesBackWithTheToolResults(t *testing.T) {
 		t.Errorf("Claude's reasoning, after /model: %s", got)
 	}
 }
+
+// TestEffortGoesOnlyWhenChosen (spec 045, FR-006).
+func TestEffortGoesOnlyWhenChosen(t *testing.T) {
+	var bodies []map[string]any
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		bodies = append(bodies, body)
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.Write([]byte("data: {\"type\":\"response.completed\",\"response\":{}}\n\n"))
+	}))
+	defer server.Close()
+	client := New(ClientConfig{APIBase: server.URL, HTTP: server.Client(), Token: "token"})
+	for _, effort := range []string{"", "high"} {
+		if err := client.Stream(t.Context(), conn.Request{Model: "m", Effort: effort}, func(conn.Event) error { return nil }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if reasoning, _ := bodies[1]["reasoning"].(map[string]any); bodies[0]["reasoning"] != nil || reasoning["effort"] != "high" {
+		t.Fatalf("%v", bodies)
+	}
+}

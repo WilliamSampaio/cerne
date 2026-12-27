@@ -28,9 +28,7 @@ func TestAgentInteractiveExitAndEOF(t *testing.T) {
 // TestAgentInteractiveKeepsUnknownCommandsFromTheModel (spec 043): /model is answered locally; a path is a message.
 func TestAgentInteractiveKeepsUnknownCommandsFromTheModel(t *testing.T) {
 	home := promptTestSetup(t, []fake.Step{{Events: []conn.Event{{Type: conn.TextDelta, Text: "ok"}, {Type: conn.Final, Status: conn.Completed}}}})
-	if err := os.WriteFile(filepath.Join(home, ".cerne", "agent", "default-model"), []byte("fake-model"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	bindRoles(t, home, "fake-model", "assistant", "ceo")
 	oldInput, oldTerminal := setupInput, setupInputIsTerminal
 	defer func() { setupInput, setupInputIsTerminal = oldInput, oldTerminal }()
 	setupInputIsTerminal = func() bool { return true }
@@ -55,9 +53,7 @@ func TestAgentInteractiveAsksBeforeShellAndKeepsSessionApproval(t *testing.T) {
 		{Events: []conn.Event{{Type: conn.ToolCallDone, CallID: "two", Name: "shell", Arguments: json.RawMessage(`{"command":"echo two"}`)}, {Type: conn.Final, Status: conn.Completed}}},
 		{Events: []conn.Event{{Type: conn.TextDelta, Text: "done"}, {Type: conn.Final, Status: conn.Completed}}},
 	})
-	if err := os.WriteFile(filepath.Join(home, ".cerne", "agent", "default-model"), []byte("fake-model"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	bindRoles(t, home, "fake-model", "assistant", "ceo")
 	oldInput, oldTerminal := setupInput, setupInputIsTerminal
 	defer func() { setupInput, setupInputIsTerminal = oldInput, oldTerminal }()
 	setupInputIsTerminal = func() bool { return true }
@@ -93,9 +89,7 @@ func TestAgentInteractiveEditUsesReadFromPreviousTurn(t *testing.T) {
 		{Events: []conn.Event{{Type: conn.ToolCallDone, CallID: "edit-1", Name: "edit_file", Arguments: json.RawMessage(`{"path":"code.txt","old_text":"old","new_text":"new"}`)}, {Type: conn.Final, Status: conn.Completed}}},
 		{Events: []conn.Event{{Type: conn.Final, Status: conn.Completed}}},
 	})
-	if err := os.WriteFile(filepath.Join(home, ".cerne", "agent", "default-model"), []byte("fake-model"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	bindRoles(t, home, "fake-model", "assistant", "ceo")
 	oldInput, oldTerminal := setupInput, setupInputIsTerminal
 	defer func() { setupInput, setupInputIsTerminal = oldInput, oldTerminal }()
 	setupInputIsTerminal = func() bool { return true }
@@ -119,9 +113,7 @@ func TestAgentChatCommands(t *testing.T) {
 	}
 	model := fake.New([]conn.Model{{Slug: "fake-model"}, {Slug: "other"}}, []fake.Step{answer("first"), answer("second")})
 	agentConnection = func(string) conn.Connection { return model }
-	if err := os.WriteFile(filepath.Join(home, ".cerne", "agent", "default-model"), []byte("fake-model"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	bindRoles(t, home, "fake-model", "assistant", "ceo")
 	oldInput, oldTerminal := setupInput, setupInputIsTerminal
 	defer func() { setupInput, setupInputIsTerminal = oldInput, oldTerminal }()
 	setupInputIsTerminal = func() bool { return true }
@@ -133,7 +125,7 @@ func TestAgentChatCommands(t *testing.T) {
 		t.Fatalf("code=%d stderr=%s", status, stderr.String())
 	}
 	out := stderr.String()
-	for _, want := range []string{"No session yet", "Model: fake-model\n", "In use: fake-model.", "model missing is not offered", "Model: other, from your next message.", "nothing to compact yet", "Copied the last answer", "\x1b]52;c;" + base64.StdEncoding.EncodeToString([]byte("first")), "Tokens: ", "closed; resume it with /resume"} {
+	for _, want := range []string{"No session yet", "Model: fake-model · default\n", "In use: fake-model · default.", "model missing is not offered", "Model: other, from your next message.", "nothing to compact yet", "Copied the last answer", "\x1b]52;c;" + base64.StdEncoding.EncodeToString([]byte("first")), "Tokens: ", "closed; resume it with /resume"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("missing %q in:\n%s", want, out)
 		}
@@ -152,9 +144,7 @@ func TestAgentChatCommands(t *testing.T) {
 func TestAgentChatResumeOpensAnotherSession(t *testing.T) {
 	step := fake.Step{Events: []conn.Event{{Type: conn.TextDelta, Text: "ok"}, {Type: conn.Final, Status: conn.Completed}}}
 	home := promptTestSetup(t, []fake.Step{step, step, step})
-	if err := os.WriteFile(filepath.Join(home, ".cerne", "agent", "default-model"), []byte("fake-model"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	bindRoles(t, home, "fake-model", "assistant", "ceo")
 	oldInput, oldTerminal := setupInput, setupInputIsTerminal
 	defer func() { setupInput, setupInputIsTerminal = oldInput, oldTerminal }()
 	setupInputIsTerminal = func() bool { return true }

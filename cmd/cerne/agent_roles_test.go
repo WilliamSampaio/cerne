@@ -35,7 +35,7 @@ func useAgentCWD(t *testing.T, dir string) {
 func TestAgentRolesListsOriginsAndInvalidFiles(t *testing.T) {
 	home, project := promptTestSetup(t, nil), t.TempDir()
 	useAgentCWD(t, project)
-	writeAgentRole(t, filepath.Join(project, ".cerne", "roles"), "todo", "---\ndescription: Lists TODO comments.\nmodel: small\n---\nFind TODOs.")
+	writeAgentRole(t, filepath.Join(project, ".cerne", "roles"), "todo", "---\ndescription: Lists TODO comments.\n---\nFind TODOs.")
 	writeAgentRole(t, filepath.Join(project, ".cerne", "roles"), "bad", "---\ndescription: x\ncolor: red\n---\nx")
 	var stdout, stderr bytes.Buffer
 	if code := runAgent([]string{"roles"}, &stdout, &stderr, localizer{}, home); code != 0 || !strings.Contains(stdout.String(), "todo") || !strings.Contains(stdout.String(), "reviewer") || !strings.Contains(stderr.String(), "role-key-unknown") {
@@ -145,7 +145,7 @@ func TestAgentFindsRolesAtTheWorkspaceRoot(t *testing.T) {
 	}
 }
 
-func TestAgentDelegatesWithTheRoleClassAndSumsUsage(t *testing.T) {
+func TestAgentDelegatesWithTheRoleModelAndSumsUsage(t *testing.T) {
 	home := promptTestSetup(t, []fake.Step{
 		{Check: func(request conn.Request) error {
 			if request.Model != "main-model" {
@@ -154,7 +154,7 @@ func TestAgentDelegatesWithTheRoleClassAndSumsUsage(t *testing.T) {
 			return nil
 		}, Events: []conn.Event{{Type: conn.ToolCallDone, CallID: "d1", Name: "delegate", Arguments: json.RawMessage(`{"role":"explorer","task":"find it"}`)}, {Type: conn.Final, Status: conn.Completed, Usage: conn.Usage{InputTokens: 5}}}},
 		{Check: func(request conn.Request) error {
-			if request.Model != "class-default" {
+			if request.Model != "bound" {
 				t.Errorf("subagent model=%s", request.Model)
 			}
 			return nil
@@ -162,9 +162,7 @@ func TestAgentDelegatesWithTheRoleClassAndSumsUsage(t *testing.T) {
 		{Events: []conn.Event{{Type: conn.TextDelta, Text: "done"}, {Type: conn.Final, Status: conn.Completed, Usage: conn.Usage{InputTokens: 11}}}},
 	})
 	useAgentCWD(t, t.TempDir())
-	if err := os.WriteFile(filepath.Join(home, ".cerne", "agent", "default-model"), []byte("class-default"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	bindRoles(t, home, "bound", "explorer")
 	var stdout, stderr bytes.Buffer
 	if code := runAgent([]string{"--prompt", "go", "--model", "main-model", "--role", "assistant", "--json", "--max-agents", "16", "--max-depth", "3", "--subagent-timeout", "2h"}, &stdout, &stderr, localizer{}, home); code != 0 {
 		t.Fatalf("code=%d stderr=%s", code, stderr.String())

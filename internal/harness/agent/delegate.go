@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/rolemodels"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/roles"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/teams"
 )
@@ -52,7 +53,7 @@ func (r *Runtime) delegate(ctx context.Context, parent Agent, arguments []byte) 
 		}
 		caller := parent
 		caller.Access = EffectiveAccess(parent.Access, input.Access)
-		result, err := r.runTeam(ctx, caller, team, teams.Task{Goal: input.Task, AcceptanceCriteria: nonNil(input.Criteria), Inputs: nonNil(input.Inputs)}, false, "", callID(ctx))
+		result, err := r.runTeam(ctx, caller, team, teams.Task{Goal: input.Task, AcceptanceCriteria: nonNil(input.Criteria), Inputs: nonNil(input.Inputs)}, false, rolemodels.Binding{}, callID(ctx))
 		if err != nil {
 			return "", err
 		}
@@ -101,6 +102,13 @@ type subagentRun struct {
 
 // runSubagent runs one subagent one level below parent and records its start and end.
 func (r *Runtime) runSubagent(ctx context.Context, parent Agent, role roles.Role, access, task string, in subagent) subagentRun {
+	if err := r.RequireModels(ctx, role.Name); err != nil {
+		return subagentRun{agent: Agent{ID: parent.ID}, err: err}
+	}
+	model, err := r.Model(role.Name)
+	if err != nil {
+		return subagentRun{agent: Agent{ID: parent.ID}, err: err}
+	}
 	r.mu.Lock()
 	r.created++
 	id := fmt.Sprintf("a%d", r.SubagentsBefore+r.created)
@@ -109,9 +117,8 @@ func (r *Runtime) runSubagent(ctx context.Context, parent Agent, role roles.Role
 	if in.team != nil {
 		role.Skills = union(role.Skills, in.team.team.Skills)
 	}
-	model := r.Model(role.Model)
 	loop := r.Prepare(child, role, model)
-	started := map[string]any{"parent": parent.ID, "call_id": callID(ctx), "role": role.Name, "role_origin": role.Origin, "depth": child.Depth, "access": child.Access, "provider": conn.ProviderOf(model), "model": model, "instructions": loop.Instructions, "tools": loop.Tools, "task": task}
+	started := map[string]any{"parent": parent.ID, "call_id": callID(ctx), "role": role.Name, "role_origin": role.Origin, "depth": child.Depth, "access": child.Access, "provider": conn.ProviderOf(model.Model), "model": model.Model, "effort": model.Effort, "instructions": loop.Instructions, "tools": loop.Tools, "task": task}
 	if in.step > 0 {
 		started["step"] = in.step
 	}

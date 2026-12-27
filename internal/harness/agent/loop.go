@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/rolemodels"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/session"
 	"strconv"
 	"strings"
@@ -30,7 +31,8 @@ var (
 type Loop struct {
 	Connection          conn.Connection
 	Model, Instructions string
-	Class               string // role model class, passed to the connection
+	Role                string // names the role in an error about its effort
+	Effort              string // default, low, medium or high
 	Tools               []conn.Tool
 	MaxSteps            int
 	ContextWindow       int
@@ -169,7 +171,11 @@ func (l Loop) Run(ctx context.Context, user string) (Result, error) {
 		var calls []conn.Event
 		var reasoning []conn.Item
 		var final conn.Event
-		err := l.stream(ctx, conn.Request{Model: l.Model, Class: l.Class, Instructions: l.Instructions, Tools: l.Tools, Items: items}, func(event conn.Event) error {
+		effort := l.Effort
+		if effort == rolemodels.DefaultEffort {
+			effort = ""
+		}
+		err := l.stream(ctx, conn.Request{Model: l.Model, Effort: effort, Instructions: l.Instructions, Tools: l.Tools, Items: items}, func(event conn.Event) error {
 			switch event.Type {
 			case conn.TextDelta:
 				deltas.WriteString(event.Text)
@@ -185,6 +191,9 @@ func (l Loop) Run(ctx context.Context, user string) (Result, error) {
 			}
 			return nil
 		})
+		if effort != "" && conn.IsCategory(err, conn.BadRequest) {
+			return result, fmt.Errorf("%w (role %s asks %s for effort %s; if the model refuses it, choose another effort)", err, l.Role, l.Model, effort)
+		}
 		if err != nil {
 			return result, err
 		}

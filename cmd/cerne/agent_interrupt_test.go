@@ -40,9 +40,7 @@ func TestAgentCtrlCAtApprovalRefusesAndStopsTheTurn(t *testing.T) {
 		{Events: []conn.Event{{Type: conn.ToolCallDone, CallID: "one", Name: "shell", Arguments: json.RawMessage(`{"command":"echo SHOULD_NOT_RUN"}`)}, {Type: conn.Final, Status: conn.Completed}}},
 	})
 	useAgentCWD(t, t.TempDir())
-	if err := os.WriteFile(filepath.Join(home, ".cerne", "agent", "default-model"), []byte("fake-model"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	bindRoles(t, home, "fake-model", "assistant", "ceo")
 	reader, writer := io.Pipe()
 	oldInput, oldTerminal := setupInput, setupInputIsTerminal
 	defer func() { setupInput, setupInputIsTerminal = oldInput, oldTerminal }()

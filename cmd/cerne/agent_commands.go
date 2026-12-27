@@ -11,12 +11,11 @@ import (
 	"slices"
 	"sort"
 	"strings"
-	"time"
 
 	harnessagent "github.com/WilliamSampaio/cerne-cli/internal/harness/agent"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/openai"
-	"github.com/WilliamSampaio/cerne-cli/internal/harness/roles"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/rolemodels"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/session"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/skills"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/tui"
@@ -28,7 +27,7 @@ var agentCommands = []tui.Command{
 	{Name: "/status", Description: "Role, model, folder and session"},
 	{Name: "/usage", Description: "Tokens by agent, cache and budget"},
 	{Name: "/model", Description: "List the models, or choose one with /model SLUG"},
-	{Name: "/agents", Description: "List the roles and their model classes"},
+	{Name: "/agents", Description: "Choose the model and effort of each role"},
 	{Name: "/teams", Description: "List the teams"},
 	{Name: "/flows", Description: "List the flows"},
 	{Name: "/compact", Description: "Summarize the older conversation before the next message"},
@@ -53,7 +52,7 @@ const (
 
 // runChatCommand runs the conversation's slash commands that are not about a flow. run may be nil before the first
 // message. out is where the answers go: the view or the terminal.
-func runChatCommand(line, home string, run *agentRun, options *agentOptions, screen *tui.Screen, skillDirs func() []string, out, terminal io.Writer) chatCommand {
+func runChatCommand(ctx context.Context, line, home string, run *agentRun, options *agentOptions, screen *tui.Screen, skillDirs func() []string, ask agentAsk, out, terminal io.Writer) chatCommand {
 	name, argument, _ := strings.Cut(line, " ")
 	argument = strings.TrimSpace(argument)
 	switch name {
@@ -76,7 +75,7 @@ func runChatCommand(line, home string, run *agentRun, options *agentOptions, scr
 	case "/model":
 		return chatModel(argument, home, run, options, out)
 	case "/agents":
-		runAgentRoles(nil, out, out, home)
+		chatAgents(ctx, home, run, options, ask, out)
 	case "/teams":
 		runAgentTeams(nil, out, out, home)
 	case "/flows":
@@ -154,7 +153,7 @@ func sessionKind(home, id string) string {
 
 func chatStatus(home string, run *agentRun, options agentOptions, skillDirs func() []string, out io.Writer) {
 	if run == nil {
-		fmt.Fprintf(out, "No session yet: it starts with your first message.\nModel: %s\n", pendingModel(home, options))
+		fmt.Fprintf(out, "No session yet: it starts with your first message.\nModel: %s\n", describeModel(pendingModel(home, options)))
 		always, _ := skills.LoadActive(agentSkillsPath(home), skillDirs()) // opening the session warns
 		if text := alwaysText(home, always); text != "" {
 			fmt.Fprintln(out, text)
@@ -169,7 +168,7 @@ func chatStatus(home string, run *agentRun, options agentOptions, skillDirs func
 		_ = json.Unmarshal(events[0].Data, &started)
 	}
 	model := run.session.Loop.Model
-	fmt.Fprintf(out, "Session: %s\nRole: %s (%s)\nModel: %s (%s)\nFolder: %s\n", run.session.Log.ID, run.role, started.Access, model, conn.ProviderOf(model), started.CWD)
+	fmt.Fprintf(out, "Session: %s\nRole: %s (%s)\nModel: %s (%s)\nEffort: %s\nFolder: %s\n", run.session.Log.ID, run.role, started.Access, model, conn.ProviderOf(model), run.session.Loop.Effort, started.CWD)
 	if started.Repo != "" || started.Workspace != "" {
 		fmt.Fprintf(out, "Workspace: %s · repository: %s\n", started.Workspace, started.Repo)
 	}
@@ -182,21 +181,23 @@ func chatStatus(home string, run *agentRun, options agentOptions, skillDirs func
 	}
 }
 
-// pendingModel is the model the first message will use: --model or /model, else the role's class, as the session opens it.
-func pendingModel(home string, options agentOptions) string {
+// pendingModel is what the first message will use: /model, --model or the role's own; empty when it will be asked.
+func pendingModel(home string, options agentOptions) rolemodels.Binding {
+	if options.main.Model != "" {
+		return options.main
+	}
 	if options.model != "" {
-		return options.model
+		return rolemodels.Binding{Model: options.model, Effort: cmp.Or(options.effort, rolemodels.DefaultEffort)}
 	}
-	store := openai.NewStore(home)
-	classes := store.Classes()
-	name := options.role
-	if name == "" {
-		name = "assistant"
+	saved, _ := rolemodels.Load(rolemodels.Path(home))
+	return saved[cmp.Or(options.role, "assistant")]
+}
+
+func describeModel(binding rolemodels.Binding) string {
+	if binding.Model == "" {
+		return "none yet; choose one with /agents"
 	}
-	if role, ok := roles.Load(mustCWD(), filepath.Join(store.Root, "roles")).Find(name); ok && classes[role.Model] != "" {
-		return classes[role.Model]
-	}
-	return classes["default"]
+	return binding.String()
 }
 
 // chatUsage sums the session's tokens by agent role, as the log has them.
@@ -242,48 +243,45 @@ func chatUsage(path string, budget int, out io.Writer) {
 	}
 }
 
-// chatModel lists the models, or makes argument the main agent's model from the next message on.
+// chatModel lists the models, or makes argument the main agent's model from the next message on. The effort stays when
+// the new model offers it.
 func chatModel(argument, home string, run *agentRun, options *agentOptions, out io.Writer) chatCommand {
 	current := pendingModel(home, *options)
 	if run != nil {
-		current = run.session.Loop.Model
+		current = rolemodels.Binding{Model: run.session.Loop.Model, Effort: run.session.Loop.Effort}
 	}
 	if argument == "" {
 		runAgentModels(nil, out, out, home)
-		fmt.Fprintf(out, "In use: %s. Choose another with /model SLUG.\n", current)
+		fmt.Fprintf(out, "In use: %s. Choose another with /model SLUG, for this session only; /agents saves it for the role.\n", describeModel(current))
 		return commandDone
 	}
-	var client conn.Connection
+	var catalog *modelCatalog
 	if run != nil {
-		client = run.runtime.Connection
-	} else if router, _, err := agentRouter(context.Background(), home); err == nil {
-		client = router
+		catalog = run.models
+		catalog.refresh()
+	} else {
+		client, _, err := agentRouter(context.Background(), home)
+		if err != nil {
+			fmt.Fprintln(out, "error:", err)
+			return commandDone
+		}
+		catalog = newModelCatalog(home, client, rolemodels.Binding{})
 	}
-	if client == nil {
-		fmt.Fprintln(out, "error: no provider is connected; run cerne agent login or cerne agent connect")
-		return commandDone
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	models, err := client.Models(ctx)
-	if err != nil || !slices.ContainsFunc(models, func(m conn.Model) bool { return m.Slug == argument }) {
+	if _, ok := catalog.find(argument); !ok {
 		fmt.Fprintf(out, "error: model %s is not offered by a connected provider; /model lists them\n", argument)
 		return commandDone
 	}
+	chosen := rolemodels.Binding{Model: argument, Effort: cmp.Or(current.Effort, rolemodels.DefaultEffort)}
+	if catalog.refusesEffort(argument, chosen.Effort) {
+		fmt.Fprintf(out, "%s is not known to take effort %s: it runs with its default.\n", argument, chosen.Effort)
+		chosen.Effort = rolemodels.DefaultEffort
+	}
 	if run == nil {
-		options.model = argument
+		options.main = chosen
 		fmt.Fprintf(out, "Model: %s, from your first message.\n", argument)
 		return commandDone
 	}
-	if err := run.session.Log.Append("model_changed", 0, map[string]any{"model": argument, "provider": conn.ProviderOf(argument)}); err != nil {
-		fmt.Fprintln(out, "error: agent-session-write-failed")
-		return commandDone
-	}
-	run.session.Loop.Model = argument
-	if run.runtime.ContextWindow != nil {
-		run.session.Loop.ContextWindow = run.runtime.ContextWindow(argument)
-	}
-	fmt.Fprintf(out, "Model: %s, from your next message.\n", argument)
+	changeMainModel(run, chosen, out)
 	return commandDone
 }
 
