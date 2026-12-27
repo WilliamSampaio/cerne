@@ -888,9 +888,26 @@ func runAgentInteractive(stdout, stderr io.Writer, home string, args []string) i
 		}
 		return code
 	}
+	// busy runs a command that may wait for a provider: the view shows it, and Esc cancels only the command.
+	busy := func(work func(ctx context.Context)) {
+		ctx := signals.Operation()
+		if screen != nil {
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithCancel(ctx)
+			defer cancel()
+			previous := screen.SetInterrupt(cancel)
+			defer screen.SetInterrupt(previous)
+			screen.Busy("Talking to the provider")
+			defer screen.Busy("")
+		}
+		work(ctx)
+	}
+	connect := func() {
+		busy(func(ctx context.Context) { connectInChat(ctx, home, nil, &options, ask, stderr) })
+	}
 	if !agentConnected(home) { // FR-013: nothing works before a connection, so start there
 		fmt.Fprintln(stderr, "No provider is connected yet.")
-		connectInChat(signals.Operation(), home, nil, &options, ask, stderr)
+		connect()
 	}
 	var typed skillInput
 	for {
@@ -915,7 +932,16 @@ func runAgentInteractive(stdout, stderr io.Writer, home string, args []string) i
 			if screen != nil {
 				screen.Command(line)
 			}
-			switch runChatCommand(signals.Operation(), line, home, run, &options, screen, skillDirs, ask, stderr, realErr) {
+			var result chatCommand
+			command := func(ctx context.Context) {
+				result = runChatCommand(ctx, line, home, run, &options, screen, skillDirs, ask, stderr, realErr)
+			}
+			if name, _ := firstWord(line); name == "/connect" || name == "/agents" || name == "/model" {
+				busy(command)
+			} else {
+				command(signals.Operation())
+			}
+			switch result {
 			case commandDone:
 				continue
 			case commandClosed:
@@ -953,7 +979,7 @@ func runAgentInteractive(stdout, stderr io.Writer, home string, args []string) i
 		// The session opens with the first message, so an empty visit leaves no log behind.
 		if run == nil {
 			if !agentConnected(home) {
-				connectInChat(signals.Operation(), home, nil, &options, ask, stderr)
+				connect()
 				if !agentConnected(home) {
 					fmt.Fprintln(stderr, "The message was not sent: no provider is connected. Use /connect.")
 					continue

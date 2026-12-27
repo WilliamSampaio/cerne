@@ -629,7 +629,7 @@ fluxo, o quadro também fica ali. As perguntas (aprovação de ferramenta e de s
 caixa própria com opções numeradas: `↑`/`↓` ou o número, depois `Enter`; enquanto uma está aberta, nada do que você
 digita vai para a conversa. `Enter` envia; `Shift-Enter` (em terminais com o protocolo de teclado do kitty),
 `Alt-Enter`, `Ctrl-J` ou uma `\` no fim da linha seguida de `Enter` quebram a linha; a entrada cresce até um terço da
-janela. `/` lista os comandos e `?` os atalhos. Os comandos: `/help`; `/status` (papel,
+janela. `↑` e `↓` trazem de volta o que você enviou desde que a abriu. `/` lista os comandos e `?` os atalhos. Os comandos: `/help`; `/status` (papel,
 modelo, pasta, sessão); `/usage` (tokens por agente, cache, orçamento); `/model` lista os modelos e `/model SLUG` troca
 o modelo do agente principal a partir da próxima mensagem, também no `--resume`; `/agents` mostra o modelo e o
 esforço de cada papel e os troca; `/connect` conecta o ChatGPT ou um provedor por chave de API; `/teams` e `/flows`
@@ -738,7 +738,9 @@ define o orçamento em tokens; o fluxo avisa em 80%. Códigos: 0 `completed` ou 
 **Conectar na conversa.** `/connect` lista o ChatGPT, os provedores por chave de API e o estado de cada um, e deixa
 acrescentar outro por nome e URL. O ChatGPT abre o navegador e também mostra o endereço; `Esc` encerra a espera. A chave
 digitada aparece só como pontos e só é gravada se o provedor a aceitar; se ele recusar, a pergunta volta. A conversa aberta já pode usar os modelos novos.
-Num terminal sem nada conectado, `cerne agent` começa nesse menu e, depois da primeira conexão, pergunta os modelos dos
+Ao escolher um provedor já conectado, você pode trocar a chave (ou entrar de novo) ou remover a conexão: o Cerne mostra
+antes os papéis que o usam e guarda as escolhas deles para quando você reconectar. Uma chave que vem de variável de
+ambiente precisa ser retirada no seu shell. Num terminal sem nada conectado, `cerne agent` começa nesse menu e, depois da primeira conexão, pergunta os modelos dos
 papéis. Com `--plain`, as mesmas perguntas são texto numerado. Fora de um terminal, sem conexão, o comando continua
 terminando com código 4.
 
@@ -748,7 +750,7 @@ conecta a API da Anthropic (se o SDK da Anthropic já achar uma credencial, como
 do `ant auth login`, ela é usada e nenhuma chave é pedida). `cerne agent connect NOME --base-url URL` acrescenta
 qualquer outro provedor compatível com a OpenAI; a URL precisa de `https`, exceto em `localhost` ou `127.0.0.1`. A
 chave é lida sem eco no terminal, ou de uma linha da entrada padrão, nunca de um argumento; ela é conferida na
-listagem de modelos do provedor e só é gravada em `~/.cerne/agent/keys/NOME` se aceita. `NVIDIA_API_KEY`,
+listagem de modelos do provedor, ou num pedido de um token quando ela é pública, e só é gravada em `~/.cerne/agent/keys/NOME` se aceita. `NVIDIA_API_KEY`,
 `ANTHROPIC_API_KEY` e `CERNE_<NOME>_API_KEY` (maiúsculas, `-` vira `_`), quando definidas, valem no lugar da chave
 gravada. As chaves nunca chegam à ferramenta `shell`, ao log da sessão nem à saída. `cerne agent disconnect NOME`
 apaga o que o Cerne gravou.

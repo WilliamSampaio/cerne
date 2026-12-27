@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"slices"
@@ -166,25 +167,40 @@ var errNoKey = errors.New("no key given")
 // connectProvider finds or asks for the provider's key, checks it with the provider and only then saves it. known lets
 // it use the key in the environment and the Anthropic SDK's own credentials before asking.
 func connectProvider(ctx context.Context, keys providers.Store, p providers.Provider, known bool, ask func() (string, bool)) (message string, err error) {
-	check := func(key string) (int, error) {
+	check := func(key string) (found string, err error) {
+		defer func() {
+			if ctx.Err() != nil { // cancelled by the person: whatever the check saw, nothing may be saved
+				err = ctx.Err()
+			}
+		}()
 		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		defer cancel()
 		c, err := agentProviderConnection(p, key)
 		if err != nil {
-			return 0, err
+			return "", err
 		}
 		models, err := c.Models(ctx)
-		return len(models), err
+		found = fmt.Sprintf("%d models", len(models))
+		if checker, ok := c.(interface {
+			CheckKey(context.Context, []conn.Model) (bool, error)
+		}); ok && err == nil {
+			checked, err := checker.CheckKey(ctx, models)
+			if !checked {
+				found += "; it gave no way to check the key"
+			}
+			return found, err
+		}
+		return found, err
 	}
 	if known {
 		if key, saved := keys.Key(p); key != "" && !saved {
-			count, err := check(key)
-			return fmt.Sprintf("Connected %s with %s from the environment: %d models", p.Name, p.Env, count), withoutKey(err, key)
+			found, err := check(key)
+			return fmt.Sprintf("Connected %s with %s from the environment: %s", p.Name, p.Env, found), withoutKey(err, key)
 		}
 		if p.Kind == providers.Anthropic {
 			// The SDK may find its own credentials (ANTHROPIC_AUTH_TOKEN, the ant CLI profile).
-			if count, err := check(""); err == nil {
-				return fmt.Sprintf("Connected %s with the Anthropic SDK credentials: %d models", p.Name, count), keys.SaveKey(p.Name, "")
+			if found, err := check(""); err == nil {
+				return fmt.Sprintf("Connected %s with the Anthropic SDK credentials: %s", p.Name, found), keys.SaveKey(p.Name, "")
 			}
 		}
 	}
@@ -192,7 +208,7 @@ func connectProvider(ctx context.Context, keys providers.Store, p providers.Prov
 	if key = strings.TrimSpace(key); !ok || key == "" {
 		return "", errNoKey
 	}
-	count, err := check(key)
+	found, err := check(key)
 	if err != nil {
 		return "", withoutKey(err, key)
 	}
@@ -201,7 +217,7 @@ func connectProvider(ctx context.Context, keys providers.Store, p providers.Prov
 			return "", err
 		}
 	}
-	return fmt.Sprintf("Connected %s: %d models", p.Name, count), keys.SaveKey(p.Name, key)
+	return fmt.Sprintf("Connected %s: %s", p.Name, found), keys.SaveKey(p.Name, key)
 }
 
 // withoutKey keeps a key that the provider repeats in its error out of what the person sees.
@@ -225,7 +241,8 @@ func connectFailure(name string, err error) string {
 	return "error: " + harnessagent.ErrorCode(err) + ": " + safeAgentError(err)
 }
 
-// chatConnect is /connect: it connects a provider from the conversation. It tells whether one was connected.
+// chatConnect is /connect: it connects a provider from the conversation, or removes its connection. It tells whether
+// the connections changed.
 func chatConnect(ctx context.Context, home string, ask agentAsk, out io.Writer) bool {
 	keys := providers.NewStore(home)
 	list, err := keys.List()
@@ -234,7 +251,8 @@ func chatConnect(ctx context.Context, home string, ask agentAsk, out io.Writer) 
 		return false
 	}
 	state := "not connected"
-	if _, ok := chatgptCredential(openai.NewStore(home)); ok {
+	_, loggedIn := chatgptCredential(openai.NewStore(home))
+	if loggedIn {
 		state = "connected"
 	}
 	options := []tui.Option{{Label: "ChatGPT, in the browser · " + state}}
@@ -253,18 +271,41 @@ func chatConnect(ctx context.Context, home string, ask agentAsk, out io.Writer) 
 		return false
 	}
 	if picked[0] == 0 {
+		if loggedIn {
+			switch connectedAction(ctx, ask, "ChatGPT", "Log in again, or with another account") {
+			case "":
+				return false
+			case "remove":
+				return confirmRemoval(ctx, home, "ChatGPT", "openai", ask, out) && runAgentLogout(nil, out, out, home) == 0
+			}
+		}
 		return chatLogin(ctx, home, ask, out)
 	}
 	var p providers.Provider
-	if picked[0] <= len(list) {
+	known := picked[0] <= len(list)
+	if known {
 		p = list[picked[0]-1]
+		if keys.Connected(p) {
+			renew := "Replace the key"
+			if key, saved := keys.Key(p); key != "" && !saved {
+				renew = "Check the key in " + p.Env
+			} else {
+				known = false // ask for the new key, whatever is there
+			}
+			switch connectedAction(ctx, ask, p.Name, renew) {
+			case "":
+				return false
+			case "remove":
+				return confirmRemoval(ctx, home, p.Name, p.Name, ask, out) && removeProvider(keys, p, out)
+			}
+		}
 	} else if p = askProvider(ctx, keys, ask, out); p.Name == "" {
 		return false
 	}
 	var message string
 	for {
 		asked := false
-		message, err = connectProvider(ctx, keys, p, picked[0] <= len(list), func() (string, bool) {
+		message, err = connectProvider(ctx, keys, p, known, func() (string, bool) {
 			asked = true
 			title := p.Name + " API key (hidden; Enter alone cancels)"
 			return ask(ctx, title+": ", tui.Choice{Title: title, Secret: true, Cancel: true})
@@ -278,6 +319,10 @@ func chatConnect(ctx context.Context, home string, ask agentAsk, out io.Writer) 
 	if errors.Is(err, errNoKey) {
 		return false
 	}
+	if err != nil && ctx.Err() != nil {
+		fmt.Fprintln(out, "Cancelled; nothing was saved.")
+		return false
+	}
 	if err != nil {
 		fmt.Fprintln(out, connectFailure(p.Name, err))
 		return false
@@ -286,7 +331,51 @@ func chatConnect(ctx context.Context, home string, ask agentAsk, out io.Writer) 
 	return true
 }
 
-// connectInChat connects a provider, points the open conversation at it, and after the first connection goes on to the
+// connectedAction asks what to do with a provider that is already connected: "renew", "remove" or "" for nothing.
+func connectedAction(ctx context.Context, ask agentAsk, name, renew string) string {
+	picked := pickOptions(ctx, ask, name+" is connected", []tui.Option{{Label: renew}, {Label: "Remove the connection"}}, false)
+	if picked == nil {
+		return ""
+	}
+	return []string{"renew", "remove"}[picked[0]]
+}
+
+// confirmRemoval names the roles that stop running before a connection goes away.
+func confirmRemoval(ctx context.Context, home, name, provider string, ask agentAsk, out io.Writer) bool {
+	saved, err := rolemodels.Load(rolemodels.Path(home))
+	if err != nil {
+		fmt.Fprintln(out, "error:", err)
+		return false
+	}
+	var users []string
+	for _, role := range slices.Sorted(maps.Keys(saved)) {
+		if conn.ProviderOf(saved[role].Model) == provider {
+			users = append(users, role)
+		}
+	}
+	title := "Remove " + name + "? No role uses its models."
+	if len(users) > 0 {
+		title = "Remove " + name + "? These roles stop until you connect it again or choose another model: " + strings.Join(users, ", ")
+	}
+	picked := pickOptions(ctx, ask, title, []tui.Option{{Label: "Keep it"}, {Label: "Remove it"}}, false)
+	return len(picked) == 1 && picked[0] == 1
+}
+
+func removeProvider(keys providers.Store, p providers.Provider, out io.Writer) bool {
+	removed, err := keys.Remove(p.Name)
+	if err != nil {
+		fmt.Fprintln(out, "error:", err)
+		return removed
+	}
+	if _, listed, _ := keys.Find(p.Name); listed && keys.Connected(p) {
+		fmt.Fprintf(out, "%s is still connected by %s, which Cerne cannot remove: unset it in your shell.\n", p.Name, p.Env)
+		return removed
+	}
+	fmt.Fprintf(out, "Removed %s.\n", p.Name)
+	return removed
+}
+
+// connectInChat connects or removes a provider, points the open conversation at it, and after the first connection goes on to the
 // roles that still have no model.
 func connectInChat(ctx context.Context, home string, run *agentRun, options *agentOptions, ask agentAsk, out io.Writer) {
 	first := !agentConnected(home)
@@ -301,6 +390,9 @@ func connectInChat(ctx context.Context, home string, run *agentRun, options *age
 		}
 		run.models.use(router)
 		run.runtime.Connection, run.session.Loop.Connection = router, router
+		if provider, _ := conn.Split(run.session.Loop.Model); !router.Has(provider) {
+			fmt.Fprintf(out, "This conversation uses %s, which is no longer connected: choose another model with /model SLUG or /agents.\n", run.session.Loop.Model)
+		}
 	}
 	if first && options.model == "" {
 		saved, err := rolemodels.Load(rolemodels.Path(home))

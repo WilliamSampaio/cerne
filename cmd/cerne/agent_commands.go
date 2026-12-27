@@ -28,7 +28,7 @@ var agentCommands = []tui.Command{
 	{Name: "/usage", Description: "Tokens by agent, cache and budget"},
 	{Name: "/model", Description: "List the models, or choose one with /model SLUG"},
 	{Name: "/agents", Description: "Choose the model and effort of each role"},
-	{Name: "/connect", Description: "Connect ChatGPT or a provider with an API key"},
+	{Name: "/connect", Description: "Connect a provider, change its key or remove it"},
 	{Name: "/teams", Description: "List the teams"},
 	{Name: "/flows", Description: "List the flows"},
 	{Name: "/compact", Description: "Summarize the older conversation before the next message"},

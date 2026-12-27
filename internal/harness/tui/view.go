@@ -26,7 +26,7 @@ func (m model) render() string {
 		return "Make the window wider to see the session."
 	}
 	parts := []string{""} // a blank line keeps the bottom off the last printed line
-	if m.working() {
+	if m.working() && (m.busy == "" || len(m.asks) == 0) {
 		parts = append(parts, m.workLine())
 		parts = append(parts, m.runningLines()...)
 	}
@@ -54,10 +54,14 @@ func (m model) render() string {
 }
 
 const shortcuts = `  Enter send · \ then Enter, Alt-Enter or Ctrl-J new line · Esc interrupt · Ctrl-C interrupt, twice to exit
-  / commands · $ skills · ? close this help · the mouse wheel and selection are the terminal's`
+  ↑/↓ what you sent before · / commands · $ skills · ? close this help · the mouse wheel and selection are the terminal's`
 
 func (m model) workLine() string {
-	line := styleAccent.Render(spinner[m.frame%len(spinner)]) + " " + styleBold.Render(m.state.Activity()+"…")
+	activity := m.state.Activity()
+	if m.busy != "" {
+		activity = m.busy
+	}
+	line := styleAccent.Render(spinner[m.frame%len(spinner)]) + " " + styleBold.Render(activity+"…")
 	var facts []string
 	if !m.since.IsZero() {
 		facts = append(facts, elapsed(m.now().Sub(m.since)))
@@ -192,7 +196,11 @@ func (m model) inputBox() string {
 	if m.state.Model != "" {
 		who += styleMuted.Render(" · " + m.state.Model)
 	}
-	return styleBar.Render(lipgloss.JoinVertical(lipgloss.Left, m.input.View(), clip(who, m.width-2)))
+	input := m.input.View()
+	if m.busy != "" && len(m.asks) == 0 {
+		input = styleMuted.Render("Wait: nothing you type now is sent")
+	}
+	return styleBar.Render(lipgloss.JoinVertical(lipgloss.Left, input, clip(who, m.width-2)))
 }
 
 func (m model) mainLabel() string {

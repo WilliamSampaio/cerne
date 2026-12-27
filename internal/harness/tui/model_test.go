@@ -340,3 +340,69 @@ func TestASecretShowsOnlyDots(t *testing.T) {
 		t.Fatalf("answer %q sent %q input %q", got, h.sent, h.m.input.Value())
 	}
 }
+
+// TestABusyCommandHoldsTheInput (spec 045): the spinner shows, and a key typed or pasted too early goes nowhere.
+func TestABusyCommandHoldsTheInput(t *testing.T) {
+	h := newHarness()
+	h.do(busyMsg("Talking to the provider"))
+	h.typeText("nv-key")
+	h.do(tea.PasteMsg{Content: "nv-key"}, enter)
+	if view := h.m.render(); !strings.Contains(view, "Talking to the provider…") || !strings.Contains(view, "esc to interrupt") || strings.Contains(view, "Type a message") || strings.Contains(view, "nv-key") {
+		t.Fatalf("view:\n%s", view)
+	}
+	reply := make(chan string, 1)
+	h.do(askMsg{choice: Choice{Title: "Name"}, reply: reply})
+	h.typeText("meu")
+	if view := h.m.render(); strings.Contains(view, "Talking") || !strings.Contains(view, "meu") {
+		t.Fatalf("view:\n%s", view)
+	}
+	h.do(enter, tea.KeyPressMsg{Code: tea.KeyEscape})
+	if got := <-reply; got != "meu" || h.interrupted != 1 || len(h.sent) != 0 {
+		t.Fatalf("answer %q interrupted %d sent %q", got, h.interrupted, h.sent)
+	}
+	h.do(busyMsg(""))
+	h.typeText("hi")
+	h.do(enter)
+	if len(h.sent) != 1 || h.sent[0] != "hi" || strings.Contains(h.m.render(), "Talking") {
+		t.Fatalf("sent %q", h.sent)
+	}
+}
+
+// TestArrowsRecallWhatWasSent: commands and messages come back in order, the draft is kept, and a key never enters.
+func TestArrowsRecallWhatWasSent(t *testing.T) {
+	h := newHarness()
+	up, down := tea.KeyPressMsg{Code: tea.KeyUp}, tea.KeyPressMsg{Code: tea.KeyDown}
+	is := func(want string) {
+		t.Helper()
+		if got := h.m.input.Value(); got != want {
+			t.Fatalf("input %q, want %q", got, want)
+		}
+	}
+	h.do(up)
+	is("")
+	h.typeText("hello")
+	h.do(enter)
+	h.typeText("/status")
+	h.do(enter)
+	reply := make(chan string, 1)
+	h.do(askMsg{choice: Choice{Title: "API key", Secret: true}, reply: reply})
+	h.typeText("nv-key")
+	h.do(enter)
+	h.typeText("draft")
+	h.do(up)
+	is("/status")
+	h.do(up)
+	is("hello")
+	h.do(up)
+	is("hello")
+	h.do(down, down)
+	is("draft")
+	h.do(up, enter)
+	if len(h.sent) != 3 || h.sent[2] != "/status" {
+		t.Fatalf("sent %q", h.sent)
+	}
+	h.do(tea.PasteMsg{Content: "one\ntwo"}, up)
+	is("one\ntwo") // moves inside the text first
+	h.do(up)
+	is("/status")
+}

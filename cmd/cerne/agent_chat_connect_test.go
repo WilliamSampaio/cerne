@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -231,5 +233,104 @@ func TestAModelRecommendsForTheRoles(t *testing.T) {
 	talk()
 	if saved := savedModels(t, home); len(saved) != 2 || saved["ceo"].String() != "big · high" {
 		t.Fatalf("saved=%v", saved)
+	}
+}
+
+// TestChatRemovesAConnection (T022, FR-020): it names the roles that stop, keeps by default, leaves their models saved,
+// and the open conversation says that it needs another model.
+func TestChatRemovesAConnection(t *testing.T) {
+	home, requests := modelsTest(t, nil)
+	bindRoles(t, home, "nvidia:nemo", "assistant", "explorer")
+	nvidia := providerNumber(t, home, "nvidia")
+	keys := providers.NewStore(home)
+	saved := func() bool { p, _, _ := keys.Find("nvidia"); return keys.Connected(p) }
+	out := modelTalk(t, home, "/connect\n"+nvidia+"\n\n/connect\n"+nvidia+"\n2\n\n/connect\n"+nvidia+"\n2\n1", "--role", "assistant")
+	if !saved() || !strings.Contains(out, "choose another model: assistant, explorer") {
+		t.Fatalf("removed without a yes: %s", out)
+	}
+	out = modelTalk(t, home, "one\n/connect\n"+nvidia+"\n2\n2\n/model big\ntwo", "--role", "assistant")
+	if saved() || !strings.Contains(out, "Removed nvidia.") || !strings.Contains(out, "This conversation uses nvidia:nemo, which is no longer connected") {
+		t.Fatalf("out=%s", out)
+	}
+	if got := *requests; len(got) != 2 || got[1].Model != "big" || savedModels(t, home)["explorer"].Model != "nvidia:nemo" {
+		t.Fatalf("requests=%+v", got)
+	}
+	t.Setenv("NVIDIA_API_KEY", testKey)
+	if out = modelTalk(t, home, "/connect\n"+nvidia+"\n2\n2"); !strings.Contains(out, "still connected by NVIDIA_API_KEY") || strings.Contains(out, testKey) {
+		t.Fatalf("out=%s", out)
+	}
+}
+
+// TestChatRemovesChatGPT (T022): the tokens go away also when the service cannot be told.
+func TestChatRemovesChatGPT(t *testing.T) {
+	home, _ := modelsTest(t, nil)
+	old := agentDiscover
+	defer func() { agentDiscover = old }()
+	agentDiscover = func(context.Context, string, *http.Client) (openai.Discovery, error) {
+		return openai.Discovery{}, errors.New("offline")
+	}
+	bindRoles(t, home, "big", "ceo")
+	out := modelTalk(t, home, "/connect\n1\n2\n2")
+	if _, ok := chatgptCredential(openai.NewStore(home)); ok || !strings.Contains(out, "another model: ceo") || !strings.Contains(out, "Logged out of ChatGPT") {
+		t.Fatalf("out=%s", out)
+	}
+}
+
+// TestChatReplacesAKey (T022): a connected provider asks for the new key, and a refused one keeps the old.
+func TestChatReplacesAKey(t *testing.T) {
+	server := chatServer(t)
+	home := connectTestSetup(t, server.URL)
+	keys := providers.NewStore(home)
+	if err := keys.SaveKey("nvidia", "old-key"); err != nil {
+		t.Fatal(err)
+	}
+	p, _, _ := keys.Find("nvidia")
+	nvidia := providerNumber(t, home, "nvidia")
+	modelTalk(t, home, "/connect\n"+nvidia+"\n1\nwrong-key\n")
+	if key, _ := keys.Key(p); key != "old-key" {
+		t.Fatal("a refused key replaced the old one")
+	}
+	modelTalk(t, home, "/connect\n"+nvidia+"\n1\n"+testKey)
+	if key, _ := keys.Key(p); key != testKey {
+		t.Fatal("the key was not replaced")
+	}
+}
+
+// TestCancellingTheKeyCheckSavesNothing: Esc at any request of the check leaves the old key, and nothing is connected.
+func TestCancellingTheKeyCheckSavesNothing(t *testing.T) {
+	for stopAt := 1; stopAt <= 4; stopAt++ { // the listing, the public listing, the wrong key, the key
+		ctx, cancel := context.WithCancel(context.Background())
+		requests := 0
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if requests++; requests == stopAt {
+				cancel()
+			}
+			if r.Method == http.MethodPost {
+				if r.Header.Get("Authorization") != "Bearer typo-key" {
+					w.WriteHeader(403)
+				}
+				return
+			}
+			fmt.Fprint(w, `{"data":[{"id":"embed"}]}`)
+		}))
+		home := connectTestSetup(t, server.URL)
+		keys := providers.NewStore(home)
+		if err := keys.SaveKey("nvidia", "old-key"); err != nil {
+			t.Fatal(err)
+		}
+		answers := []string{providerNumber(t, home, "nvidia"), "1", "typo-key"}
+		ask := func(context.Context, string, tui.Choice) (string, bool) {
+			answer := answers[0]
+			answers = answers[1:]
+			return answer, true
+		}
+		var out bytes.Buffer
+		changed := chatConnect(ctx, home, ask, &out)
+		p, _, _ := keys.Find("nvidia")
+		if key, _ := keys.Key(p); changed || key != "old-key" || !strings.Contains(out.String(), "Cancelled; nothing was saved.") || strings.Contains(out.String(), "Connected") {
+			t.Errorf("stopped at %d: changed=%v out=%s", stopAt, changed, out.String())
+		}
+		cancel()
+		server.Close()
 	}
 }

@@ -18,7 +18,8 @@ All notable changes to Cerne are documented in this file. This project follows
   role without a model is asked for in the conversation, and stops a script with `agent-role-without-model` (exit 2).
   `/agents` can also ask a model of your choice for a recommendation, which you accept in full, in part or not at all.
 - `cerne agent` connects from the conversation with `/connect`: ChatGPT, NVIDIA, Anthropic or another provider, with the
-  key hidden while typed. In a terminal with nothing connected the conversation starts there.
+  key hidden while typed. It also replaces a key and removes a connection, naming the roles that
+  use it. In a terminal with nothing connected the conversation starts there.
 - `cerne agent` teams: YAML teams in `leader`, `single` or `script` mode from `.cerne/teams`,
   `~/.cerne/agent/teams` or the built-in `implement-review`; `cerne agent teams`; `--team` with `--criteria`
   and `--input`; a `deliver` tool whose delivery is checked against the criteria; `delegate` with `team`.
@@ -79,6 +80,10 @@ All notable changes to Cerne are documented in this file. This project follows
 - `edit_file` creates the missing folders of a new file.
 - In the `cerne agent` terminal view, a number highlights an option and `Enter` answers, as the box says. Until now the
   number already answered, and the `Enter` went to the next question.
+- `cerne agent connect` refuses a wrong key also when the provider lists its models to anyone, as NVIDIA does: it asks a
+  model for one token. Until now any text was accepted.
+- In the `cerne agent` terminal view, `↑` and `↓` bring back the messages and commands sent in this run, and commands
+  that wait for a provider show it and hold the input.
 - A failed model request no longer closes the `cerne agent` conversation: send the message again or change the model.
 - `cerne agent` sends a model request again, up to twice, when the network or the service fails before any part of the
   answer arrives. Until now one failure ended the whole task.

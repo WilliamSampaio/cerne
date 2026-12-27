@@ -613,7 +613,8 @@ and how many tokens it spent, with the running subagents and their last calls un
 shows there too. Questions (tool and site approvals, the plan, flow pauses) open in their own box with numbered
 options: `↑`/`↓` or the number, then `Enter`; while one is open, nothing you type reaches the conversation. `Enter`
 sends; `Shift-Enter` (in terminals with the kitty keyboard protocol), `Alt-Enter`, `Ctrl-J` or a `\` at the end of
-the line followed by `Enter` start a new line; the input grows up to a third of the window. `/` lists the commands
+the line followed by `Enter` start a new line; the input grows up to a third of the window. `↑` and `↓` bring back
+what you sent since you opened it. `/` lists the commands
 and `?` the shortcuts. The commands: `/help`; `/status` (role, model, folder, session); `/usage` (tokens by agent,
 cache, budget); `/model` lists the models and `/model SLUG` changes the main agent's model from the next message,
 also on `--resume`; `/agents` shows the model and effort of each role and changes them; `/connect` connects ChatGPT or
@@ -733,7 +734,10 @@ interrupted.
 add another by name and URL. ChatGPT opens the browser and also shows the address; `Esc` stops the wait. A key you type
 shows only as dots and is saved only when the provider accepts it; a refused key is asked
 for again. The open conversation can use the new models at once.
-In a terminal with nothing connected, `cerne agent` starts in this menu, and after the first connection it asks for the
+Choosing a
+connected provider lets you replace the key (or log in again) or remove the connection: Cerne first names the roles that
+use it, and keeps their choices for when you connect it again. A key from an environment variable must be unset in your
+shell. In a terminal with nothing connected, `cerne agent` starts in this menu, and after the first connection it asks for the
 models of the roles. With `--plain` the same questions are numbered text. Outside a terminal, nothing connected still
 ends with exit 4.
 
@@ -743,7 +747,7 @@ Anthropic API (if the Anthropic SDK already finds credentials, such as `ANTHROPI
 profile, they are used and no key is asked). `cerne agent connect NAME --base-url URL` adds any other
 OpenAI-compatible provider; the URL must use `https`, except on `localhost` or `127.0.0.1`. The key is read without
 echo in a terminal, or from one line of standard input, never from an argument; it is checked against the
-provider's model list and saved in `~/.cerne/agent/keys/NAME` only when accepted. `NVIDIA_API_KEY`,
+provider's model list, or with a one-token request when that list is public, and saved in `~/.cerne/agent/keys/NAME` only when accepted. `NVIDIA_API_KEY`,
 `ANTHROPIC_API_KEY` and `CERNE_<NAME>_API_KEY` (upper case, `-` as `_`), when set, win over the saved key. Keys never
 reach the `shell` tool, the session log or the output. `cerne agent disconnect NAME` deletes what Cerne saved.
 

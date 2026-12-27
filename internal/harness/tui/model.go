@@ -142,6 +142,10 @@ func (s *Screen) Replay(events []session.Event) { s.msgs.push(replayMsg(events))
 // Board shows the flow board's lines above the input while a flow runs; nil hides it.
 func (s *Screen) Board(lines []string) { s.msgs.push(boardMsg(lines)) }
 
+// Busy shows label with the spinner while a command works, and holds the input: what is typed then, such as a key,
+// must not become a message. "" ends it.
+func (s *Screen) Busy(label string) { s.msgs.push(busyMsg(label)) }
+
 // SetInterrupt points Esc and Ctrl-C at another interrupt, as when a flow runs with its own; it returns the
 // previous one.
 func (s *Screen) SetInterrupt(interrupt func()) func() {
@@ -183,6 +187,7 @@ type (
 	outputMsg  string
 	commandMsg string
 	boardMsg   []string
+	busyMsg    string
 	tickMsg    struct{}
 	copyMsg    string
 	closeMsg   struct{}
@@ -198,10 +203,14 @@ type model struct {
 	filter        string          // what is typed to filter the open question's options
 	secret        []rune          // what is typed in a secret question; it never goes to the input
 	marked        map[string]bool // the keys marked in the open question, when it takes many
+	history       []string        // the messages and commands sent, for up and down; answers and keys never enter it
+	recall        int             // the one in the input; len(history) when none is
+	draft         string          // what was typed before going up
 	menu          int             // the highlighted command of the slash menu
 	width, height int
 	input         textarea.Model
 	board         []string
+	busy          string    // what a command is doing; the input is held meanwhile
 	partial       string    // command output waiting for the end of its line
 	since         time.Time // when the current work started
 	sinceTokens   int       // the session's tokens then
@@ -258,6 +267,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		printed = append(printed, Line{Kind: "you", Text: string(msg)})
 	case boardMsg:
 		m.board = msg
+	case busyMsg:
+		m.busy, m.since = string(msg), time.Time{}
 	case askMsg:
 		m.asks = append(m.asks, msg)
 		if len(m.asks) == 1 {
@@ -292,6 +303,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if len(m.asks) > 0 && len(m.asks[0].choice.Options) > 0 {
 			return m, nil // like typing: it could be a key pasted one question too early
+		}
+		if m.busy != "" && len(m.asks) == 0 {
+			return m, nil
 		}
 		m.input.InsertString(msg.Content) // a paste of many lines stays one message
 	case tea.KeyPressMsg:
@@ -337,6 +351,9 @@ func (m *model) key(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 		}
 		return nil, true
 	}
+	if m.busy != "" && len(m.asks) == 0 {
+		return nil, true
+	}
 	if items := m.menuItems(); len(items) > 0 {
 		switch key {
 		case "up":
@@ -353,9 +370,12 @@ func (m *model) key(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 				return nil, true
 			}
 			m.input.Reset()
-			m.send(c.Name)
+			m.submit(c.Name)
 			return nil, true
 		}
+	}
+	if len(m.asks) == 0 && (key == "up" && m.browse(-1) || key == "down" && m.browse(1)) {
+		return nil, true
 	}
 	switch key {
 	case "shift+enter", "alt+enter", "ctrl+j": // shift+enter needs the kitty keyboard protocol; the others work anywhere
@@ -380,7 +400,7 @@ func (m *model) key(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 			return nil, true
 		}
 		if text != "" {
-			m.send(text)
+			m.submit(text)
 		}
 		return nil, true
 	}
@@ -388,11 +408,45 @@ func (m *model) key(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 	return nil, false
 }
 
+func (m *model) submit(text string) {
+	if n := len(m.history); n == 0 || m.history[n-1] != text {
+		m.history = append(m.history, text)
+	}
+	m.recall = len(m.history)
+	m.send(text)
+}
+
+// browse puts the previous or next sent line in the input; false when the cursor still has lines to move through.
+func (m *model) browse(step int) bool {
+	info := m.input.LineInfo()
+	if step < 0 && (m.input.Line() > 0 || info.RowOffset > 0) ||
+		step > 0 && (m.input.Line() < m.input.LineCount()-1 || info.RowOffset < info.Height-1) {
+		return false
+	}
+	next := m.recall + step
+	if next < 0 || next > len(m.history) {
+		return false
+	}
+	if m.recall == len(m.history) {
+		m.draft = m.input.Value()
+	}
+	m.recall = next
+	if next == len(m.history) {
+		m.input.SetValue(m.draft)
+	} else {
+		m.input.SetValue(m.history[next])
+	}
+	return true
+}
+
 // menuItems are the commands whose name starts with what is typed, while it is one word after "/" or "$".
 func (m model) menuItems() []Command {
 	value := m.input.Value()
 	if !strings.HasPrefix(value, "/") && !strings.HasPrefix(value, "$") || strings.ContainsAny(value, " \n") || len(m.asks) > 0 {
 		return nil
+	}
+	if m.recall < len(m.history) && value == m.history[m.recall] {
+		return nil // a recalled command: up and down keep going through the history
 	}
 	var items []Command
 	for _, c := range m.options.Commands {
@@ -406,6 +460,9 @@ func (m model) menuItems() []Command {
 func (m *model) answer(text string) {
 	m.asks[0].reply <- text // buffered; while a question is open nothing goes to the conversation
 	m.asks = m.asks[1:]
+	if m.busy != "" {
+		m.since = time.Time{} // the time the person took to answer is not the command's
+	}
 	m.openQuestion()
 }
 
@@ -503,7 +560,7 @@ func (m *model) optionKey(key, text string) {
 	}
 }
 
-func (m model) working() bool { return m.state.Activity() != "" }
+func (m model) working() bool { return m.busy != "" || m.state.Activity() != "" }
 
 // tick keeps the spinner turning while there is work, and stops asking for frames when there is none.
 func (m *model) tick() tea.Cmd {
