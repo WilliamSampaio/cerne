@@ -107,6 +107,9 @@ func (m model) questionBox() string {
 			footer = "Space marks · " + footer
 		}
 	}
+	if ask.choice.Secret {
+		body = append(body, ansi.Truncate(strings.Repeat("•", len(m.secret)), max(m.width-6, 1), "…"))
+	}
 	if ask.choice.Cancel {
 		footer += " · Esc cancels"
 	} else {

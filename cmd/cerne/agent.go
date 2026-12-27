@@ -77,6 +77,7 @@ Limits: --max-depth 1-3 (default 2), --max-agents 1-16 (default 4), --subagent-t
 Roles with web: true read public web pages with web_fetch. Each host is asked once per session; without a terminal
 allow hosts with --allow-host HOST (repeatable) or every host with --allow-web.
 
+In the conversation /connect connects a provider; with none connected, cerne agent starts there.
 Sign in with ChatGPT to let Cerne use eligible requests from your ChatGPT plan.
 Or connect a provider with an API key: cerne agent connect nvidia | anthropic, or NAME --base-url URL
 for any OpenAI-compatible API, then use --model PROVIDER:SLUG. Keys are read without echo or from one line
@@ -119,6 +120,7 @@ Limites: --max-depth 1-3 (padrão 2), --max-agents 1-16 (padrão 4), --subagent-
 Papéis com web: true leem páginas públicas com web_fetch. Cada site é perguntado uma vez por sessão; sem terminal,
 libere sites com --allow-host SITE (repetível) ou todos com --allow-web.
 
+Na conversa, /connect conecta um provedor; sem nenhum, cerne agent começa por ali.
 Continue com ChatGPT para usar solicitações elegíveis do seu plano ChatGPT.
 Ou conecte um provedor por chave de API: cerne agent connect nvidia | anthropic, ou NOME --base-url URL
 para qualquer API compatível com a OpenAI, e use --model PROVEDOR:SLUG. A chave é lida sem eco ou de uma
@@ -886,6 +888,10 @@ func runAgentInteractive(stdout, stderr io.Writer, home string, args []string) i
 		}
 		return code
 	}
+	if !agentConnected(home) { // FR-013: nothing works before a connection, so start there
+		fmt.Fprintln(stderr, "No provider is connected yet.")
+		connectInChat(signals.Operation(), home, nil, &options, ask, stderr)
+	}
 	var typed skillInput
 	for {
 		if code := signals.ExitCode(); code != 0 {
@@ -946,8 +952,18 @@ func runAgentInteractive(stdout, stderr io.Writer, home string, args []string) i
 		}
 		// The session opens with the first message, so an empty visit leaves no log behind.
 		if run == nil {
+			if !agentConnected(home) {
+				connectInChat(signals.Operation(), home, nil, &options, ask, stderr)
+				if !agentConnected(home) {
+					fmt.Fprintln(stderr, "The message was not sent: no provider is connected. Use /connect.")
+					continue
+				}
+			}
 			if code = open(); code == modelNotChosen {
 				fmt.Fprintln(stderr, "The message was not sent.")
+				continue
+			} else if code == 4 { // the login ended, or --model is of a provider without a key
+				fmt.Fprintln(stderr, "The message was not sent. Use /connect.")
 				continue
 			} else if code != 0 {
 				return code

@@ -25,6 +25,11 @@ func keyMode(in, out *os.File) (func(), int, error) {
 	return func() { _ = unix.IoctlSetTermios(int(in.Fd()), unix.TCSETS, old) }, terminalWidth(out), nil
 }
 
+// HideInput turns the echo of in off and keeps its line editing, for a reader that already owns the input.
+func HideInput(in *os.File) (restore func(), err error) {
+	return hideInput(in, unix.TCGETS, unix.TCSETS)
+}
+
 func terminalWidth(out *os.File) int {
 	if size, err := unix.IoctlGetWinsize(int(out.Fd()), unix.TIOCGWINSZ); err == nil && size.Col > 0 {
 		return int(size.Col)

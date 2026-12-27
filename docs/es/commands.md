@@ -612,7 +612,7 @@ Estado 2: uso inválido.
 
 `cerne agent login` inicia **Continue with ChatGPT** en el navegador de este equipo. Las solicitudes
 elegibles usan el plan ChatGPT y comparten su límite con otras aplicaciones. `cerne agent models` lista los
-modelos; `cerne agent models --set SLUG` elige el predeterminado. `cerne agent logout` intenta revocar la
+modelos y los roles que usan cada uno. `cerne agent logout` intenta revocar la
 conexión y borra los tokens.
 
 `cerne agent` inicia una conversación en la terminal. `cerne agent --prompt "tarea" --model SLUG` ejecuta
@@ -640,7 +640,8 @@ terminales con el protocolo de teclado de kitty), `Alt-Enter`, `Ctrl-J` o una `\
 `Enter` empiezan una línea nueva; la entrada crece hasta un tercio de la ventana. `/` lista los comandos y `?` los
 atajos. Los comandos: `/help`; `/status` (rol, modelo, carpeta, sesión); `/usage` (tokens por agente, caché,
 presupuesto); `/model` lista los modelos y `/model SLUG` cambia el modelo del agente principal desde el siguiente
-mensaje, también en `--resume`; `/agents`, `/teams` y `/flows` listan el catálogo; `/compact` resume la conversación
+mensaje, también en `--resume`; `/agents` muestra el modelo y el esfuerzo de cada rol y los cambia; `/connect`
+conecta ChatGPT o un proveedor con clave de API; `/teams` y `/flows` listan el catálogo; `/compact` resume la conversación
 más antigua antes del siguiente mensaje; `/copy` copia la última respuesta por el portapapeles de la terminal (OSC 52);
 `/new` cierra la sesión y empieza otra con el siguiente mensaje; `/resume` lista las sesiones recientes y `/resume ID`
 abre una conversación (una sesión de equipo o de flujo se reanuda con `cerne agent --resume ID`); `/board`,
@@ -687,8 +688,8 @@ en el JSON). `--resume` reconstruye la conversación, la propuesta pendiente, la
 grabada vale aunque el catálogo haya cambiado, y una llamada cortada por una caída vuelve al CEO como interrumpida.
 
 **Roles y subagentes.** Un rol es un archivo Markdown con una cabecera corta: `description` (obligatorio),
-`access` (`read`, `run` o `write`; predeterminado `read`), `model` (`small`, `default` o `large`; predeterminado
-`default`) y `skills`, seguida de las instrucciones. Cerne busca roles en `.cerne/roles` (en la raíz del
+`access` (`read`, `run` o `write`; predeterminado `read`)
+y `skills`, seguida de las instrucciones. Cerne busca roles en `.cerne/roles` (en la raíz del
 workspace, dentro de un workspace Cerne), luego en `~/.cerne/agent/roles` y por último entre los integrados
 `assistant`, `explorer` y `reviewer`; gana el primero encontrado. `cerne agent roles [--json]` los lista y
 explica los archivos inválidos. `--role NOMBRE` abre la sesión en un rol (predeterminado `assistant`); las
@@ -746,6 +747,13 @@ aprobación; el terminal pregunta con opciones numeradas. Sin terminal, el flujo
 aprobaciones y a etapas de escritura interrumpidas. `--budget N` fija el presupuesto en tokens; el flujo
 avisa al 80%. Códigos: 0 `completed` o detenido, 1 `failed`, 2 `paused`, 130 interrumpido.
 
+**Conectar en la conversación.** `/connect` lista ChatGPT, los proveedores con clave de API y su estado, y permite añadir
+otro por nombre y URL. ChatGPT abre el navegador y también muestra la dirección; `Esc` detiene la espera. La clave que
+escribes aparece solo como puntos y se guarda solo si el proveedor la acepta; si la rechaza, se pregunta otra vez. La conversación abierta puede usar los
+modelos nuevos enseguida. En una terminal sin nada conectado, `cerne agent` empieza en este menú y, tras la primera
+conexión, pregunta los modelos de los roles. Con `--plain`, las mismas preguntas son texto numerado. Fuera de una
+terminal, sin conexión, sigue terminando con código 4.
+
 **Claves de API.** Además de ChatGPT, el agente usa proveedores a los que se accede con una clave de API.
 `cerne agent connect nvidia` conecta la API de NVIDIA, compatible con la de OpenAI; `cerne agent connect anthropic`
 conecta la API de Anthropic (si el SDK de Anthropic ya encuentra una credencial, como `ANTHROPIC_AUTH_TOKEN` o un
@@ -758,16 +766,20 @@ valen en lugar de la clave guardada. Las claves nunca llegan a la herramienta `s
 la salida. `cerne agent disconnect NOMBRE` borra lo que Cerne guardó.
 
 Elija un modelo de un proveedor con clave como `PROVEEDOR:SLUG`, por ejemplo `--model nvidia:nvidia/nemotron-…` o
-`cerne agent models --set anthropic:claude-sonnet-5-6 --class small`; un slug sin prefijo es de ChatGPT.
+`cerne agent models --set anthropic:claude-sonnet-5-6 --role explorer`; un slug sin prefijo es de ChatGPT.
 `cerne agent models` lista todos los proveedores conectados y avisa de uno que falle sin ocultar los demás. ChatGPT
 solo se exige cuando un modelo en uso es suyo. Las solicitudes a Anthropic usan caché de prompt, razonamiento
-adaptativo cuando el modelo lo ofrece y un esfuerzo según la clase del rol (`small` bajo, `default` medio, `large`
-alto); el resultado `--json` añade `cache_read_input_tokens` y `cache_creation_input_tokens`, y `usage_known: false`
+adaptativo cuando el modelo lo ofrece y el esfuerzo del rol; el resultado `--json` añade `cache_read_input_tokens` y `cache_creation_input_tokens`, y `usage_known: false`
 cuando un proveedor no informó el uso. Un rechazo del modelo termina con `agent-model-refused` (código 1).
 
-`cerne agent models --set SLUG --class small|default|large` asocia un modelo a una clase; sin `--class`, asocia
-`default`. Los roles usan el modelo de su clase, una clase sin asociar usa `default` y `--model` cambia solo
-el agente principal.
+**Un modelo por rol.** Cada rol usa el modelo y el esfuerzo que eliges, en `/agents` o con
+`cerne agent models --set SLUG --role NOMBRE [--effort low|medium|high|default]`. `default` deja el esfuerzo al
+proveedor; un modelo que no acepta esfuerzo rechaza los demás. Cerne puede recomendar un esfuerzo, pero nunca elige por
+ti. Si un rol necesario no tiene modelo, se pregunta en el momento; un script termina con `agent-role-without-model`
+(código 2) y el comando que hay que ejecutar. `--model SLUG [--effort NIVEL]` vale solo para esta sesión: sirve al agente
+principal y a los roles sin modelo. En `/agents`, la última opción pide a un modelo que elijas una recomendación para
+todos los roles: una sola solicitud, que gasta tokens y envía solo los nombres y descripciones de los roles y la lista de
+modelos. Aceptas todas, algunas o ninguna.
 
 Las credenciales y sesiones se guardan en archivos privados en `~/.cerne/agent` y se eliminan con
 `cerne uninstall`. Gestiona el uso del plan en https://chatgpt.com/settings/usage.

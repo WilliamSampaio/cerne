@@ -82,7 +82,12 @@ func TestAQuestionWithOptionsTakesArrowsAndNumbers(t *testing.T) {
 	}
 	h.typeText("x")
 	h.do(tea.KeyPressMsg{Code: tea.KeyDown}, enter)
+	h.do(tea.PasteMsg{Content: "pasted"})
 	h.typeText("3")
+	if len(h.m.asks) == 0 || h.m.input.Value() != "" {
+		t.Fatal("a number answered without Enter, or a paste reached the input")
+	}
+	h.do(enter)
 	if a, b := <-first, <-second; a != "a" || b != "n" || len(h.sent) != 0 || h.m.input.Value() != "" {
 		t.Fatalf("answers %q %q sent %q input %q", a, b, h.sent, h.m.input.Value())
 	}
@@ -317,5 +322,21 @@ func TestALongListFiltersAndMarks(t *testing.T) {
 	h.do(enter)
 	if got := <-few; got != "b" {
 		t.Fatalf("marked %q", got)
+	}
+}
+
+// TestASecretShowsOnlyDots (spec 045, FR-012): typed or pasted, it is in no part of the view and no message.
+func TestASecretShowsOnlyDots(t *testing.T) {
+	h := newHarness()
+	reply := make(chan string, 1)
+	h.do(askMsg{choice: Choice{Title: "API key", Secret: true, Cancel: true}, reply: reply})
+	h.typeText("/k?y")
+	h.do(tea.PasteMsg{Content: "-pasted\n"}, tea.KeyPressMsg{Code: tea.KeyBackspace})
+	if view := h.m.render(); strings.Contains(view, "k?y") || strings.Contains(view, "paste") || !strings.Contains(view, strings.Repeat("•", 10)) {
+		t.Fatalf("view:\n%s", view)
+	}
+	h.do(enter)
+	if got := <-reply; got != "/k?y-paste" || len(h.sent) != 0 || h.m.input.Value() != "" || len(h.m.secret) != 0 {
+		t.Fatalf("answer %q sent %q input %q", got, h.sent, h.m.input.Value())
 	}
 }

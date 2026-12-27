@@ -604,8 +604,8 @@ Status 2: uso inválido.
 ## `cerne agent` (experimental)
 
 `cerne agent login` inicia **Continue with ChatGPT** no navegador deste computador. Solicitações elegíveis
-usam o plano ChatGPT e compartilham o limite com outros aplicativos. `cerne agent models` lista os modelos;
-`cerne agent models --set SLUG` escolhe o padrão. `cerne agent logout` tenta revogar a conexão e apaga os tokens.
+usam o plano ChatGPT e compartilham o limite com outros aplicativos. `cerne agent models` lista os modelos
+e os papéis que usam cada um. `cerne agent logout` tenta revogar a conexão e apaga os tokens.
 
 `cerne agent` inicia a conversa no terminal. `cerne agent --prompt "tarefa" --model SLUG` executa uma tarefa;
 `--json` devolve o resultado estruturado. `cerne agent sessions` lista as sessões e
@@ -631,7 +631,8 @@ digita vai para a conversa. `Enter` envia; `Shift-Enter` (em terminais com o pro
 `Alt-Enter`, `Ctrl-J` ou uma `\` no fim da linha seguida de `Enter` quebram a linha; a entrada cresce até um terço da
 janela. `/` lista os comandos e `?` os atalhos. Os comandos: `/help`; `/status` (papel,
 modelo, pasta, sessão); `/usage` (tokens por agente, cache, orçamento); `/model` lista os modelos e `/model SLUG` troca
-o modelo do agente principal a partir da próxima mensagem, também no `--resume`; `/agents`, `/teams` e `/flows`
+o modelo do agente principal a partir da próxima mensagem, também no `--resume`; `/agents` mostra o modelo e o
+esforço de cada papel e os troca; `/connect` conecta o ChatGPT ou um provedor por chave de API; `/teams` e `/flows`
 listam o catálogo; `/compact` resume a conversa mais antiga antes da próxima mensagem; `/copy` copia a última resposta
 pela área de transferência do terminal (OSC 52); `/new` fecha a sessão e começa outra na próxima mensagem; `/resume`
 lista as sessões recentes e `/resume ID` abre uma conversa (sessão de equipe ou de fluxo retoma com
@@ -677,7 +678,7 @@ e o CEO recomenda uma opção. No fim, o CEO resume o que foi entregue, o que fi
 vale mesmo que o catálogo tenha mudado, e uma chamada cortada por uma queda volta ao CEO como interrompida.
 
 **Papéis e subagentes.** Um papel é um arquivo Markdown com um cabeçalho curto: `description` (obrigatório),
-`access` (`read`, `run` ou `write`; padrão `read`), `model` (`small`, `default` ou `large`; padrão `default`) e
+`access` (`read`, `run` ou `write`; padrão `read`) e
 `skills`, seguido das instruções. O Cerne procura papéis em `.cerne/roles` (na raiz do workspace, dentro de um
 workspace Cerne), depois em `~/.cerne/agent/roles` e por fim entre os embutidos `assistant`, `explorer` e
 `reviewer`; vale o primeiro encontrado. `cerne agent roles [--json]` lista os papéis e explica os arquivos
@@ -734,6 +735,13 @@ numeradas. Sem terminal, o fluxo termina `paused` e sai com 2; `--resume ID` con
 define o orçamento em tokens; o fluxo avisa em 80%. Códigos: 0 `completed` ou parado, 1 `failed`, 2
 `paused`, 130 interrompido.
 
+**Conectar na conversa.** `/connect` lista o ChatGPT, os provedores por chave de API e o estado de cada um, e deixa
+acrescentar outro por nome e URL. O ChatGPT abre o navegador e também mostra o endereço; `Esc` encerra a espera. A chave
+digitada aparece só como pontos e só é gravada se o provedor a aceitar; se ele recusar, a pergunta volta. A conversa aberta já pode usar os modelos novos.
+Num terminal sem nada conectado, `cerne agent` começa nesse menu e, depois da primeira conexão, pergunta os modelos dos
+papéis. Com `--plain`, as mesmas perguntas são texto numerado. Fora de um terminal, sem conexão, o comando continua
+terminando com código 4.
+
 **Chaves de API.** Além do ChatGPT, o agente usa provedores acessados por chave de API.
 `cerne agent connect nvidia` conecta a API da NVIDIA, compatível com a da OpenAI; `cerne agent connect anthropic`
 conecta a API da Anthropic (se o SDK da Anthropic já achar uma credencial, como `ANTHROPIC_AUTH_TOKEN` ou um perfil
@@ -746,16 +754,20 @@ gravada. As chaves nunca chegam à ferramenta `shell`, ao log da sessão nem à 
 apaga o que o Cerne gravou.
 
 Escolha um modelo de provedor por chave como `PROVEDOR:SLUG`, por exemplo `--model nvidia:nvidia/nemotron-…` ou
-`cerne agent models --set anthropic:claude-sonnet-5-6 --class small`; um slug sem prefixo é do ChatGPT.
+`cerne agent models --set anthropic:claude-sonnet-5-6 --role explorer`; um slug sem prefixo é do ChatGPT.
 `cerne agent models` lista todos os provedores conectados e avisa sobre um que falhe, sem esconder os outros. O
 ChatGPT só é exigido quando um modelo em uso é dele. As requisições à Anthropic usam cache de prompt, raciocínio
-adaptativo quando o modelo oferece e um esforço pela classe do papel (`small` baixo, `default` médio, `large`
-alto); o resultado `--json` ganha `cache_read_input_tokens` e `cache_creation_input_tokens`, e `usage_known: false`
+adaptativo quando o modelo oferece e o esforço do papel; o resultado `--json` ganha `cache_read_input_tokens` e `cache_creation_input_tokens`, e `usage_known: false`
 quando um provedor não informou o uso. Uma recusa do modelo termina com `agent-model-refused` (código 1).
 
-`cerne agent models --set SLUG --class small|default|large` liga um modelo a uma classe; sem `--class`, liga
-`default`. Os papéis usam o modelo da sua classe, uma classe sem ligação usa `default`, e `--model` muda só o
-agente principal.
+**Um modelo por papel.** Cada papel usa o modelo e o esforço que você escolhe, em `/agents` ou com
+`cerne agent models --set SLUG --role NOME [--effort low|medium|high|default]`. `default` deixa o esforço por conta do
+provedor; um modelo que não aceita esforço recusa os outros. O Cerne pode recomendar um esforço, mas nunca escolhe por
+você. Se um papel necessário está sem modelo, a pergunta aparece na hora; um script termina com
+`agent-role-without-model` (código 2) e o comando a rodar. `--model SLUG [--effort NÍVEL]` vale só para esta sessão:
+serve ao agente principal e aos papéis sem modelo. Em `/agents`, a última opção pede a um modelo da sua escolha uma
+recomendação para todos os papéis: um pedido só, que gasta tokens e envia apenas os nomes e descrições dos papéis e a
+lista de modelos. Você aceita todas, algumas ou nenhuma.
 
 Credenciais e sessões ficam em arquivos privados em `~/.cerne/agent` e são removidas por `cerne uninstall`.
 Gerencie o uso do plano em https://chatgpt.com/settings/usage.

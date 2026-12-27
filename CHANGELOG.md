@@ -12,7 +12,13 @@ All notable changes to Cerne are documented in this file. This project follows
 - `cerne agent` roles and subagents: Markdown roles from `.cerne/roles`, `~/.cerne/agent/roles` or the
   built-in `assistant`, `explorer` and `reviewer`; `cerne agent roles`; `--role`; a `delegate` tool with
   parallel subagents limited by depth, concurrency, steps and time; per-agent access and approvals; skills
-  loaded on demand; model classes with `cerne agent models --set SLUG --class small|default|large`.
+  loaded on demand.
+- `cerne agent` models per role: `/agents`, or `cerne agent models --set SLUG --role NAME [--effort LEVEL]`, gives each
+  role its model and effort; `--model` with `--effort` serves one session. Cerne recommends and the person chooses: a
+  role without a model is asked for in the conversation, and stops a script with `agent-role-without-model` (exit 2).
+  `/agents` can also ask a model of your choice for a recommendation, which you accept in full, in part or not at all.
+- `cerne agent` connects from the conversation with `/connect`: ChatGPT, NVIDIA, Anthropic or another provider, with the
+  key hidden while typed. In a terminal with nothing connected the conversation starts there.
 - `cerne agent` teams: YAML teams in `leader`, `single` or `script` mode from `.cerne/teams`,
   `~/.cerne/agent/teams` or the built-in `implement-review`; `cerne agent teams`; `--team` with `--criteria`
   and `--input`; a `deliver` tool whose delivery is checked against the criteria; `delegate` with `team`.
@@ -30,10 +36,10 @@ All notable changes to Cerne are documented in this file. This project follows
   started (with the person's `y`), decides first on a task that failed twice or is blocked, recommends on every other
   pause and sums up at the end. New `--allow-host HOST` and `--allow-web` for `web_fetch` without a terminal.
 - `cerne agent` API-key providers: `cerne agent connect nvidia | anthropic | NAME --base-url URL` and
-  `cerne agent disconnect NAME`; models as `PROVIDER:SLUG` in `--model`, `models --set` and classes, so one session
+  `cerne agent disconnect NAME`; models as `PROVIDER:SLUG` in `--model`, `models --set`, so one session
   can mix ChatGPT, NVIDIA and Claude; ChatGPT is needed only for its own models. Keys are read without echo or from
   standard input, checked before saving, and never reach the `shell` tool, logs or output. Anthropic requests use
-  prompt caching, adaptive reasoning and an effort per role class; `--json` usage reports cache tokens and
+  prompt caching, adaptive reasoning and an effort per role; `--json` usage reports cache tokens and
   `usage_known: false`; a model refusal ends with `agent-model-refused`.
 - `cerne agent` terminal view: the conversation goes to the terminal's own scrollback, with tool calls, subagents
   and teams summarized in it and colors that follow the terminal's theme; a working line with time and tokens;
@@ -71,6 +77,9 @@ All notable changes to Cerne are documented in this file. This project follows
 - `cerne agent` refuses a file, search, shell, web or skill call without a required argument and names what was sent.
   Until now `edit_file` with a misnamed `new_text` deleted the text and reported success.
 - `edit_file` creates the missing folders of a new file.
+- In the `cerne agent` terminal view, a number highlights an option and `Enter` answers, as the box says. Until now the
+  number already answered, and the `Enter` went to the next question.
+- A failed model request no longer closes the `cerne agent` conversation: send the message again or change the model.
 - `cerne agent` sends a model request again, up to twice, when the network or the service fails before any part of the
   answer arrives. Until now one failure ended the whole task.
 - `cerne agent` sends ChatGPT's encrypted reasoning back with the tool results, as it already did with Claude. Until now

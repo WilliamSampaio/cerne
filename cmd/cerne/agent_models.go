@@ -47,6 +47,14 @@ func newModelCatalog(home string, client *conn.Router, session rolemodels.Bindin
 	return c
 }
 
+// use points the catalog at a new set of connections, after /connect.
+func (c *modelCatalog) use(client *conn.Router) {
+	c.mu.Lock()
+	c.client = client
+	c.mu.Unlock()
+	c.refresh()
+}
+
 func (c *modelCatalog) refresh() {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -126,19 +134,19 @@ func (c *modelCatalog) chooseMissing(ctx context.Context, ask agentAsk, out io.W
 		if len(names) == 0 {
 			return
 		}
-		if chosen, _ := c.choose(ctx, ask, out, set, names); chosen == nil {
+		if c.choose(ctx, ask, out, set, names, false) == nil {
 			return
 		}
 	}
 }
 
-// choose asks which of the roles in names, which model and which effort, and saves the binding. It returns the roles
-// it changed: none when the person cancels.
-func (c *modelCatalog) choose(ctx context.Context, ask agentAsk, out io.Writer, set roles.Set, names []string) ([]string, rolemodels.Binding) {
+// choose asks which of the roles in names, which model and which effort, and saves the binding. With suggest it also
+// offers to ask a model for a recommendation. It returns the bindings it saved: nil when the person cancels.
+func (c *modelCatalog) choose(ctx context.Context, ask agentAsk, out io.Writer, set roles.Set, names []string, suggest bool) map[string]rolemodels.Binding {
 	saved, err := rolemodels.Load(c.path)
 	if err != nil {
 		fmt.Fprintln(out, "error:", err)
-		return nil, rolemodels.Binding{}
+		return nil
 	}
 	if len(names) > 1 {
 		options := make([]tui.Option, len(names))
@@ -152,9 +160,15 @@ func (c *modelCatalog) choose(ctx context.Context, ask agentAsk, out io.Writer, 
 			}
 			options[i] = tui.Option{Label: fmt.Sprintf("%-14s %s", name, text)}
 		}
+		if suggest {
+			options = append(options, tui.Option{Label: "Ask a model to recommend for every role (uses tokens)"})
+		}
 		picked := pickOptions(ctx, ask, "Which roles get the same model?", options, true)
 		if picked == nil {
-			return nil, rolemodels.Binding{}
+			return nil
+		}
+		if slices.Contains(picked, len(names)) {
+			return c.recommendModels(ctx, ask, out, set, names, saved)
 		}
 		var chosen []string
 		for _, i := range picked {
@@ -162,34 +176,16 @@ func (c *modelCatalog) choose(ctx context.Context, ask agentAsk, out io.Writer, 
 		}
 		names = chosen
 	}
-	c.mu.Lock()
-	models, failed := c.models, c.failed
-	c.mu.Unlock()
-	for _, provider := range slices.Sorted(maps.Keys(failed)) {
-		fmt.Fprintf(out, "warning: provider %s did not list its models: %s\n", provider, safeAgentError(failed[provider]))
-	}
-	if len(models) == 0 {
-		fmt.Fprintln(out, "error: no connected provider lists models")
-		return nil, rolemodels.Binding{}
-	}
-	var options []tui.Option
-	order, groups := modelsByProvider(models)
-	for _, provider := range order {
-		options = append(options, tui.Option{Label: provider, Header: true})
-		for _, model := range groups[provider] {
-			options = append(options, tui.Option{Label: model.Slug})
-		}
-	}
 	who := strings.Join(names, ", ")
-	picked := pickOptions(ctx, ask, "Model for "+who, options, false)
-	if picked == nil {
-		return nil, rolemodels.Binding{}
+	slug := c.pickModel(ctx, ask, out, "Model for "+who)
+	if slug == "" {
+		return nil
 	}
-	binding := rolemodels.Binding{Model: options[picked[0]].Label, Effort: rolemodels.DefaultEffort}
+	binding := rolemodels.Binding{Model: slug, Effort: rolemodels.DefaultEffort}
 	if model, _ := c.find(binding.Model); len(model.Efforts) > 0 {
 		recommended, _ := recommendation(set, names, model)
 		efforts := append([]string{rolemodels.DefaultEffort}, model.Efforts...)
-		options = nil
+		var options []tui.Option
 		for _, effort := range efforts {
 			label := effort
 			if effort == rolemodels.DefaultEffort {
@@ -200,18 +196,50 @@ func (c *modelCatalog) choose(ctx context.Context, ask agentAsk, out io.Writer, 
 			}
 			options = append(options, tui.Option{Label: label})
 		}
-		if picked = pickOptions(ctx, ask, "Effort of "+binding.Model+" for "+who, options, false); picked == nil {
-			return nil, rolemodels.Binding{}
+		picked := pickOptions(ctx, ask, "Effort of "+binding.Model+" for "+who, options, false)
+		if picked == nil {
+			return nil
 		}
 		binding.Effort = efforts[picked[0]]
 	}
 	if err := rolemodels.Set(c.path, names, binding); err != nil {
 		fmt.Fprintln(out, "error:", err)
-		return nil, rolemodels.Binding{}
+		return nil
 	}
 	fmt.Fprintf(out, "%s: %s\n", who, binding)
 	c.recommend(out, set, names, binding)
-	return names, binding
+	changed := map[string]rolemodels.Binding{}
+	for _, name := range names {
+		changed[name] = binding
+	}
+	return changed
+}
+
+// pickModel asks for one of the listed models; "" when the person cancels or there is none.
+func (c *modelCatalog) pickModel(ctx context.Context, ask agentAsk, out io.Writer, title string) string {
+	c.mu.Lock()
+	models, failed := c.models, c.failed
+	c.mu.Unlock()
+	for _, provider := range slices.Sorted(maps.Keys(failed)) {
+		fmt.Fprintf(out, "warning: provider %s did not list its models: %s\n", provider, safeAgentError(failed[provider]))
+	}
+	if len(models) == 0 {
+		fmt.Fprintln(out, "error: no connected provider lists models")
+		return ""
+	}
+	var options []tui.Option
+	order, groups := modelsByProvider(models)
+	for _, provider := range order {
+		options = append(options, tui.Option{Label: provider, Header: true})
+		for _, model := range groups[provider] {
+			options = append(options, tui.Option{Label: model.Slug})
+		}
+	}
+	picked := pickOptions(ctx, ask, title, options, false)
+	if picked == nil {
+		return ""
+	}
+	return options[picked[0]].Label
 }
 
 // recommendation is the effort Cerne recommends to the roles in names that have one, when the model offers it.
@@ -440,7 +468,10 @@ func chatAgents(ctx context.Context, home string, run *agentRun, options *agentO
 			return
 		}
 		if client.Default == nil && len(client.Providers) == 0 {
-			fmt.Fprintln(out, agentNotConnected("", chatgptErr))
+			if chatgptErr != nil {
+				fmt.Fprintln(out, "error:", safeAgentError(chatgptErr))
+			}
+			fmt.Fprintln(out, "No provider is connected; use /connect.")
 			return
 		}
 		catalog = newModelCatalog(home, client, rolemodels.Binding{})
@@ -452,17 +483,20 @@ func chatAgents(ctx context.Context, home string, run *agentRun, options *agentO
 	for i, role := range set.Roles {
 		names[i] = role.Name
 	}
-	chosen, binding := catalog.choose(ctx, ask, out, set, names)
+	chosen := catalog.choose(ctx, ask, out, set, names, true)
 	if chosen == nil {
 		fmt.Fprintln(out, "Nothing changed.")
 		return
 	}
-	switch {
-	case run == nil && slices.Contains(chosen, options.role):
-		options.main = rolemodels.Binding{} // the newest choice wins over an earlier /model
-	case run != nil && slices.Contains(chosen, run.role) && options.model == "":
+	if run == nil {
+		if _, changed := chosen[options.role]; changed {
+			options.main = rolemodels.Binding{} // the newest choice wins over an earlier /model
+		}
+		return
+	}
+	if binding, changed := chosen[run.role]; changed && options.model == "" {
 		changeMainModel(run, binding, out)
-	case run != nil && slices.Contains(chosen, run.role):
+	} else if changed {
 		fmt.Fprintf(out, "This conversation keeps the model of --model: %s.\n", run.session.Loop.Model)
 	}
 }

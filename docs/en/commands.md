@@ -601,7 +601,7 @@ invalid usage.
 
 `cerne agent login` starts **Continue with ChatGPT** in a browser on this computer. Eligible requests use
 your ChatGPT plan and share its usage limit with your other apps. Use `cerne agent models` to list available
-models and `cerne agent models --set SLUG` to choose a default. `cerne agent logout` revokes the connection
+models and the roles that use each one. `cerne agent logout` revokes the connection
 when available and removes its tokens.
 
 **The terminal view.** In a terminal, `cerne agent` writes the conversation into the terminal itself, so the mouse
@@ -616,7 +616,8 @@ sends; `Shift-Enter` (in terminals with the kitty keyboard protocol), `Alt-Enter
 the line followed by `Enter` start a new line; the input grows up to a third of the window. `/` lists the commands
 and `?` the shortcuts. The commands: `/help`; `/status` (role, model, folder, session); `/usage` (tokens by agent,
 cache, budget); `/model` lists the models and `/model SLUG` changes the main agent's model from the next message,
-also on `--resume`; `/agents`, `/teams` and `/flows` list the catalog; `/compact` summarizes the older conversation
+also on `--resume`; `/agents` shows the model and effort of each role and changes them; `/connect` connects ChatGPT or
+a provider with an API key; `/teams` and `/flows` list the catalog; `/compact` summarizes the older conversation
 before the next message; `/copy` copies the last answer through the terminal's clipboard (OSC 52); `/new` closes the
 session and starts another with the next message; `/resume` lists recent sessions and `/resume ID` opens a
 conversation (a team or flow session resumes with `cerne agent --resume ID`); `/board`, `/task STEP` and `/stop`
@@ -672,8 +673,7 @@ in the working directory but can access other paths with your user permissions. 
 requests in a turn for each agent (1–200; default 50).
 
 **Roles and subagents.** A role is a Markdown file with a short header: `description` (required), `access`
-(`read`, `run` or `write`; default `read`), `model` (`small`, `default` or `large`; default `default`) and
-`skills`, followed by the instructions. Cerne looks for roles in `.cerne/roles` (at the workspace root inside a
+(`read`, `run` or `write`; default `read`) and `skills`, followed by the instructions. Cerne looks for roles in `.cerne/roles` (at the workspace root inside a
 Cerne workspace), then in `~/.cerne/agent/roles`, then among the built-in `assistant`, `explorer` and
 `reviewer`; the first match wins. `cerne agent roles [--json]` lists them and explains invalid files.
 `--role NAME` starts the session in a role (default `assistant`); tools above the role's access are not
@@ -729,6 +729,14 @@ the flow ends `paused` and exits 2; `--resume ID` continues it, and `--approve S
 token budget; the flow warns at 80%. Exit codes: 0 `completed` or stopped, 1 `failed`, 2 `paused`, 130
 interrupted.
 
+**Connecting in the conversation.** `/connect` lists ChatGPT, the providers with an API key and their state, and lets you
+add another by name and URL. ChatGPT opens the browser and also shows the address; `Esc` stops the wait. A key you type
+shows only as dots and is saved only when the provider accepts it; a refused key is asked
+for again. The open conversation can use the new models at once.
+In a terminal with nothing connected, `cerne agent` starts in this menu, and after the first connection it asks for the
+models of the roles. With `--plain` the same questions are numbered text. Outside a terminal, nothing connected still
+ends with exit 4.
+
 **API keys.** Besides ChatGPT, the agent can use providers reached with an API key.
 `cerne agent connect nvidia` connects NVIDIA's OpenAI-compatible API; `cerne agent connect anthropic` connects the
 Anthropic API (if the Anthropic SDK already finds credentials, such as `ANTHROPIC_AUTH_TOKEN` or an `ant auth login`
@@ -740,16 +748,19 @@ provider's model list and saved in `~/.cerne/agent/keys/NAME` only when accepted
 reach the `shell` tool, the session log or the output. `cerne agent disconnect NAME` deletes what Cerne saved.
 
 Choose a key provider's model as `PROVIDER:SLUG`, for example `--model nvidia:nvidia/nemotron-…` or
-`cerne agent models --set anthropic:claude-sonnet-5-6 --class small`; a slug without a prefix is ChatGPT.
+`cerne agent models --set anthropic:claude-sonnet-5-6 --role explorer`; a slug without a prefix is ChatGPT.
 `cerne agent models` lists every connected provider and warns about one that fails without hiding the others.
 ChatGPT is needed only when a model in use belongs to it. Anthropic requests use prompt caching, adaptive
-reasoning when the model offers it, and an effort set by the role's class (`small` low, `default` medium, `large`
-high); `--json` results add `cache_read_input_tokens` and `cache_creation_input_tokens`, and `usage_known: false`
+reasoning when the model offers it, and the role's effort; `--json` results add `cache_read_input_tokens` and `cache_creation_input_tokens`, and `usage_known: false`
 when a provider did not report usage. A refusal by the model ends with `agent-model-refused` (exit 1).
 
-`cerne agent models --set SLUG --class small|default|large` binds a model to a class; without `--class` it
-binds `default`. Roles use their class's model, an unbound class uses `default`, and `--model` changes only
-the main agent.
+**A model per role.** Each role uses the model and effort you choose, in `/agents` or with
+`cerne agent models --set SLUG --role NAME [--effort low|medium|high|default]`. `default` leaves the effort to the
+provider; a model that does not take effort refuses the others. Cerne may recommend an effort, but never chooses for you.
+A role without a model is asked for when it is needed; a script stops with `agent-role-without-model` (exit 2) and the
+command to run. `--model SLUG [--effort LEVEL]` is for this session only: it serves the main agent and the roles without
+a model. In `/agents`, the last option asks a model of your choice to recommend one for every role: a single request that
+spends tokens and sends only the roles' names and descriptions and the list of models. You accept all, some or none.
 
 Credentials and session logs are private files in `~/.cerne/agent`; they are removed by `cerne uninstall`.
 Manage ChatGPT plan usage at https://chatgpt.com/settings/usage.

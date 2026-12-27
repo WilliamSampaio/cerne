@@ -219,3 +219,23 @@ func TestSecretDoesNotEchoOnATerminal(t *testing.T) {
 		t.Fatalf("key=%q echoed=%q out=%q", key, echoed, out.String())
 	}
 }
+
+// TestHideInputStopsTheEchoAndRestores (spec 045): the line still arrives whole at whoever reads the terminal.
+func TestHideInputStopsTheEchoAndRestores(t *testing.T) {
+	master, slave := openPTY(t)
+	defer master.Close()
+	defer slave.Close()
+	before, _ := unix.IoctlGetTermios(int(slave.Fd()), unix.TCGETS)
+	restore, err := HideInput(slave)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hidden, _ := unix.IoctlGetTermios(int(slave.Fd()), unix.TCGETS)
+	if hidden.Lflag&unix.ECHO != 0 || hidden.Lflag&unix.ICANON == 0 {
+		t.Fatalf("flags %x", hidden.Lflag)
+	}
+	restore()
+	if after, _ := unix.IoctlGetTermios(int(slave.Fd()), unix.TCGETS); !reflect.DeepEqual(before, after) {
+		t.Fatal("terminal mode not restored")
+	}
+}

@@ -5,8 +5,10 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
 
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/tui"
+	"github.com/WilliamSampaio/cerne-cli/internal/prompt"
 )
 
 // agentConsole is where the conversation reads what the person types and asks its questions (spec 043): the
@@ -39,7 +41,15 @@ func newTextConsole(in io.Reader, out io.Writer) *textConsole {
 
 func (c *textConsole) Lines() <-chan string { return c.lines }
 
-func (c *textConsole) Ask(ctx context.Context, question string, _ tui.Choice) (string, bool) {
+func (c *textConsole) Ask(ctx context.Context, question string, choice tui.Choice) (string, bool) {
+	if choice.Secret {
+		restore, err := hideTypedInput()
+		if err != nil {
+			fmt.Fprintln(c.out, "error: this terminal cannot hide what you type; use cerne agent connect")
+			return "", false
+		}
+		defer func() { restore(); fmt.Fprintln(c.out) }() // the hidden Enter did not move the line
+	}
 	fmt.Fprint(c.out, question)
 	select {
 	case line, ok := <-c.lines:
@@ -48,6 +58,14 @@ func (c *textConsole) Ask(ctx context.Context, question string, _ tui.Choice) (s
 		fmt.Fprintln(c.out)
 		return "", false
 	}
+}
+
+// hideTypedInput turns the terminal's echo off until restore; an input that is not a terminal shows nothing anyway.
+func hideTypedInput() (restore func(), err error) {
+	if file, ok := setupInput().(*os.File); ok && terminalInput(file) {
+		return prompt.HideInput(file)
+	}
+	return func() {}, nil
 }
 
 // useScreen tells whether cerne agent opens the terminal view (contracts/cli.md of spec 043).

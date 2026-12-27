@@ -28,6 +28,7 @@ var agentCommands = []tui.Command{
 	{Name: "/usage", Description: "Tokens by agent, cache and budget"},
 	{Name: "/model", Description: "List the models, or choose one with /model SLUG"},
 	{Name: "/agents", Description: "Choose the model and effort of each role"},
+	{Name: "/connect", Description: "Connect ChatGPT or a provider with an API key"},
 	{Name: "/teams", Description: "List the teams"},
 	{Name: "/flows", Description: "List the flows"},
 	{Name: "/compact", Description: "Summarize the older conversation before the next message"},
@@ -76,6 +77,8 @@ func runChatCommand(ctx context.Context, line, home string, run *agentRun, optio
 		return chatModel(argument, home, run, options, out)
 	case "/agents":
 		chatAgents(ctx, home, run, options, ask, out)
+	case "/connect":
+		connectInChat(ctx, home, run, options, ask, out)
 	case "/teams":
 		runAgentTeams(nil, out, out, home)
 	case "/flows":

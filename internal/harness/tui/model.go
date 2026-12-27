@@ -41,6 +41,7 @@ type Choice struct {
 	Title   string
 	Options []Option
 	Multi   bool // space marks options; the answer is the marked keys, joined by commas
+	Secret  bool // the typed line shows as dots only
 	Cancel  bool // Esc answers "" instead of interrupting the work
 }
 
@@ -195,6 +196,7 @@ type model struct {
 	asks          []askMsg
 	selected      int             // the highlighted option of the open question, among the visible ones
 	filter        string          // what is typed to filter the open question's options
+	secret        []rune          // what is typed in a secret question; it never goes to the input
 	marked        map[string]bool // the keys marked in the open question, when it takes many
 	menu          int             // the highlighted command of the slash menu
 	width, height int
@@ -284,6 +286,13 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, tea.Sequence(m.print(printed), tea.Quit)
 	case tea.PasteMsg:
+		if len(m.asks) > 0 && m.asks[0].choice.Secret {
+			m.secret = append(m.secret, []rune(strings.TrimSpace(msg.Content))...)
+			return m.layout(), nil
+		}
+		if len(m.asks) > 0 && len(m.asks[0].choice.Options) > 0 {
+			return m, nil // like typing: it could be a key pasted one question too early
+		}
 		m.input.InsertString(msg.Content) // a paste of many lines stays one message
 	case tea.KeyPressMsg:
 		if cmd, handled := m.key(msg); handled {
@@ -314,6 +323,19 @@ func (m *model) key(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 	if len(m.asks) > 0 && len(m.asks[0].choice.Options) > 0 {
 		m.optionKey(key, msg.Text)
 		return nil, true // a question with options takes no typing
+	}
+	if len(m.asks) > 0 && m.asks[0].choice.Secret {
+		switch {
+		case key == "enter":
+			m.answer(string(m.secret))
+		case key == "backspace":
+			m.secret = m.secret[:max(len(m.secret)-1, 0)]
+		case key == "ctrl+u":
+			m.secret = nil
+		default:
+			m.secret = append(m.secret, []rune(msg.Text)...)
+		}
+		return nil, true
 	}
 	if items := m.menuItems(); len(items) > 0 {
 		switch key {
@@ -389,7 +411,7 @@ func (m *model) answer(text string) {
 
 // openQuestion starts the first waiting question with nothing typed or marked.
 func (m *model) openQuestion() {
-	m.selected, m.filter, m.marked = -1, "", map[string]bool{}
+	m.selected, m.filter, m.secret, m.marked = -1, "", nil, map[string]bool{}
 	m.move(1)
 }
 
@@ -434,13 +456,6 @@ func (m *model) move(step int) {
 // optionKey handles a key while a question with options is open.
 func (m *model) optionKey(key, text string) {
 	choice, options := m.asks[0].choice, m.visible()
-	pick := func(option Option) {
-		if !choice.Multi {
-			m.answer(option.Key)
-			return
-		}
-		m.marked[option.Key] = !m.marked[option.Key]
-	}
 	switch {
 	case key == "up" || key == "k" && !choice.filters():
 		m.move(-1)
@@ -458,7 +473,7 @@ func (m *model) optionKey(key, text string) {
 		}
 		m.answer(strings.Join(keys, ","))
 	case key == "space" && choice.Multi && len(options) > 0:
-		pick(options[m.selected])
+		m.marked[options[m.selected].Key] = !m.marked[options[m.selected].Key]
 	case choice.filters():
 		if key == "backspace" && m.filter != "" {
 			runes := []rune(m.filter)
@@ -472,12 +487,16 @@ func (m *model) optionKey(key, text string) {
 		m.move(1)
 	default:
 		n, err := strconv.Atoi(key)
-		for _, option := range options {
+		for i, option := range options {
 			if option.Header {
 				continue
 			}
 			if n--; err == nil && n == 0 {
-				pick(option)
+				if choice.Multi {
+					m.marked[option.Key] = !m.marked[option.Key]
+				} else {
+					m.selected = i // Enter answers: a number that did would leave the Enter to the next question
+				}
 				return
 			}
 		}
