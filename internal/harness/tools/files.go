@@ -182,6 +182,9 @@ func EditFile(root, name, old, new, expectedHash string) error {
 		if old != "" {
 			return errors.New("file changed")
 		}
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return err
+		}
 		data = []byte{}
 	} else if err != nil {
 		return err

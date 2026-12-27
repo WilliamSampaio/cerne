@@ -68,6 +68,9 @@ All notable changes to Cerne are documented in this file. This project follows
 ### Fixed
 
 - `cerne agent` counts the cached input tokens that the ChatGPT connection reports; `/usage` and `--json` showed none.
+- `cerne agent` refuses a file, search, shell, web or skill call without a required argument and names what was sent.
+  Until now `edit_file` with a misnamed `new_text` deleted the text and reported success.
+- `edit_file` creates the missing folders of a new file.
 
 ## 0.23.0 - 2026-12-23
 

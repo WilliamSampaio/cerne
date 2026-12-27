@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/skills"
+	"maps"
 	"os"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -84,6 +86,9 @@ func (r *Registry) ExecuteApproved(ctx context.Context, name string, args []byte
 	if err := json.Unmarshal(args, &input); err != nil {
 		return "", err
 	}
+	if err := checkRequired(name, input); err != nil {
+		return "", err
+	}
 	switch name {
 	case "read_file":
 		path := stringValue(input, "path")
@@ -115,12 +120,6 @@ func (r *Registry) ExecuteApproved(ctx context.Context, name string, args []byte
 			return "", err
 		}
 		oldText, newText := stringValue(input, "old_text"), stringValue(input, "new_text")
-		if _, ok := input["old_text"]; !ok {
-			oldText = stringValue(input, "old")
-		}
-		if _, ok := input["new_text"]; !ok {
-			newText = stringValue(input, "new")
-		}
 		hash, read := r.ReadHashes[path]
 		if !read {
 			if _, err := os.Stat(path); err == nil || !os.IsNotExist(err) {
@@ -164,6 +163,33 @@ func (r *Registry) ExecuteApproved(ctx context.Context, name string, args []byte
 }
 
 const maxListedFiles = 1000
+
+// checkRequired refuses a call without a required argument and names what was sent: models rename arguments, and a
+// missing new_text read as empty would delete the code. Every required argument of these tools is a string.
+func checkRequired(name string, input map[string]any) error {
+	for _, tool := range append(allDefinitions(), webFetchDefinition) {
+		if tool.Name != name {
+			continue
+		}
+		var schema struct {
+			Required []string `json:"required"`
+		}
+		if err := json.Unmarshal(tool.Schema, &schema); err != nil {
+			return err
+		}
+		var missing []string
+		for _, key := range schema.Required {
+			if _, ok := input[key].(string); !ok {
+				missing = append(missing, key)
+			}
+		}
+		if len(missing) > 0 {
+			return fmt.Errorf("%s: missing %s (text); it needs %s and got %s. Nothing was done",
+				name, strings.Join(missing, ", "), strings.Join(schema.Required, ", "), strings.Join(slices.Sorted(maps.Keys(input)), ", "))
+		}
+	}
+	return nil
+}
 
 func stringValue(input map[string]any, key string) string {
 	value, _ := input[key].(string)

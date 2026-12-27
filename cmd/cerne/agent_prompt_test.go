@@ -99,7 +99,7 @@ func TestAgentPromptAllowEdit(t *testing.T) {
 	oldCWD := mustCWD
 	mustCWD = func() string { return root }
 	defer func() { mustCWD = oldCWD }()
-	arguments, err := json.Marshal(map[string]string{"path": "created.txt", "old": "", "new": "created", "hash": tools.FileHash(nil)})
+	arguments, err := json.Marshal(map[string]string{"path": "created.txt", "old_text": "", "new_text": "created", "hash": tools.FileHash(nil)})
 	if err != nil {
 		t.Fatal(err)
 	}
