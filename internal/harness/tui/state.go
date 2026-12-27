@@ -256,6 +256,18 @@ func (s *State) Activity() string {
 	return ""
 }
 
+// Settle ends what still counts as working.
+func (s *State) Settle() {
+	for _, a := range s.Agents {
+		if a.State != "running" {
+			continue
+		}
+		if a.State = "interrupted"; a.ID == "main" {
+			a.State = "idle"
+		}
+	}
+}
+
 // LastAnswer is the main agent's last message.
 func (s *State) LastAnswer() string { return s.last }
 

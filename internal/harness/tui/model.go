@@ -20,7 +20,7 @@ import (
 type Options struct {
 	// Interrupt runs on Esc and Ctrl-C: in raw mode the keys never become a signal, so the command's own interrupt
 	// handling (cancel the turn, refuse the open question, a second one exits) stays the single rule.
-	Interrupt func()
+	Interrupt func(exit bool)
 	// Commands are what the menu offers: slash commands as the person types "/", skills as they type "$".
 	Commands []Command
 }
@@ -68,19 +68,19 @@ type Screen struct {
 	done      chan struct{}
 	err       error
 	mu        sync.Mutex
-	interrupt func()
+	interrupt func(exit bool)
 }
 
 // New prepares the view on input and output (the terminal). Start runs it.
 func New(options Options, input io.Reader, output io.Writer) *Screen {
 	s := &Screen{msgs: newQueue[tea.Msg](), lines: make(chan string), done: make(chan struct{}), interrupt: options.Interrupt}
 	typed := newQueue[string]() // typed lines wait in order while the command is busy with a turn
-	options.Interrupt = func() {
+	options.Interrupt = func(exit bool) {
 		s.mu.Lock()
 		interrupt := s.interrupt
 		s.mu.Unlock()
 		if interrupt != nil {
-			interrupt()
+			interrupt(exit)
 		}
 	}
 	m := newModel(options, typed.push)
@@ -147,9 +147,13 @@ func (s *Screen) Board(lines []string) { s.msgs.push(boardMsg(lines)) }
 // must not become a message. "" ends it.
 func (s *Screen) Busy(label string) { s.msgs.push(busyMsg(label)) }
 
+// Idle tells the view that the command waits for the person: nothing is working, whatever the log left open, as when
+// a session was cut in the middle of a turn.
+func (s *Screen) Idle() { s.msgs.push(idleMsg{}) }
+
 // SetInterrupt points Esc and Ctrl-C at another interrupt, as when a flow runs with its own; it returns the
 // previous one.
-func (s *Screen) SetInterrupt(interrupt func()) func() {
+func (s *Screen) SetInterrupt(interrupt func(exit bool)) func(exit bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	previous := s.interrupt
@@ -190,6 +194,7 @@ type (
 	boardMsg   []string
 	busyMsg    string
 	tickMsg    struct{}
+	idleMsg    struct{}
 	copyMsg    string
 	closeMsg   struct{}
 )
@@ -254,6 +259,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		for _, event := range msg {
 			printed = append(printed, m.state.Apply(event)...)
 		}
+		m.state.Settle() // what the log tells is past
+	case idleMsg:
+		m.state.Settle()
 	case textMsg:
 		m.state.Text(string(msg))
 	case outputMsg:
@@ -331,7 +339,7 @@ func (m *model) key(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 	}
 	if key == "ctrl+c" || key == "esc" && (len(m.asks) > 0 || m.working()) {
 		if m.options.Interrupt != nil {
-			m.options.Interrupt() // the command cancels the turn and refuses the open question
+			m.options.Interrupt(key == "ctrl+c") // the command cancels the turn and refuses the open question
 		}
 		return nil, true
 	}

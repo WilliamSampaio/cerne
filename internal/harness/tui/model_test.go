@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/session"
 	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 )
@@ -22,7 +23,7 @@ var commands = []Command{{Name: "/board", Description: "Show the board"}, {Name:
 
 func newHarness() *harness {
 	h := &harness{}
-	h.m = newModel(Options{Interrupt: func() { h.interrupted++ }, Commands: commands}, func(line string) { h.sent = append(h.sent, line) })
+	h.m = newModel(Options{Interrupt: func(bool) { h.interrupted++ }, Commands: commands}, func(line string) { h.sent = append(h.sent, line) })
 	h.m.now = func() time.Time { return time.Date(2026, 12, 26, 10, 0, 12, 0, time.UTC) }
 	h.do(tea.WindowSizeMsg{Width: 100, Height: 30})
 	return h
@@ -433,5 +434,25 @@ func TestAWaitShowsTheSpinner(t *testing.T) {
 	h.do(askDoneMsg{reply: wait()})
 	if view := h.m.render(); strings.Contains(view, "Asking") || !strings.Contains(view, "Talking to the provider…") {
 		t.Fatalf("view:\n%s", view)
+	}
+}
+
+// TestNothingWorksAfterACutSessionOrAnIdleCommand: a log without the end of its turn left the view working forever.
+func TestNothingWorksAfterACutSessionOrAnIdleCommand(t *testing.T) {
+	cut := []session.Event{ev("main", "user_message", map[string]any{"text": "go"}), ev("a1", "subagent_started", map[string]any{"role": "explorer"})}
+	h := newHarness()
+	h.do(replayMsg(cut))
+	if h.m.working() {
+		t.Fatal("working after a replay")
+	}
+	for _, event := range cut {
+		h.do(eventMsg(event))
+	}
+	if !h.m.working() {
+		t.Fatal("live work does not show")
+	}
+	h.do(idleMsg{})
+	if h.m.working() {
+		t.Fatal("working while the command waits for the person")
 	}
 }

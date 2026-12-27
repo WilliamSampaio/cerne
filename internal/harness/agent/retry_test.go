@@ -3,12 +3,14 @@ package agent
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn/fake"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/session"
 )
 
 func TestRequestIsSentAgainOnlyWhenItIsSafe(t *testing.T) {
@@ -55,4 +57,36 @@ func TestInterruptStopsTheWaitForANewTry(t *testing.T) {
 			t.Fatalf("err=%v waited=%s", err, time.Since(start))
 		}
 	})
+}
+
+// TestARetryIsInTheLog: the log tells why an answer took longer, and the conversation it rebuilds does not change.
+func TestARetryIsInTheLog(t *testing.T) {
+	log, err := session.Create(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer log.Close()
+	old := retryWaits
+	retryWaits = [...]time.Duration{time.Millisecond, time.Millisecond}
+	defer func() { retryWaits = old }()
+	model := fake.New(nil, []fake.Step{{Err: &conn.Error{Category: conn.Network}}, {Events: []conn.Event{{Type: conn.TextDelta, Text: "hi"}, {Type: conn.Final, Status: conn.Completed}}}})
+	if _, err := (Loop{Connection: model, Model: "test", Log: log, Turn: 1}).Run(t.Context(), "hello"); err != nil {
+		t.Fatal(err)
+	}
+	events, _, err := session.Read(log.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	retried := 0
+	for _, event := range events {
+		if event.Type == "request_retried" {
+			retried++
+			if !strings.Contains(string(event.Data), `"error_code":"agent-network-error"`) {
+				t.Fatalf("data=%s", event.Data)
+			}
+		}
+	}
+	if items := session.Project(events).Items; retried != 1 || len(items) != 2 {
+		t.Fatalf("retried=%d items=%+v", retried, items)
+	}
 }

@@ -84,6 +84,9 @@ All notable changes to Cerne are documented in this file. This project follows
   model for one token. Until now any text was accepted.
 - In the `cerne agent` terminal view, `↑` and `↓` bring back the messages and commands sent in this run, and commands
   that wait for a provider show it and hold the input.
+- `Esc` never closes the `cerne agent` conversation, and interrupting two answers no longer does: only two `Ctrl-C` in the
+  same work do. The view no longer shows an agent working when nothing is, as after resuming a session that was cut.
+- The `cerne agent` file tools take an absolute path inside the project, and the session log records a request sent again.
 - A failed model request no longer closes the `cerne agent` conversation: send the message again or change the model.
 - `cerne agent` sends a model request again, up to twice, when the network or the service fails before any part of the
   answer arrives. Until now one failure ended the whole task.

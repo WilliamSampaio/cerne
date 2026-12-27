@@ -25,6 +25,11 @@ func (l Loop) stream(ctx context.Context, request conn.Request, emit func(conn.E
 			return err
 		}
 		wait := retryWaits[try]
+		if l.Log != nil {
+			if logErr := l.Log.Append("request_retried", l.Turn, map[string]any{"error_code": ErrorCode(err), "try": try + 1, "wait_ms": wait.Milliseconds()}); logErr != nil {
+				return fmt.Errorf("%w: %w", ErrSessionWrite, logErr)
+			}
+		}
 		if l.Warn != nil {
 			l.Warn(fmt.Sprintf("%v; trying again in %s (%d of %d)", err, wait, try+1, len(retryWaits)))
 		}

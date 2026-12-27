@@ -40,13 +40,13 @@ func TestInterruptActsAsCtrlC(t *testing.T) {
 	c := newSignalController(make(chan os.Signal, 2))
 	defer c.Close()
 	ctx := c.Operation()
-	c.Interrupt()
+	c.Interrupt(true)
 	select {
 	case <-ctx.Done():
 	case <-time.After(time.Second):
 		t.Fatal("the operation was not cancelled")
 	}
-	c.Interrupt()
+	c.Interrupt(true)
 	select {
 	case <-c.Done():
 	case <-time.After(time.Second):
@@ -54,5 +54,26 @@ func TestInterruptActsAsCtrlC(t *testing.T) {
 	}
 	if c.ExitCode() != 130 {
 		t.Fatal(c.ExitCode())
+	}
+}
+
+// TestInterruptingTwoTurnsKeepsTheConversation: Esc never ends the command, and each work counts its own Ctrl-C.
+func TestInterruptingTwoTurnsKeepsTheConversation(t *testing.T) {
+	c := newSignalController(make(chan os.Signal, 2))
+	defer c.Close()
+	for _, exit := range []bool{false, false, true, true} {
+		ctx := c.Operation()
+		c.Interrupt(exit)
+		select {
+		case <-ctx.Done():
+		case <-time.After(time.Second):
+			t.Fatal("the operation was not cancelled")
+		}
+		if !exit {
+			c.Interrupt(false) // an impatient second Esc
+		}
+	}
+	if code := c.ExitCode(); code != 0 {
+		t.Fatalf("the conversation closed: %d", code)
 	}
 }

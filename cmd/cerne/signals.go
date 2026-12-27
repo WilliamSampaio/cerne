@@ -58,11 +58,22 @@ func (c *signalController) Operation() context.Context {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	c.cancel = cancel
+	c.interrupts = 0 // only two in the same work, or after it, end the command
 	return ctx
 }
 
-// Interrupt acts as Ctrl-C: the full screen reads the key itself, since the terminal no longer turns it into a signal.
-func (c *signalController) Interrupt() {
+// Interrupt acts for the full screen, which reads the keys itself. With exit it is a Ctrl-C: the second one ends the
+// command. Without, it is Esc: it cancels the work and never ends the command, however many times it is pressed.
+func (c *signalController) Interrupt(exit bool) {
+	if !exit {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		if c.cancel != nil {
+			c.cancel()
+			c.cancel = nil
+		}
+		return
+	}
 	select {
 	case c.input <- os.Interrupt:
 	default: // two are already waiting

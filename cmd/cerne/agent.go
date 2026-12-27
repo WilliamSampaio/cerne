@@ -895,7 +895,12 @@ func runAgentInteractive(stdout, stderr io.Writer, home string, args []string) i
 			var cancel context.CancelFunc
 			ctx, cancel = context.WithCancel(ctx)
 			defer cancel()
-			previous := screen.SetInterrupt(cancel)
+			previous := screen.SetInterrupt(func(exit bool) {
+				cancel()
+				if exit {
+					signals.Interrupt(true)
+				}
+			})
 			defer screen.SetInterrupt(previous)
 			screen.Busy("Talking to the provider")
 			defer screen.Busy("")
@@ -916,6 +921,8 @@ func runAgentInteractive(stdout, stderr io.Writer, home string, args []string) i
 		}
 		if screen == nil {
 			fmt.Fprint(stderr, "> ")
+		} else {
+			screen.Idle()
 		}
 		line, ok := <-lines
 		if !ok {
