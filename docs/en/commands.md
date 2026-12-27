@@ -763,7 +763,7 @@ when a provider did not report usage. A refusal by the model ends with `agent-mo
 provider; a model that does not take effort refuses the others. Cerne may recommend an effort, but never chooses for you.
 A role without a model is asked for when it is needed; a script stops with `agent-role-without-model` (exit 2) and the
 command to run. `--model SLUG [--effort LEVEL]` is for this session only: it serves the main agent and the roles without
-a model. In `/agents`, the last option asks a model of your choice to recommend one for every role: a single request that
+a model. In `/agents`, the last option of the model list leaves the role without one, and the last option of the role list asks a model of your choice to recommend one for every role, from the providers you allow: a single request that
 spends tokens and sends only the roles' names and descriptions and the list of models. You accept all, some or none.
 
 Credentials and session logs are private files in `~/.cerne/agent`; they are removed by `cerne uninstall`.

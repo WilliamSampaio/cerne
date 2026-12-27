@@ -767,8 +767,8 @@ quando um provedor não informou o uso. Uma recusa do modelo termina com `agent-
 provedor; um modelo que não aceita esforço recusa os outros. O Cerne pode recomendar um esforço, mas nunca escolhe por
 você. Se um papel necessário está sem modelo, a pergunta aparece na hora; um script termina com
 `agent-role-without-model` (código 2) e o comando a rodar. `--model SLUG [--effort NÍVEL]` vale só para esta sessão:
-serve ao agente principal e aos papéis sem modelo. Em `/agents`, a última opção pede a um modelo da sua escolha uma
-recomendação para todos os papéis: um pedido só, que gasta tokens e envia apenas os nomes e descrições dos papéis e a
+serve ao agente principal e aos papéis sem modelo. Em `/agents`, a última opção da lista de modelos deixa o papel sem modelo, e a última da lista de papéis pede a um modelo da sua escolha uma
+recomendação para todos os papéis, com modelos dos provedores que você permitir: um pedido só, que gasta tokens e envia apenas os nomes e descrições dos papéis e a
 lista de modelos. Você aceita todas, algumas ou nenhuma.
 
 Credenciais e sessões ficam em arquivos privados em `~/.cerne/agent` e são removidas por `cerne uninstall`.

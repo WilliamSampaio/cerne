@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -17,11 +18,11 @@ func TestCheckKeyWithAPublicListing(t *testing.T) {
 	old := acceptedAfter
 	acceptedAfter = 200 * time.Millisecond
 	defer func() { acceptedAfter = old }()
-	open, private := false, false
+	var open, private atomic.Bool // the server reads them on its own goroutines
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		good := open || r.Header.Get("Authorization") == "Bearer good"
+		good := open.Load() || r.Header.Get("Authorization") == "Bearer good"
 		if strings.HasSuffix(r.URL.Path, "/models") {
-			if private && !good {
+			if private.Load() && !good {
 				w.WriteHeader(401)
 				return
 			}
@@ -60,11 +61,12 @@ func TestCheckKeyWithAPublicListing(t *testing.T) {
 	if checked, err := check("typo", "embed"); checked || err != nil {
 		t.Errorf("nothing to tell by: %v %v", checked, err)
 	}
-	open = true
+	open.Store(true)
 	if checked, err := check("any", "chat"); checked || err != nil {
 		t.Errorf("a server without keys: %v %v", checked, err)
 	}
-	open, private = false, true
+	open.Store(false)
+	private.Store(true)
 	if checked, err := check("good"); !checked || err != nil {
 		t.Errorf("private listing: %v %v", checked, err)
 	}

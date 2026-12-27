@@ -180,6 +180,7 @@ func TestAModelRecommendsForTheRoles(t *testing.T) {
 		return []conn.Event{{Type: conn.TextDelta, Text: reply}, {Type: conn.Final, Status: conn.Completed, Usage: conn.Usage{InputTokens: 50, OutputTokens: 9}}}
 	})
 	accept := "" // the answer to the last question
+	from := "1"  // all providers
 	var titles, labels []string
 	talk := func() string {
 		var out bytes.Buffer
@@ -190,6 +191,8 @@ func TestAModelRecommendsForTheRoles(t *testing.T) {
 				return choice.Options[len(choice.Options)-1].Key, true
 			case strings.HasPrefix(choice.Title, "Which model"):
 				return "tiny", true
+			case strings.HasPrefix(choice.Title, "Recommend models"):
+				return from, true
 			case strings.HasPrefix(choice.Title, "Asking"):
 				<-ctx.Done()
 				return "", false
@@ -233,6 +236,15 @@ func TestAModelRecommendsForTheRoles(t *testing.T) {
 	talk()
 	if saved := savedModels(t, home); len(saved) != 2 || saved["ceo"].String() != "big · high" {
 		t.Fatalf("saved=%v", saved)
+	}
+	accept, from, *requests = "", "nvidia", nil
+	talk()
+	if sent := (*requests)[0].Items[0].Text; strings.Contains(sent, `"big"`) || !strings.Contains(sent, `"nvidia:nemo"`) || len(labels) != 2 || !strings.HasPrefix(labels[0], "explorer") {
+		t.Fatalf("only nvidia: sent=%s labels=%q", sent, labels)
+	}
+	from, *requests = "", nil
+	if out := talk(); len(*requests) != 0 || !strings.Contains(out, "Nothing changed.") {
+		t.Fatalf("cancelled, but asked: %s", out)
 	}
 }
 

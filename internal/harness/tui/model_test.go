@@ -314,9 +314,13 @@ func TestALongListFiltersAndMarks(t *testing.T) {
 	if got := <-many; got != "1,31" {
 		t.Fatalf("marked %q", got)
 	}
-	few := ask(Choice{Title: "Roles", Multi: true, Options: []Option{{Label: "h", Header: true}, {Key: "a", Label: "A"}, {Key: "b", Label: "B"}}})
+	fewChoice := (Choice{Title: "Roles", Multi: true, Options: []Option{{Label: "h", Header: true}, {Key: "a", Label: "A"}, {Key: "b", Label: "B"}}})
+	few := ask(fewChoice)
+	if view := h.m.render(); !strings.Contains(view, "Enter takes only the highlighted one") {
+		t.Fatalf("nothing marked:\n%s", view)
+	}
 	h.typeText("2")
-	if view := h.m.render(); !strings.Contains(view, "❯ [ ] 1. A") || !strings.Contains(view, "[x] 2. B") {
+	if view := h.m.render(); !strings.Contains(view, "Enter takes the 1 marked") || !strings.Contains(view, "❯ [ ] 1. A") || !strings.Contains(view, "[x] 2. B") {
 		t.Fatalf("few:\n%s", view)
 	}
 	h.do(enter)

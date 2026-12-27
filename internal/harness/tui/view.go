@@ -111,7 +111,17 @@ func (m model) questionBox() string {
 			body[1] = "Filter: " + m.filter
 		}
 		if ask.choice.Multi {
-			footer = "Space marks · " + footer
+			marked := 0
+			for _, on := range m.marked {
+				if on {
+					marked++
+				}
+			}
+			takes := "Enter takes only the highlighted one"
+			if marked > 0 {
+				takes = fmt.Sprintf("Enter takes the %d marked", marked)
+			}
+			footer = "Space marks · " + strings.TrimSuffix(footer, ", then Enter") + " · " + takes
 		}
 	}
 	if ask.choice.Secret {

@@ -780,8 +780,8 @@ cuando un proveedor no informó el uso. Un rechazo del modelo termina con `agent
 proveedor; un modelo que no acepta esfuerzo rechaza los demás. Cerne puede recomendar un esfuerzo, pero nunca elige por
 ti. Si un rol necesario no tiene modelo, se pregunta en el momento; un script termina con `agent-role-without-model`
 (código 2) y el comando que hay que ejecutar. `--model SLUG [--effort NIVEL]` vale solo para esta sesión: sirve al agente
-principal y a los roles sin modelo. En `/agents`, la última opción pide a un modelo que elijas una recomendación para
-todos los roles: una sola solicitud, que gasta tokens y envía solo los nombres y descripciones de los roles y la lista de
+principal y a los roles sin modelo. En `/agents`, la última opción de la lista de modelos deja el rol sin modelo, y la última de la lista de roles pide a un modelo que elijas una recomendación para
+todos los roles, con modelos de los proveedores que permitas: una sola solicitud, que gasta tokens y envía solo los nombres y descripciones de los roles y la lista de
 modelos. Aceptas todas, algunas o ninguna.
 
 Las credenciales y sesiones se guardan en archivos privados en `~/.cerne/agent` y se eliminan con

@@ -82,6 +82,23 @@ func Set(path string, names []string, binding Binding) error {
 	if binding.Model == "" || !slices.Contains(Efforts, binding.Effort) {
 		return fmt.Errorf("invalid binding %q with effort %q", binding.Model, binding.Effort)
 	}
+	return update(path, func(bindings map[string]Binding) {
+		for _, name := range names {
+			bindings[name] = binding
+		}
+	})
+}
+
+// Unset leaves the roles in names without a model.
+func Unset(path string, names []string) error {
+	return update(path, func(bindings map[string]Binding) {
+		for _, name := range names {
+			delete(bindings, name)
+		}
+	})
+}
+
+func update(path string, change func(map[string]Binding)) error {
 	dir := filepath.Dir(path)
 	for _, dir := range []string{filepath.Dir(dir), dir} {
 		if err := privatefile.EnsureDir(dir); err != nil {
@@ -97,9 +114,7 @@ func Set(path string, names []string, binding Binding) error {
 	if err != nil {
 		return err
 	}
-	for _, name := range names {
-		bindings[name] = binding
-	}
+	change(bindings)
 	data, err := json.MarshalIndent(file{SchemaVersion: 1, Roles: bindings}, "", "  ")
 	if err != nil {
 		return err

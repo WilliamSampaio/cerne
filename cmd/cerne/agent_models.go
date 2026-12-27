@@ -141,7 +141,8 @@ func (c *modelCatalog) chooseMissing(ctx context.Context, ask agentAsk, out io.W
 }
 
 // choose asks which of the roles in names, which model and which effort, and saves the binding. With suggest it also
-// offers to ask a model for a recommendation. It returns the bindings it saved: nil when the person cancels.
+// offers to ask a model for a recommendation, and to take the model away. It returns the bindings it saved, empty for
+// a role left without a model: nil when the person cancels.
 func (c *modelCatalog) choose(ctx context.Context, ask agentAsk, out io.Writer, set roles.Set, names []string, suggest bool) map[string]rolemodels.Binding {
 	saved, err := rolemodels.Load(c.path)
 	if err != nil {
@@ -168,7 +169,7 @@ func (c *modelCatalog) choose(ctx context.Context, ask agentAsk, out io.Writer, 
 			return nil
 		}
 		if slices.Contains(picked, len(names)) {
-			return c.recommendModels(ctx, ask, out, set, names, saved)
+			return c.recommendModels(ctx, ask, out, set, names)
 		}
 		var chosen []string
 		for _, i := range picked {
@@ -177,9 +178,22 @@ func (c *modelCatalog) choose(ctx context.Context, ask agentAsk, out io.Writer, 
 		names = chosen
 	}
 	who := strings.Join(names, ", ")
-	slug := c.pickModel(ctx, ask, out, "Model for "+who)
+	bound := suggest && slices.ContainsFunc(names, func(name string) bool { return saved[name].Model != "" })
+	slug := c.pickModel(ctx, ask, out, "Model for "+who, bound)
 	if slug == "" {
 		return nil
+	}
+	changed := map[string]rolemodels.Binding{}
+	if slug == noModelOption {
+		if err := rolemodels.Unset(c.path, names); err != nil {
+			fmt.Fprintln(out, "error:", err)
+			return nil
+		}
+		fmt.Fprintf(out, "%s: no model\n", who)
+		for _, name := range names {
+			changed[name] = rolemodels.Binding{}
+		}
+		return changed
 	}
 	binding := rolemodels.Binding{Model: slug, Effort: rolemodels.DefaultEffort}
 	if model, _ := c.find(binding.Model); len(model.Efforts) > 0 {
@@ -208,15 +222,17 @@ func (c *modelCatalog) choose(ctx context.Context, ask agentAsk, out io.Writer, 
 	}
 	fmt.Fprintf(out, "%s: %s\n", who, binding)
 	c.recommend(out, set, names, binding)
-	changed := map[string]rolemodels.Binding{}
 	for _, name := range names {
 		changed[name] = binding
 	}
 	return changed
 }
 
-// pickModel asks for one of the listed models; "" when the person cancels or there is none.
-func (c *modelCatalog) pickModel(ctx context.Context, ask agentAsk, out io.Writer, title string) string {
+const noModelOption = "No model: Cerne asks for one when the role is needed"
+
+// pickModel asks for one of the listed models; "" when the person cancels or there is none. With none it also offers
+// noModelOption, last, so that Enter alone never picks it.
+func (c *modelCatalog) pickModel(ctx context.Context, ask agentAsk, out io.Writer, title string, none bool) string {
 	c.mu.Lock()
 	models, failed := c.models, c.failed
 	c.mu.Unlock()
@@ -234,6 +250,9 @@ func (c *modelCatalog) pickModel(ctx context.Context, ask agentAsk, out io.Write
 		for _, model := range groups[provider] {
 			options = append(options, tui.Option{Label: model.Slug})
 		}
+	}
+	if none {
+		options = append(options, tui.Option{Label: noModelOption})
 	}
 	picked := pickOptions(ctx, ask, title, options, false)
 	if picked == nil {
@@ -494,7 +513,9 @@ func chatAgents(ctx context.Context, home string, run *agentRun, options *agentO
 		}
 		return
 	}
-	if binding, changed := chosen[run.role]; changed && options.model == "" {
+	if binding, changed := chosen[run.role]; changed && binding.Model == "" {
+		fmt.Fprintf(out, "This conversation goes on with %s; the next one asks for a model.\n", run.session.Loop.Model)
+	} else if changed && options.model == "" {
 		changeMainModel(run, binding, out)
 	} else if changed {
 		fmt.Fprintf(out, "This conversation keeps the model of --model: %s.\n", run.session.Loop.Model)

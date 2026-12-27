@@ -383,3 +383,21 @@ func TestAFailedModelKeepsTheConversationOpen(t *testing.T) {
 		t.Fatalf("requests=%+v", got)
 	}
 }
+
+// TestChatAgentsTakesAModelAway (FR-003): only roles that have one offer it; the open conversation goes on, and the
+// next one asks.
+func TestChatAgentsTakesAModelAway(t *testing.T) {
+	home, requests := modelsTest(t, nil)
+	reviewer, explorer := roleNumber(t, home, "reviewer"), roleNumber(t, home, "explorer")
+	if out := modelTalk(t, home, "/agents\n"+explorer+"\n"); strings.Contains(out, noModelOption) {
+		t.Fatalf("offered to a role without a model: %s", out)
+	}
+	bindRoles(t, home, "big", "reviewer", "explorer", "ceo")
+	out := modelTalk(t, home, "one\n/agents\n"+reviewer+","+explorer+"\n"+noModelOption+"\ntwo\n/new\nthree\n", "--role", "reviewer")
+	if saved := savedModels(t, home); len(saved) != 1 || saved["ceo"].Model != "big" {
+		t.Fatalf("saved=%v\n%s", saved, out)
+	}
+	if got := *requests; len(got) != 2 || got[1].Model != "big" || !strings.Contains(out, "This conversation goes on with big") || !strings.Contains(out, "role reviewer has no model") {
+		t.Fatalf("requests=%+v\n%s", got, out)
+	}
+}

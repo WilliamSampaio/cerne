@@ -16,7 +16,7 @@ All notable changes to Cerne are documented in this file. This project follows
 - `cerne agent` models per role: `/agents`, or `cerne agent models --set SLUG --role NAME [--effort LEVEL]`, gives each
   role its model and effort; `--model` with `--effort` serves one session. Cerne recommends and the person chooses: a
   role without a model is asked for in the conversation, and stops a script with `agent-role-without-model` (exit 2).
-  `/agents` can also ask a model of your choice for a recommendation, which you accept in full, in part or not at all.
+  `/agents` can also take a role's model away, and ask a model of your choice for a recommendation, which you accept in full, in part or not at all.
 - `cerne agent` connects from the conversation with `/connect`: ChatGPT, NVIDIA, Anthropic or another provider, with the
   key hidden while typed. It also replaces a key and removes a connection, naming the roles that
   use it. In a terminal with nothing connected the conversation starts there.
