@@ -174,7 +174,7 @@ func TestAgentClassOnAnotherProvider(t *testing.T) {
 	}
 	// Not connected: the class falls back to the default with a warning.
 	var stdout, stderr bytes.Buffer
-	if code := runAgent([]string{"models"}, &stdout, &stderr, localizer{}, home); code != 0 || strings.Contains(stdout.String(), "nvidia:") {
+	if code := runAgent([]string{"models"}, &stdout, &stderr, localizer{}, home); code != 0 || strings.Contains(stdout.String(), "  nvidia:") || strings.Contains(stdout.String(), "nvidia ·") {
 		t.Fatalf("%d %s", code, stdout.String())
 	}
 	if err := providers.NewStore(home).SaveKey("nvidia", "k"); err != nil {

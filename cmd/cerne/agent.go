@@ -61,7 +61,7 @@ Usage:
 Without --role, --team or --flow you talk with the CEO: it answers, or proposes a team or a flow for you to approve
 ([a] approve, [e] adjust, [r] reject). A team that only reads starts at once. Without a terminal a proposal pauses
 the session (exit 2); approve it with --resume ID --approve-plan. --role assistant keeps the single agent.
-In a terminal cerne agent opens a full-screen view; --plain keeps the line-by-line text.
+In a terminal cerne agent opens the terminal view (input and status at the bottom); --plain keeps the line-by-line text.
 Roles come from .cerne/roles, ~/.cerne/agent/roles or the built-in ones (cerne agent roles lists them).
 Teams come from .cerne/teams, ~/.cerne/agent/teams or the built-in explore, plan, implement-review, review
 and council (the CEO's own, through ask_council).
@@ -98,7 +98,7 @@ Uso:
 Sem --role, --team ou --flow você conversa com o CEO: ele responde, ou propõe uma equipe ou um fluxo para você aprovar
 ([a] aprovar, [e] ajustar, [r] recusar). Uma equipe que só lê começa direto. Sem terminal, a proposta pausa a sessão
 (código 2); aprove com --resume ID --approve-plan. --role assistant mantém o agente único.
-Num terminal, cerne agent abre uma tela inteira; --plain mantém o texto linha a linha.
+Num terminal, cerne agent abre a tela do terminal (entrada e status embaixo); --plain mantém o texto linha a linha.
 Papéis vêm de .cerne/roles, ~/.cerne/agent/roles ou dos embutidos (cerne agent roles lista todos).
 Equipes vêm de .cerne/teams, ~/.cerne/agent/teams ou das embutidas explore, plan, implement-review, review
 e council (só do CEO, por ask_council).
@@ -284,20 +284,63 @@ func runAgentModels(args []string, stdout, stderr io.Writer, home string) int {
 		_ = json.NewEncoder(stdout).Encode(map[string]any{"schema_version": 1, "default": classes["default"], "classes": bound, "models": models, "warnings": nonNilStrings(warnings)})
 		return 0
 	}
-	for _, model := range models {
-		var tags []string
-		for _, name := range openai.ModelClasses {
-			if classes[name] == model.Slug {
-				tags = append(tags, name)
-			}
+	printModels(stdout, models, classes, modelColor(stdout))
+	return 0
+}
+
+// modelColor colors the list on the screen, which fits colors to the terminal itself, and on a terminal that allows them.
+func modelColor(w io.Writer) bool {
+	if _, ok := w.(*tui.Screen); ok {
+		return true
+	}
+	return outputColorEnabled(outputOptions{Color: true}, w)
+}
+
+// printModels lists the models grouped by provider, in the order the connections list them, with the classes on top.
+func printModels(w io.Writer, models []conn.Model, classes map[string]string, color bool) {
+	paint := func(code, text string) string {
+		if !color {
+			return text
 		}
-		if len(tags) > 0 {
-			fmt.Fprintf(stdout, "%s (%s)\n", model.Slug, strings.Join(tags, ", "))
-		} else {
-			fmt.Fprintln(stdout, model.Slug)
+		return "\x1b[" + code + "m" + text + "\x1b[0m"
+	}
+	var bound []string
+	for _, name := range openai.ModelClasses {
+		if slug := classes[name]; slug != "" {
+			bound = append(bound, paint("32", name)+" "+slug)
 		}
 	}
-	return 0
+	if len(bound) > 0 {
+		fmt.Fprintln(w, paint("1", "Classes")+"  "+strings.Join(bound, " · "))
+	}
+	var order []string
+	groups := map[string][]conn.Model{}
+	for _, model := range models {
+		provider := conn.ProviderOf(model.Slug)
+		if provider == "openai" {
+			provider = "chatgpt"
+		}
+		if _, seen := groups[provider]; !seen {
+			order = append(order, provider)
+		}
+		groups[provider] = append(groups[provider], model)
+	}
+	for _, provider := range order {
+		fmt.Fprintf(w, "%s %s\n", paint("1;36", provider), paint("2", fmt.Sprintf("· %d models", len(groups[provider]))))
+		for _, model := range groups[provider] {
+			var tags []string
+			for _, name := range openai.ModelClasses {
+				if classes[name] == model.Slug {
+					tags = append(tags, name)
+				}
+			}
+			if len(tags) > 0 {
+				fmt.Fprintf(w, "  %s  %s\n", model.Slug, paint("32", strings.Join(tags, ", ")))
+			} else {
+				fmt.Fprintf(w, "  %s\n", model.Slug)
+			}
+		}
+	}
 }
 
 func runAgentPrompt(args []string, stdout, stderr io.Writer, home string) int {

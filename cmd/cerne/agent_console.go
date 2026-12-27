@@ -10,7 +10,7 @@ import (
 )
 
 // agentConsole is where the conversation reads what the person types and asks its questions (spec 043): the
-// line-by-line text of specs 035–039, or the full-screen view.
+// line-by-line text of specs 035–039, or the terminal view.
 type agentConsole interface {
 	Lines() <-chan string
 	// Ask asks question and returns the answer; false: input ended or ctx was cancelled. The text console prints
@@ -50,7 +50,7 @@ func (c *textConsole) Ask(ctx context.Context, question string, _ tui.Choice) (s
 	}
 }
 
-// useScreen tells whether cerne agent opens the full-screen view (contracts/cli.md of spec 043).
+// useScreen tells whether cerne agent opens the terminal view (contracts/cli.md of spec 043).
 func useScreen(options agentOptions, inputTerminal, outputTerminal bool, term string) bool {
 	return inputTerminal && outputTerminal && term != "dumb" && !options.json && options.prompt == "" && !options.plain
 }

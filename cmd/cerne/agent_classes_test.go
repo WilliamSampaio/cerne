@@ -52,7 +52,7 @@ func TestAgentModelsBindsClasses(t *testing.T) {
 	if err := json.Unmarshal([]byte(stdout), &listed); code != 0 || err != nil || listed.Default != "mid" || *listed.Classes["default"] != "mid" || *listed.Classes["small"] != "tiny" || listed.Classes["large"] != nil {
 		t.Fatalf("%s %v", stdout, err)
 	}
-	if _, text, _ := run(); !strings.Contains(text, "tiny (small)") || !strings.Contains(text, "mid (default)") {
+	if _, text, _ := run(); !strings.Contains(text, "Classes  small tiny · default mid\nchatgpt · 3 models\n") || !strings.Contains(text, "  tiny  small\n") || !strings.Contains(text, "  mid  default\n") {
 		t.Fatalf("text=%s", text)
 	}
 }

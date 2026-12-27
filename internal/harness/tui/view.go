@@ -206,6 +206,12 @@ func renderLines(lines []Line, width int) string {
 		case "fail":
 			out = append(out, clip(indent+"  "+styleFail.Render("✗ ")+line.Text, width))
 		default: // what the command printed
+			if strings.Contains(line.Text, "\x1b[") { // the command colored it itself
+				for _, text := range wrap(line.Text, 2) {
+					out = append(out, "  "+text)
+				}
+				continue
+			}
 			style := styleMuted
 			switch {
 			case strings.HasPrefix(line.Text, "error"):
