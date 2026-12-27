@@ -120,3 +120,72 @@ data: {"type":"response.failed","response":{"error":{"code":"subscription_sharin
 		t.Fatalf("%#v %v", events, err)
 	}
 }
+
+// Without its reasoning the model forgets its plan between two tools: the response goes back whole, in its order.
+func TestReasoningGoesBackWithTheToolResults(t *testing.T) {
+	const reasoning = `{"type":"reasoning","id":"rs_1","summary":[],"encrypted_content":"secret-1"}`
+	const callA = `{"type":"function_call","id":"fc_1","call_id":"a","name":"read_file","arguments":"{\"path\":\"a\"}"}`
+	const message = `{"type":"message","role":"assistant","phase":"commentary","content":[{"type":"output_text","text":"checking"}]}`
+	sse := func(items ...string) string {
+		out := ""
+		for _, item := range items {
+			out += `data: {"type":"response.output_item.done","item":` + item + "}\n\n"
+		}
+		return out + `data: {"type":"response.completed","response":{}}` + "\n\n"
+	}
+	events, err := streamEvents(t, sse(reasoning, message, callA))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var raw json.RawMessage
+	for _, event := range events {
+		if event.Type == conn.ReasoningDone {
+			raw = event.Raw
+		}
+	}
+	if want := "[" + reasoning + "," + message + "," + callA + "]"; string(raw) != want || events[len(events)-1].Type != conn.Final {
+		t.Fatalf("raw %s\nwant %s", raw, want)
+	}
+	for name, items := range map[string][]string{"no reasoning": {callA}, "not encrypted": {`{"type":"reasoning","id":"rs_1"}`, callA}} {
+		events, err := streamEvents(t, sse(items...))
+		if err != nil || len(events) != 2 {
+			t.Errorf("%s: %#v %v", name, events, err)
+		}
+	}
+
+	var body struct {
+		Input []map[string]any `json:"input"`
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		w.Write([]byte(sse()))
+	}))
+	defer server.Close()
+	client := New(ClientConfig{APIBase: server.URL, HTTP: server.Client(), Token: "token"})
+	send := func(raw string) string {
+		t.Helper()
+		body.Input = nil
+		err := client.Stream(t.Context(), conn.Request{Model: "m", Items: []conn.Item{
+			{Type: conn.UserText, Text: "hi"},
+			{Type: conn.Reasoning, Raw: json.RawMessage(raw)},
+			{Type: conn.AssistantText, Text: "checking"},
+			{Type: conn.ToolCall, CallID: "a", Name: "read_file", Arguments: json.RawMessage(`{"path":"a"}`)},
+			{Type: conn.ToolResult, CallID: "a", Output: "A"},
+			{Type: conn.AssistantText, Text: "done"},
+		}}, func(conn.Event) error { return nil })
+		if err != nil {
+			t.Fatal(err)
+		}
+		types := ""
+		for _, item := range body.Input {
+			types += item["type"].(string) + " "
+		}
+		return types
+	}
+	if got := send(string(raw)); got != "message reasoning message function_call function_call_output message " || body.Input[1]["encrypted_content"] != "secret-1" || body.Input[2]["phase"] != "commentary" {
+		t.Errorf("ChatGPT's reasoning: %s %v", got, body.Input)
+	}
+	if got := send(`{"role":"assistant","content":[]}`); got != "message message function_call function_call_output message " {
+		t.Errorf("Claude's reasoning, after /model: %s", got)
+	}
+}

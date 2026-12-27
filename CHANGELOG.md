@@ -73,6 +73,8 @@ All notable changes to Cerne are documented in this file. This project follows
 - `edit_file` creates the missing folders of a new file.
 - `cerne agent` sends a model request again, up to twice, when the network or the service fails before any part of the
   answer arrives. Until now one failure ended the whole task.
+- `cerne agent` sends ChatGPT's encrypted reasoning back with the tool results, as it already did with Claude. Until now
+  the model lost its plan at every step.
 
 ## 0.23.0 - 2026-12-23
 

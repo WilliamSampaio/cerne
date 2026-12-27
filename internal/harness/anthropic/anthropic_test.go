@@ -173,3 +173,14 @@ func TestStreamStopsAndErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestReasoningOfChatGPTIsNotSentToClaude(t *testing.T) {
+	sent, err := json.Marshal(messages([]conn.Item{
+		{Type: conn.UserText, Text: "hi"},
+		{Type: conn.Reasoning, Raw: json.RawMessage(`[{"type":"reasoning","encrypted_content":"secret-1"}]`)},
+		{Type: conn.AssistantText, Text: "checking"},
+	}))
+	if err != nil || strings.Contains(string(sent), "secret-1") || !strings.Contains(string(sent), "checking") {
+		t.Fatalf("%s %v", sent, err)
+	}
+}

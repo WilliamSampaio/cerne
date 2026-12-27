@@ -49,7 +49,7 @@ type EventType string
 const (
 	TextDelta    EventType = "text_delta"
 	ToolCallDone EventType = "tool_call_done"
-	// ReasoningDone carries a Reasoning item's Raw, sent before the response's text and calls.
+	// ReasoningDone carries a Reasoning item's Raw: the whole response as the provider sent it.
 	ReasoningDone EventType = "reasoning_done"
 	Final         EventType = "final"
 )

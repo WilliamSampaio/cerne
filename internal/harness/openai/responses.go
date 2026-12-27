@@ -14,8 +14,21 @@ import (
 )
 
 func (c *Client) Stream(ctx context.Context, r conn.Request, emit func(conn.Event) error) error {
-	input := make([]map[string]any, 0, len(r.Items))
+	input := make([]any, 0, len(r.Items))
+	replayed := false // the response being added went whole, with its reasoning: its text and calls are in it
 	for _, item := range r.Items {
+		if item.Type == conn.Reasoning {
+			var output []json.RawMessage
+			replayed = json.Unmarshal(item.Raw, &output) == nil // another provider's reasoning is not a list
+			for _, raw := range output {
+				input = append(input, raw)
+			}
+			continue
+		}
+		if replayed && (item.Type == conn.AssistantText || item.Type == conn.ToolCall) {
+			continue
+		}
+		replayed = false
 		switch item.Type {
 		case conn.UserText:
 			input = append(input, map[string]any{"type": "message", "role": "user", "content": item.Text})
@@ -54,10 +67,14 @@ func (c *Client) Stream(ctx context.Context, r conn.Request, emit func(conn.Even
 		return classify(res.StatusCode, data)
 	}
 	scanner := bufio.NewScanner(res.Body)
-	scanner.Buffer(make([]byte, 4096), 1<<20)
+	scanner.Buffer(make([]byte, 4096), 8<<20)
 	var eventName, data string
 	completed, terminal := false, false
 	emitted := map[string]bool{}
+	// output is the response as it came, to send back in the next request: without its reasoning the model starts
+	// each step not knowing what it had planned. It goes only with encrypted reasoning, since nothing is stored there.
+	var output []json.RawMessage
+	reasoned, encrypted := false, true
 	call := func(id, name, raw string) error {
 		if id == "" || emitted[id] {
 			return nil
@@ -92,6 +109,7 @@ func (c *Client) Stream(ctx context.Context, r conn.Request, emit func(conn.Even
 				CallID    string `json:"call_id"`
 				Name      string `json:"name"`
 				Arguments string `json:"arguments"`
+				Encrypted string `json:"encrypted_content"`
 			} `json:"item"`
 			Error struct {
 				Code string `json:"code"`
@@ -122,6 +140,16 @@ func (c *Client) Stream(ctx context.Context, r conn.Request, emit func(conn.Even
 				return err
 			}
 		case "response.output_item.done":
+			var raw struct {
+				Item json.RawMessage `json:"item"`
+			}
+			if err := json.Unmarshal([]byte(data), &raw); err != nil {
+				return err
+			}
+			output = append(output, raw.Item)
+			if payload.Item.Type == "reasoning" {
+				reasoned, encrypted = true, encrypted && payload.Item.Encrypted != ""
+			}
 			if payload.Item.Type == "function_call" {
 				if err := call(payload.Item.CallID, payload.Item.Name, payload.Item.Arguments); err != nil {
 					return err
@@ -134,6 +162,15 @@ func (c *Client) Stream(ctx context.Context, r conn.Request, emit func(conn.Even
 			}
 		case "response.completed":
 			completed, terminal = true, true
+			if reasoned && encrypted {
+				raw, err := json.Marshal(output)
+				if err != nil {
+					return err
+				}
+				if err := emit(conn.Event{Type: conn.ReasoningDone, Raw: raw}); err != nil {
+					return err
+				}
+			}
 			if err := emit(conn.Event{Type: conn.Final, Status: conn.Completed, Usage: conn.Usage{InputTokens: payload.Response.Usage.InputTokens, OutputTokens: payload.Response.Usage.OutputTokens, CacheReadTokens: payload.Response.Usage.InputDetails.CachedTokens}}); err != nil {
 				return err
 			}
@@ -172,7 +209,7 @@ func (c *Client) Stream(ctx context.Context, r conn.Request, emit func(conn.Even
 		}
 	}
 	if err := scanner.Err(); err != nil {
-		return err
+		return &conn.Error{Category: conn.Network, Cause: err}
 	}
 	if err := flush(); err != nil {
 		return err

@@ -116,7 +116,9 @@ func messages(items []conn.Item) []sdk.MessageParam {
 		case conn.ToolResult:
 			blocks = append(blocks, sdk.NewToolResultBlock(item.CallID, item.Output, item.IsError))
 		case conn.Reasoning:
-			raw = item.Raw
+			if len(item.Raw) > 0 && item.Raw[0] == '{' { // a list is ChatGPT's, from before /model
+				raw = item.Raw
+			}
 		}
 	}
 	flush()
