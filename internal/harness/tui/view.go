@@ -26,14 +26,14 @@ func (m model) render() string {
 		return "Make the window wider to see the session."
 	}
 	parts := []string{""} // a blank line keeps the bottom off the last printed line
-	if m.working() && (m.busy == "" || len(m.asks) == 0) {
+	if m.working() && (m.busy == "" || m.held()) {
 		parts = append(parts, m.workLine())
 		parts = append(parts, m.runningLines()...)
 	}
 	if len(m.board) > 0 {
 		parts = append(parts, strings.Join(m.board, "\n"))
 	}
-	if len(m.asks) > 0 {
+	if len(m.asks) > 0 && !m.held() {
 		parts = append(parts, m.questionBox())
 	}
 	if menu := m.menuLines(); menu != "" {
@@ -60,6 +60,9 @@ func (m model) workLine() string {
 	activity := m.state.Activity()
 	if m.busy != "" {
 		activity = m.busy
+	}
+	if len(m.asks) > 0 && m.held() {
+		activity = m.asks[0].choice.Title
 	}
 	line := styleAccent.Render(spinner[m.frame%len(spinner)]) + " " + styleBold.Render(activity+"…")
 	var facts []string
@@ -197,7 +200,7 @@ func (m model) inputBox() string {
 		who += styleMuted.Render(" · " + m.state.Model)
 	}
 	input := m.input.View()
-	if m.busy != "" && len(m.asks) == 0 {
+	if m.held() {
 		input = styleMuted.Render("Wait: nothing you type now is sent")
 	}
 	return styleBar.Render(lipgloss.JoinVertical(lipgloss.Left, input, clip(who, m.width-2)))

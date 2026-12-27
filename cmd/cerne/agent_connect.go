@@ -466,7 +466,7 @@ func whileWaiting(ctx context.Context, ask agentAsk, title string, work func(con
 		done <- work(workCtx)
 		stopAsk()
 	}()
-	ask(askCtx, title+" (Enter cancels) ", tui.Choice{Title: title, Options: []tui.Option{{Key: "cancel", Label: "Cancel"}}, Cancel: true})
+	ask(askCtx, title+" (Enter cancels) ", tui.Choice{Title: title, Wait: true, Cancel: true})
 	cancelled := askCtx.Err() == nil
 	stopWork()
 	if err := <-done; err == nil || !cancelled {

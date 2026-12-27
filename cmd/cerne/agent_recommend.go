@@ -55,7 +55,7 @@ func (c *modelCatalog) recommendModels(ctx context.Context, ask agentAsk, out io
 	data, _ := json.Marshal(input)
 	var answer strings.Builder
 	var usage conn.Usage
-	err := whileWaiting(ctx, ask, "Asking "+slug, func(ctx context.Context) error {
+	err := whileWaiting(ctx, ask, "Asking "+slug+" for a recommendation", func(ctx context.Context) error {
 		ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
 		defer cancel()
 		return c.client.Stream(ctx, conn.Request{Model: slug, Instructions: recommendInstructions, Items: []conn.Item{{Type: conn.UserText, Text: string(data)}}}, func(event conn.Event) error {

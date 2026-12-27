@@ -406,3 +406,28 @@ func TestArrowsRecallWhatWasSent(t *testing.T) {
 	h.do(up)
 	is("/status")
 }
+
+// TestAWaitShowsTheSpinner: a wait is not a question; keys do nothing, Esc cancels it, and its end closes it.
+func TestAWaitShowsTheSpinner(t *testing.T) {
+	h := newHarness()
+	h.do(busyMsg("Talking to the provider"))
+	wait := func() chan string {
+		reply := make(chan string, 1)
+		h.do(askMsg{choice: Choice{Title: "Asking big", Wait: true, Cancel: true}, reply: reply})
+		return reply
+	}
+	reply := wait()
+	h.typeText("x")
+	h.do(tea.PasteMsg{Content: "x"}, enter)
+	if view := h.m.render(); !strings.Contains(view, "Asking big…") || strings.Contains(view, "Talking") || strings.Contains(view, "╭") || len(reply) != 0 || h.m.input.Value() != "" {
+		t.Fatalf("view:\n%s", view)
+	}
+	h.do(tea.KeyPressMsg{Code: tea.KeyEscape})
+	if got := <-reply; got != "" || h.interrupted != 0 {
+		t.Fatalf("answer %q interrupted %d", got, h.interrupted)
+	}
+	h.do(askDoneMsg{reply: wait()})
+	if view := h.m.render(); strings.Contains(view, "Asking") || !strings.Contains(view, "Talking to the provider…") {
+		t.Fatalf("view:\n%s", view)
+	}
+}

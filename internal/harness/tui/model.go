@@ -42,6 +42,7 @@ type Choice struct {
 	Options []Option
 	Multi   bool // space marks options; the answer is the marked keys, joined by commas
 	Secret  bool // the typed line shows as dots only
+	Wait    bool // not a question: Title is the work going on, shown with the spinner until ctx ends or Esc
 	Cancel  bool // Esc answers "" instead of interrupting the work
 }
 
@@ -115,7 +116,7 @@ func (s *Screen) Lines() <-chan string { return s.lines }
 // choice has no options. False when ctx ends or the view closes.
 func (s *Screen) Ask(ctx context.Context, question string, choice Choice) (string, bool) {
 	reply := make(chan string, 1)
-	if len(choice.Options) == 0 {
+	if len(choice.Options) == 0 && !choice.Wait {
 		choice.Title = strings.TrimRight(question, " \n")
 	}
 	s.msgs.push(askMsg{choice: choice, reply: reply})
@@ -304,7 +305,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if len(m.asks) > 0 && len(m.asks[0].choice.Options) > 0 {
 			return m, nil // like typing: it could be a key pasted one question too early
 		}
-		if m.busy != "" && len(m.asks) == 0 {
+		if m.held() {
 			return m, nil
 		}
 		m.input.InsertString(msg.Content) // a paste of many lines stays one message
@@ -351,7 +352,7 @@ func (m *model) key(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 		}
 		return nil, true
 	}
-	if m.busy != "" && len(m.asks) == 0 {
+	if m.held() {
 		return nil, true
 	}
 	if items := m.menuItems(); len(items) > 0 {
@@ -560,7 +561,15 @@ func (m *model) optionKey(key, text string) {
 	}
 }
 
-func (m model) working() bool { return m.busy != "" || m.state.Activity() != "" }
+func (m model) working() bool { return m.busy != "" || m.held() || m.state.Activity() != "" }
+
+// held tells whether the input takes nothing because a command waits, with no question to answer.
+func (m model) held() bool {
+	if len(m.asks) > 0 {
+		return m.asks[0].choice.Wait
+	}
+	return m.busy != ""
+}
 
 // tick keeps the spinner turning while there is work, and stops asking for frames when there is none.
 func (m *model) tick() tea.Cmd {
