@@ -71,6 +71,8 @@ All notable changes to Cerne are documented in this file. This project follows
 - `cerne agent` refuses a file, search, shell, web or skill call without a required argument and names what was sent.
   Until now `edit_file` with a misnamed `new_text` deleted the text and reported success.
 - `edit_file` creates the missing folders of a new file.
+- `cerne agent` sends a model request again, up to twice, when the network or the service fails before any part of the
+  answer arrives. Until now one failure ended the whole task.
 
 ## 0.23.0 - 2026-12-23
 

@@ -51,6 +51,8 @@ type Loop struct {
 	Reminder string
 	// CompactNow compacts the history before this run whatever its size, as /compact asks (spec 043).
 	CompactNow bool
+	// Warn, when set, hears that a request failed and will be sent again.
+	Warn func(string)
 	// Skill, when set, goes to the model with this run's message (spec 044).
 	Skill *session.SkillUse
 }
@@ -128,7 +130,7 @@ func (l Loop) Run(ctx context.Context, user string) (Result, error) {
 					}
 					var summary strings.Builder
 					var final conn.Event
-					err := l.Connection.Stream(ctx, conn.Request{Model: l.Model, Instructions: "Summarize the prior conversation faithfully, including decisions, files, and pending work. Return only the summary.", Items: withoutReasoning(prior)}, func(event conn.Event) error {
+					err := l.stream(ctx, conn.Request{Model: l.Model, Instructions: "Summarize the prior conversation faithfully, including decisions, files, and pending work. Return only the summary.", Items: withoutReasoning(prior)}, func(event conn.Event) error {
 						if event.Type == conn.TextDelta {
 							summary.WriteString(event.Text)
 						}
@@ -167,7 +169,7 @@ func (l Loop) Run(ctx context.Context, user string) (Result, error) {
 		var calls []conn.Event
 		var reasoning []conn.Item
 		var final conn.Event
-		err := l.Connection.Stream(ctx, conn.Request{Model: l.Model, Class: l.Class, Instructions: l.Instructions, Tools: l.Tools, Items: items}, func(event conn.Event) error {
+		err := l.stream(ctx, conn.Request{Model: l.Model, Class: l.Class, Instructions: l.Instructions, Tools: l.Tools, Items: items}, func(event conn.Event) error {
 			switch event.Type {
 			case conn.TextDelta:
 				deltas.WriteString(event.Text)

@@ -24,7 +24,7 @@ func classify(status int, body []byte) error {
 		category = conn.NotEligible
 	case code == "subscription_sharing_invalid_user":
 		category = conn.NotEligible
-	case code == "subscription_sharing_usage_limit_exceeded":
+	case status == 429 || code == "subscription_sharing_usage_limit_exceeded":
 		category = conn.UsageLimit
 	case status == 503 || code == "subscription_sharing_usage_unavailable" || code == "subscription_sharing_user_unavailable":
 		category = conn.Unavailable

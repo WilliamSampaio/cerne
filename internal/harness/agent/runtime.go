@@ -178,6 +178,7 @@ func (r *Runtime) PrepareWith(agent Agent, role roles.Role, model string, extra 
 		}
 		return registry.ExecuteApproved(ctx, name, arguments)
 	}
+	loop.Warn = r.warn
 	if r.OnUsage != nil {
 		loop.OnUsage = func(usage conn.Usage) { r.OnUsage(agent.ID, usage) }
 	}

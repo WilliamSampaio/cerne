@@ -120,6 +120,7 @@ type Error struct {
 	Code     string
 	Provider string // set by Router; empty for ChatGPT before spec 040
 	Cause    error
+	NoRetry  bool // sending the same request again would fail, and cost, the same
 }
 
 func (e *Error) Error() string {

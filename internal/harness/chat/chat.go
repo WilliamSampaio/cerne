@@ -245,7 +245,7 @@ func (c *Client) Stream(ctx context.Context, r conn.Request, emit func(conn.Even
 		return &conn.Error{Category: conn.Network, Cause: errors.New("stream ended without [DONE]")}
 	}
 	if finish == "length" && len(calls) > 0 {
-		return &conn.Error{Category: conn.Network, Cause: errors.New("response cut")}
+		return &conn.Error{Category: conn.Network, Cause: errors.New("response cut"), NoRetry: true}
 	}
 	indexes := make([]int, 0, len(calls))
 	for index := range calls {
