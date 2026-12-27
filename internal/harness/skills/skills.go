@@ -6,10 +6,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
 const maxSkillSize = 256 << 10
+
+// ErrNotFound: no folder has a skill of that name, unlike a skill that is there and refused.
+var ErrNotFound = errors.New("not found")
 
 // Skill is a SKILL.md found for a role.
 type Skill struct {
@@ -49,7 +53,26 @@ func Find(name string, dirs []string) (Skill, error) {
 		}
 		return skill, nil
 	}
-	return Skill{}, fmt.Errorf("skill %s not found", name)
+	return Skill{}, fmt.Errorf("skill %s %w", name, ErrNotFound)
+}
+
+// List returns the valid skills of the folders, in search order; a name in two folders shows once, as Find resolves it.
+func List(dirs []string) []Skill {
+	var list []Skill
+	seen := map[string]bool{}
+	for _, dir := range dirs {
+		entries, _ := os.ReadDir(dir) // a missing folder has no skills
+		for _, entry := range entries {
+			if seen[entry.Name()] {
+				continue
+			}
+			seen[entry.Name()] = true
+			if skill, err := Find(entry.Name(), dirs); err == nil {
+				list = append(list, skill)
+			}
+		}
+	}
+	return list
 }
 
 // Read returns the whole SKILL.md, for load_skill.
@@ -95,12 +118,21 @@ func header(text string) map[string]string {
 	if len(lines) == 0 || strings.TrimSpace(lines[0]) != "---" {
 		return values
 	}
+	block := "" // the key whose value is a YAML block (> or |), on the indented lines under it
 	for _, line := range lines[1:] {
 		if strings.TrimSpace(line) == "---" {
 			break
 		}
+		if block != "" && line != strings.TrimLeft(line, " \t") {
+			values[block] = strings.TrimSpace(values[block] + " " + strings.TrimSpace(line))
+			continue
+		}
 		if key, value, ok := strings.Cut(line, ":"); ok && line == strings.TrimLeft(line, " \t") {
-			values[strings.TrimSpace(key)] = strings.Trim(strings.TrimSpace(value), `"'`)
+			key, value, block = strings.TrimSpace(key), strings.TrimSpace(value), ""
+			if slices.Contains([]string{">", ">-", ">+", "|", "|-", "|+"}, value) {
+				value, block = "", key
+			}
+			values[key] = strings.Trim(value, `"'`)
 		}
 	}
 	return values

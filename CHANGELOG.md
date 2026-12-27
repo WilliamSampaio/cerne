@@ -42,6 +42,8 @@ All notable changes to Cerne are documented in this file. This project follows
 - `cerne agent` conversation commands: `/help`, `/status`, `/usage`, `/model [SLUG]` (logged as `model_changed`, kept
   on `--resume`), `/agents`, `/teams`, `/flows`, `/compact`, `/copy`, `/new` and `/resume [ID]`. New dependencies:
   Bubble Tea v2, Bubbles v2 and Lip Gloss v2.
+- `cerne agent` skills with `$`: `$NAME text` sends an installed skill with the message, to any role, also with
+  `--prompt`; `$NAME` alone keeps it for the next message; the `$` menu and `/help` list the skills.
 - `cerne agent` started inside a registered repository works in that repository, as with `--repo`; from the
   workspace root it keeps using the only repository, or the root when there are several.
 

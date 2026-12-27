@@ -14,6 +14,7 @@ import (
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/conn"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/dispatch"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/session"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/skills"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/teams"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/tui"
 )
@@ -384,6 +385,7 @@ func recommendPrompt(b board.Board) string {
 // talk answers what the person types during the CEO's flow (FR-022): from the board, and a change request becomes
 // an amendment the person approves before it is recorded as flow_amended.
 func (s *ceoState) talk(ctx context.Context, console *flowConsole) func(string) {
+	var typed skillInput // under busy
 	return func(line string) {
 		if !s.busy.TryLock() {
 			console.say("ceo   Still answering the last message; ask again in a moment.")
@@ -391,6 +393,11 @@ func (s *ceoState) talk(ctx context.Context, console *flowConsole) func(string) 
 		}
 		defer s.busy.Unlock()
 		console.say("you   " + line) // the board's redraw may have hidden the typed line
+		skill, line, notice := typed.message(line, skills.Dirs(s.runtime.WorkRoot, s.runtime.Home))
+		if notice != "" {
+			console.say(notice)
+			return
+		}
 		role, ok := s.runtime.Roles.Find("ceo")
 		if !ok {
 			return
@@ -403,7 +410,7 @@ func (s *ceoState) talk(ctx context.Context, console *flowConsole) func(string) 
 			return s.amend(ctx, console, arguments)
 		}}
 		loop := s.runtime.PrepareWith(harnessagent.Agent{ID: "ceo", Role: role.Name, Access: "read"}, role, s.runtime.Model(role.Model), extra)
-		loop.Turn = 1
+		loop.Turn, loop.Skill = 1, skill
 		result, err := loop.Run(ctx, talkPrompt(board.Project(events), line))
 		if text := strings.TrimSpace(result.Text); err == nil && text != "" {
 			console.say("ceo   " + text)

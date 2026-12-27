@@ -159,6 +159,7 @@ func List(directory string) ([]Summary, error) {
 			var data struct {
 				Text, Goal, Run string
 				Task            struct{ Goal string }
+				Skill           *SkillUse
 			}
 			_ = json.Unmarshal(event.Data, &data)
 			title := ""
@@ -168,7 +169,7 @@ func List(directory string) ([]Summary, error) {
 			case event.Type == "team_started" && data.Run == "main":
 				title = data.Task.Goal
 			case event.Type == "user_message":
-				title = data.Text
+				title = TypedText(data.Skill, data.Text)
 			default:
 				continue
 			}

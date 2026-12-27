@@ -51,6 +51,8 @@ type Loop struct {
 	Reminder string
 	// CompactNow compacts the history before this run whatever its size, as /compact asks (spec 043).
 	CompactNow bool
+	// Skill, when set, goes to the model with this run's message (spec 044).
+	Skill *session.SkillUse
 }
 
 type callIDKey struct{}
@@ -65,9 +67,13 @@ func (l Loop) Run(ctx context.Context, user string) (Result, error) {
 	if l.MaxSteps <= 0 {
 		l.MaxSteps = 50
 	}
-	items := append(append([]conn.Item(nil), l.History...), conn.Item{Type: conn.UserText, Text: user})
+	items := append(append([]conn.Item(nil), l.History...), conn.Item{Type: conn.UserText, Text: session.UserText(l.Skill, user)})
 	if l.Log != nil {
-		if err := l.Log.Append("user_message", l.Turn, map[string]any{"text": user}); err != nil {
+		message := map[string]any{"text": user}
+		if l.Skill != nil {
+			message["skill"] = l.Skill
+		}
+		if err := l.Log.Append("user_message", l.Turn, message); err != nil {
 			return Result{}, fmt.Errorf("%w: %w", ErrSessionWrite, err)
 		}
 	}

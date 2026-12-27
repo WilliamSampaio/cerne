@@ -109,10 +109,11 @@ func ProjectAgent(all []Event, agent string) Projection {
 			result.Context = event.Data
 		case "user_message":
 			var data struct {
-				Text string `json:"text"`
+				Text  string    `json:"text"`
+				Skill *SkillUse `json:"skill"`
 			}
 			_ = json.Unmarshal(event.Data, &data)
-			add(conn.Item{Type: conn.UserText, Text: data.Text}, event.Seq)
+			add(conn.Item{Type: conn.UserText, Text: UserText(data.Skill, data.Text)}, event.Seq)
 		case "model_response":
 			var data struct {
 				Status conn.Status `json:"status"`

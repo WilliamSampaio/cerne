@@ -620,7 +620,10 @@ also on `--resume`; `/agents`, `/teams` and `/flows` list the catalog; `/compact
 before the next message; `/copy` copies the last answer through the terminal's clipboard (OSC 52); `/new` closes the
 session and starts another with the next message; `/resume` lists recent sessions and `/resume ID` opens a
 conversation (a team or flow session resumes with `cerne agent --resume ID`); `/board`, `/task STEP` and `/stop`
-during a flow; `/exit`. `Esc` or `Ctrl-C` interrupts the turn or refuses the open question; a second `Ctrl-C` exits.
+during a flow; `/exit`. `$NAME text` sends the installed skill NAME (`.agents/skills` of the project, then
+`~/.agents/skills`) with your message, to any role; `$NAME` alone keeps it for the next message. `$` lists the skills,
+and so does `/help`; an unknown `$name` in lower case is an error and does not reach the model. `--prompt '$NAME text'`
+works too, in single quotes so the shell keeps the `$`. The session keeps the skill as sent, so `--resume` does not need the file. `Esc` or `Ctrl-C` interrupts the turn or refuses the open question; a second `Ctrl-C` exits.
 Colors follow the terminal's theme and `NO_COLOR` turns them off. `--plain`, `--json`, `--prompt`, `TERM=dumb` or a
 non-terminal keep the line-by-line text.
 

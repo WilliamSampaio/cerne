@@ -98,6 +98,7 @@ func (s *State) Apply(event session.Event) []Line {
 			CacheRead    int `json:"cache_read_input_tokens"`
 		}
 		Delivery struct{ Status, Summary string }
+		Skill    *session.SkillUse
 		Items    []struct {
 			Type, Text, Name string
 			CallID           string `json:"call_id"`
@@ -125,7 +126,7 @@ func (s *State) Apply(event session.Event) []Line {
 	case "user_message":
 		if a.ID == "main" {
 			a.State = "running"
-			return []Line{{Kind: "you", Text: data.Text}}
+			return []Line{{Kind: "you", Text: session.TypedText(data.Skill, data.Text)}}
 		}
 	case "turn_finished":
 		if a.ID == "main" {

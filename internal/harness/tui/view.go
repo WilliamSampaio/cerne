@@ -53,7 +53,7 @@ func (m model) render() string {
 }
 
 const shortcuts = `  Enter send · \ then Enter, Alt-Enter or Ctrl-J new line · Esc interrupt · Ctrl-C interrupt, twice to exit
-  / commands · ? close this help · the mouse wheel and selection are the terminal's`
+  / commands · $ skills · ? close this help · the mouse wheel and selection are the terminal's`
 
 func (m model) workLine() string {
 	line := styleAccent.Render(spinner[m.frame%len(spinner)]) + " " + styleBold.Render(m.state.Activity()+"…")
@@ -113,7 +113,7 @@ func (m model) questionBox() string {
 	return box.Render(strings.Join(body, "\n"))
 }
 
-// menuLines lists the commands that match what is typed after "/" (contracts/screen.md, Teclas).
+// menuLines lists the commands that match what is typed after "/" or "$" (contracts/screen.md, Teclas).
 func (m model) menuLines() string {
 	items := m.menuItems()
 	if len(items) == 0 {
@@ -124,9 +124,12 @@ func (m model) menuLines() string {
 		width = max(width, len(c.Name))
 	}
 	var lines []string
-	for i, c := range items {
+	// The menu keeps to the window: with many skills it scrolls with the highlighted line.
+	rows, selected := max(m.height-10, 3), min(m.menu, len(items)-1)
+	first := max(selected-rows+1, 0)
+	for i, c := range items[first:min(first+rows, len(items))] {
 		line := fmt.Sprintf("  %-*s  %s", width, c.Name, styleMuted.Render(c.Description))
-		if i == m.menu {
+		if first+i == selected {
 			line = styleUser.Render("▌") + lipgloss.NewStyle().Reverse(true).Render(fmt.Sprintf(" %-*s  %s", width, c.Name, c.Description))
 		}
 		lines = append(lines, clip(line, m.width))
@@ -156,7 +159,7 @@ func (m model) footer() string {
 	if m.state.Input > 0 && m.state.CacheRead > 0 {
 		right += fmt.Sprintf(" · %d%% cache", m.state.CacheRead*100/m.state.Input)
 	}
-	right += " · / commands · ? shortcuts"
+	right += " · / commands · $ skills · ? shortcuts"
 	left := m.state.CWD
 	if home, err := os.UserHomeDir(); err == nil && home != "" && strings.HasPrefix(left, home) {
 		left = "~" + strings.TrimPrefix(left, home)

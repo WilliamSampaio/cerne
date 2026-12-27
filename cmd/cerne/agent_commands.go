@@ -51,13 +51,20 @@ const (
 
 // runChatCommand runs the conversation's slash commands that are not about a flow. run may be nil before the first
 // message. out is where the answers go: the view or the terminal.
-func runChatCommand(line, home string, run *agentRun, options *agentOptions, screen *tui.Screen, out, terminal io.Writer) chatCommand {
+func runChatCommand(line, home string, run *agentRun, options *agentOptions, screen *tui.Screen, skillDirs func() []string, out, terminal io.Writer) chatCommand {
 	name, argument, _ := strings.Cut(line, " ")
 	argument = strings.TrimSpace(argument)
 	switch name {
 	case "/help":
 		for _, c := range agentCommands {
 			fmt.Fprintf(out, "%-9s %s\n", strings.TrimSpace(c.Name+" "+c.Args), c.Description)
+		}
+		for _, c := range skillCommands(skillDirs()) {
+			description := []rune(c.Description)
+			if len(description) > 100 {
+				description = append(description[:99], '…')
+			}
+			fmt.Fprintf(out, "%-9s %s\n", c.Name, string(description))
 		}
 		fmt.Fprintln(out, "Enter sends; \\ then Enter, Alt-Enter or Ctrl-J start a new line; Esc interrupts; Ctrl-C twice exits.")
 	case "/status":

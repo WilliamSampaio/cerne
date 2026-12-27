@@ -89,3 +89,14 @@ func TestProjectAgentUsesOnlyItsOwnEvents(t *testing.T) {
 		t.Fatalf("child=%+v", child)
 	}
 }
+
+// TestProjectionPutsTheSkillBeforeTheText (spec 044): without a skill the message is the text alone (SC-002).
+func TestProjectionPutsTheSkillBeforeTheText(t *testing.T) {
+	items := Project([]Event{
+		event(1, "user_message", `{"text":"hi","skill":{"name":"demo","path":"/s","content":"body"}}`),
+		event(2, "user_message", `{"text":"plain"}`),
+	}).Items
+	if len(items) != 2 || items[0].Text != "<skill name=\"demo\">\nbody\n</skill>\n\nhi" || items[1].Text != "plain" {
+		t.Fatalf("%+v", items)
+	}
+}

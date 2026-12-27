@@ -635,7 +635,12 @@ o modelo do agente principal a partir da próxima mensagem, também no `--resume
 listam o catálogo; `/compact` resume a conversa mais antiga antes da próxima mensagem; `/copy` copia a última resposta
 pela área de transferência do terminal (OSC 52); `/new` fecha a sessão e começa outra na próxima mensagem; `/resume`
 lista as sessões recentes e `/resume ID` abre uma conversa (sessão de equipe ou de fluxo retoma com
-`cerne agent --resume ID`); `/board`, `/task STEP` e `/stop` durante um fluxo; `/exit`. `Esc` ou `Ctrl-C` interrompe o turno ou recusa a pergunta aberta; um
+`cerne agent --resume ID`); `/board`, `/task STEP` e `/stop` durante um fluxo; `/exit`. `$NOME texto` envia
+a skill instalada NOME (`.agents/skills` do projeto, depois `~/.agents/skills`) junto com a mensagem, para qualquer
+papel; `$NOME` sozinho guarda a skill para a próxima mensagem. `$` lista as skills, e o
+`/help` também; um `$nome` em minúsculas que não existe dá erro e não vai ao modelo. `--prompt '$NOME texto'` também
+funciona, com aspas simples para o shell manter o `$`. A sessão guarda a skill
+como foi enviada, então o `--resume` não depende do arquivo. `Esc` ou `Ctrl-C` interrompe o turno ou recusa a pergunta aberta; um
 segundo `Ctrl-C` sai. As cores seguem o tema do terminal, e `NO_COLOR` as desliga. `--plain`, `--json`, `--prompt`,
 `TERM=dumb` ou a saída fora de um terminal mantêm o texto linha a linha.
 

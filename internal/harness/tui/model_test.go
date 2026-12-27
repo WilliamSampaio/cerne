@@ -232,3 +232,28 @@ func TestPrintedLinesFollowTheColorProfile(t *testing.T) {
 		t.Fatalf("%q", text)
 	}
 }
+
+// TestTheSlashMenuFitsTheWindowWithManySkills (spec 044): the menu scrolls with the highlighted line.
+func TestTheSlashMenuFitsTheWindowWithManySkills(t *testing.T) {
+	h := newHarness()
+	for i := range 40 {
+		h.m.options.Commands = append(h.m.options.Commands, Command{Name: fmt.Sprintf("$skill-%02d", i), Args: "TEXT", Description: "one"})
+	}
+	h.typeText("$")
+	if strings.Contains(h.m.render(), "/board") {
+		t.Fatal("the $ menu shows commands")
+	}
+	h.do(tea.KeyPressMsg{Code: tea.KeyUp}) // wraps to the last one
+	if view := h.m.render(); !strings.Contains(view, "$skill-39") || h.height() > 30 {
+		t.Fatalf("height %d:\n%s", h.height(), view)
+	}
+}
+
+// TestASkillMessageShowsWhatWasTyped (spec 044): the skill's content stays out of the conversation.
+func TestASkillMessageShowsWhatWasTyped(t *testing.T) {
+	var s State
+	lines := s.Apply(ev("main", "user_message", map[string]any{"text": "hi", "skill": map[string]any{"name": "demo", "content": "body"}}))
+	if len(lines) != 1 || lines[0].Text != "$demo hi" {
+		t.Fatalf("%+v", lines)
+	}
+}

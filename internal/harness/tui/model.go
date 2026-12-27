@@ -21,11 +21,11 @@ type Options struct {
 	// Interrupt runs on Esc and Ctrl-C: in raw mode the keys never become a signal, so the command's own interrupt
 	// handling (cancel the turn, refuse the open question, a second one exits) stays the single rule.
 	Interrupt func()
-	// Commands are the slash commands the menu offers as the person types "/".
+	// Commands are what the menu offers: slash commands as the person types "/", skills as they type "$".
 	Commands []Command
 }
 
-// Command is a slash command: Name with its "/", Args when it takes some (the menu then completes it with a space).
+// Command is a slash command or a skill: Name with its "/" or "$", Args when it takes some (the menu then completes it with a space).
 type Command struct{ Name, Args, Description string }
 
 // Option is one numbered answer to a question: Key is what the command receives, as if typed.
@@ -352,10 +352,10 @@ func (m *model) key(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 	return nil, false
 }
 
-// menuItems are the commands whose name starts with what is typed, while it is one word after "/".
+// menuItems are the commands whose name starts with what is typed, while it is one word after "/" or "$".
 func (m model) menuItems() []Command {
 	value := m.input.Value()
-	if !strings.HasPrefix(value, "/") || strings.ContainsAny(value, " \n") || len(m.asks) > 0 {
+	if !strings.HasPrefix(value, "/") && !strings.HasPrefix(value, "$") || strings.ContainsAny(value, " \n") || len(m.asks) > 0 {
 		return nil
 	}
 	var items []Command

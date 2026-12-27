@@ -63,3 +63,16 @@ func TestFindRefusesLargeFilesAndEscapes(t *testing.T) {
 		t.Fatal("linked skill outside the folder accepted")
 	}
 }
+
+func TestListKeepsTheFirstOfEachNameAndSkipsRefusedOnes(t *testing.T) {
+	work, home := t.TempDir(), t.TempDir()
+	writeSkill(t, work, "review", "---\ndescription: Local review.\n---\n")
+	writeSkill(t, home, "review", "---\ndescription: Global review.\n---\n")
+	writeSkill(t, home, "deploy", "---\ndescription: >\n  Deploy\n  safely.\nlicense: MIT\n---\n")
+	writeSkill(t, home, "bad.name", "---\ndescription: Bad.\n---\n")
+	writeSkill(t, home, "blank", "no header")
+	list := List(Dirs(work, home))
+	if len(list) != 2 || list[0].Description != "Local review." || list[1].Description != "Deploy safely." {
+		t.Fatalf("%+v", list)
+	}
+}

@@ -23,6 +23,7 @@ import (
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/openai"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/roles"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/session"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/skills"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/teams"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/tui"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/wsctx"
@@ -376,6 +377,16 @@ func runAgentPrompt(args []string, stdout, stderr io.Writer, home string) int {
 	if options.team != "" {
 		return runAgentTeam(context.Background(), run, options, stdout, stderr)
 	}
+	skill, text, err := findSkill(options.prompt, skills.Dirs(run.runtime.WorkRoot, home))
+	if err != nil {
+		code, errorCode := 2, "agent-skill-invalid"
+		if errors.Is(err, errUnknownSkill) {
+			code, errorCode = 3, "agent-skill-not-found"
+		}
+		newCommandOutput(stdout, stderr, outputOptions{JSON: options.json}).Error(errorCode, "error: "+err.Error(), "")
+		return code
+	}
+	run.session.Loop.Skill, options.prompt = skill, text
 	code = runAgentTurn(context.Background(), run, options, stdout, stderr)
 	if code == ceoProposed {
 		code, _, _ = settleProposal(context.Background(), run, home, options, nil, stdout, stderr)
@@ -854,11 +865,26 @@ func runAgentInteractive(stdout, stderr io.Writer, home string, args []string) i
 	}
 	signals, stopSignals := processSignals()
 	defer stopSignals()
+	var run *agentRun
+	// Before the session opens, the skills are the ones a session started here would see.
+	startDirs := sync.OnceValue(func() []string {
+		contextResult, err := agentContext(context.Background(), mustCWD(), options.repo)
+		if err != nil {
+			contextResult = wsctx.Result{Mode: "generic", CWD: mustCWD()} // opening the session reports it
+		}
+		return skills.Dirs(agentWorkRoot(contextResult), home)
+	})
+	skillDirs := func() []string {
+		if run != nil {
+			return skills.Dirs(run.runtime.WorkRoot, home)
+		}
+		return startDirs()
+	}
 	var console agentConsole
 	var screen *tui.Screen
 	realErr := stderr // where the session line goes after the view closes
 	if useScreen(options, true, setupIsTerminal(stdout), os.Getenv("TERM")) {
-		screen = tui.New(tui.Options{Interrupt: signals.Interrupt, Commands: agentCommands}, os.Stdin, stdout)
+		screen = tui.New(tui.Options{Interrupt: signals.Interrupt, Commands: slices.Concat(agentCommands, skillCommands(skillDirs()))}, os.Stdin, stdout)
 		screen.Start()
 		go func() { <-signals.Done(); screen.Close() }() // a second Ctrl-C ends the screen, as it ends the command
 		console, stdout, stderr = screen, screen, screen
@@ -875,7 +901,6 @@ func runAgentInteractive(stdout, stderr io.Writer, home string, args []string) i
 		}
 		return approvalAnswer(answer)
 	}
-	var run *agentRun
 	defer func() {
 		if run != nil {
 			run.session.Close()
@@ -915,6 +940,7 @@ func runAgentInteractive(stdout, stderr io.Writer, home string, args []string) i
 		}
 		return code
 	}
+	var typed skillInput
 	for {
 		if code := signals.ExitCode(); code != 0 {
 			return code
@@ -933,11 +959,11 @@ func runAgentInteractive(stdout, stderr io.Writer, home string, args []string) i
 		if line == "" {
 			continue
 		}
-		if strings.HasPrefix(line, "/") {
+		if isAgentCommand(line) {
 			if screen != nil {
 				screen.Command(line)
 			}
-			switch runChatCommand(line, home, run, &options, screen, stderr, realErr) {
+			switch runChatCommand(line, home, run, &options, screen, skillDirs, stderr, realErr) {
 			case commandDone:
 				continue
 			case commandClosed:
@@ -956,7 +982,18 @@ func runAgentInteractive(stdout, stderr io.Writer, home string, args []string) i
 			}
 		}
 		if unknownCommand.MatchString(line) { // a typo like /modle must not reach the model as a message
+			if screen != nil && !isAgentCommand(line) {
+				screen.Command(line)
+			}
 			fmt.Fprintf(stderr, "Unknown command %s. /help lists the commands.\n", line)
+			continue
+		}
+		skill, text, notice := typed.message(line, skillDirs())
+		if notice != "" {
+			if screen != nil {
+				screen.Command(line)
+			}
+			fmt.Fprintln(stderr, notice)
 			continue
 		}
 		// The session opens with the first message, so an empty visit leaves no log behind.
@@ -965,7 +1002,7 @@ func runAgentInteractive(stdout, stderr io.Writer, home string, args []string) i
 				return code
 			}
 		}
-		options.prompt = line
+		run.session.Loop.Skill, options.prompt = skill, text
 		for options.prompt != "" {
 			turn = signals.Operation()
 			code := runAgentTurn(turn, run, options, stdout, stderr)
