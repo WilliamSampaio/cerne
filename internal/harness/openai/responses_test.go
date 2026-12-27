@@ -94,6 +94,15 @@ data: {"type":"response.completed","response":{"usage":{"input_tokens":1,"output
 	}
 }
 
+func TestResponsesUsageHasTheCachedTokens(t *testing.T) {
+	events, err := streamEvents(t, `data: {"type":"response.completed","response":{"usage":{"input_tokens":2000,"input_tokens_details":{"cached_tokens":1024},"output_tokens":5}}}
+
+`)
+	if err != nil || len(events) != 1 || events[0].Usage != (conn.Usage{InputTokens: 2000, OutputTokens: 5, CacheReadTokens: 1024}) {
+		t.Fatalf("%#v %v", events, err)
+	}
+}
+
 func TestResponsesStreamErrorIsClassified(t *testing.T) {
 	// Real payload sent when the ChatGPT plan usage limit is reached.
 	_, err := streamEvents(t, `data: {"type":"error","sequence_number":3,"error":{"message":"limit","type":"invalid_request_error","param":null,"code":"subscription_sharing_usage_limit_exceeded"}}

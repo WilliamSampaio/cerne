@@ -184,7 +184,7 @@ repository presents itself; using it requires Python 3.11+, Git, and internet ac
 installed, not the hooks, commands, or other skills of that project. Say `"stop ponytail"` to turn it off
 in a conversation; delete its skill folder to remove it, and install the portfolio again to bring it back.
 
-Neither third-party skill is embedded: Cerne downloads them with Git, without using credentials, and
+This command does not take either third-party skill from the binary: Cerne downloads them with Git, without using credentials, and
 installs them only when the content matches the revision and integrity pinned in this Cerne version. No
 file from either skill runs during installation. Cerne never looks for newer versions; a new pinned
 version arrives with a new Cerne release.
@@ -621,7 +621,7 @@ before the next message; `/copy` copies the last answer through the terminal's c
 session and starts another with the next message; `/resume` lists recent sessions and `/resume ID` opens a
 conversation (a team or flow session resumes with `cerne agent --resume ID`); `/board`, `/task STEP` and `/stop`
 during a flow; `/exit`. `$NAME text` sends the installed skill NAME (`.agents/skills` of the project, then
-`~/.agents/skills`) with your message, to any role; `$NAME` alone keeps it for the next message. `$` lists the skills,
+`~/.agents/skills`, then the built-in `ponytail`) with your message, to any role; `$NAME` alone keeps it for the next message. `$` lists the skills,
 and so does `/help`; an unknown `$name` in lower case is an error and does not reach the model. `--prompt '$NAME text'`
 works too, in single quotes so the shell keeps the `$`. The session keeps the skill as sent, so `--resume` does not need the file. `Esc` or `Ctrl-C` interrupts the turn or refuses the open question; a second `Ctrl-C` exits.
 Colors follow the terminal's theme and `NO_COLOR` turns them off. `--plain`, `--json`, `--prompt`, `TERM=dumb` or a
@@ -678,6 +678,15 @@ Cerne workspace), then in `~/.cerne/agent/roles`, then among the built-in `assis
 `reviewer`; the first match wins. `cerne agent roles [--json]` lists them and explains invalid files.
 `--role NAME` starts the session in a role (default `assistant`); tools above the role's access are not
 offered to the model.
+
+**Always-active skills.** `cerne agent skills [--json]` lists the skills with their origin, size and whether they are
+always active. `cerne agent skills --always NAME` puts a skill in the instructions of every agent with `access: write`,
+in the conversation, in teams and as a subagent, in all projects; `--never NAME` takes it out. The choice is saved in
+`~/.cerne/agent/skills.json` and applies from the next session; a resumed conversation keeps what it started with. The
+skill goes with every request, so it costs its size in input tokens each time; the session start and `/status` show it.
+A skill of the same name in the project wins over yours, and yours over the built-in one. None is always active by
+default. The binary includes [`ponytail`](https://github.com/DietrichGebert/ponytail) 5.4.0, by DietrichGebert, unchanged
+and with its MIT license; its `/ponytail` commands do not exist here: ask for another level in the conversation.
 
 The agent can hand a task to a subagent with the `delegate` tool. The subagent sees only its role and the
 task, never more access than the role, the caller or the request allows, and returns a summary of at most

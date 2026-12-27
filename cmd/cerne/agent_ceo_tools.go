@@ -392,8 +392,8 @@ func (s *ceoState) talk(ctx context.Context, console *flowConsole) func(string) 
 			return
 		}
 		defer s.busy.Unlock()
-		console.say("you   " + line) // the board's redraw may have hidden the typed line
-		skill, line, notice := typed.message(line, skills.Dirs(s.runtime.WorkRoot, s.runtime.Home))
+		console.say("you   " + line)                                                                     // the board's redraw may have hidden the typed line
+		skill, line, notice := typed.message(line, skills.Dirs(s.runtime.WorkRoot, s.runtime.Home), nil) // the CEO only reads: no always-active skill
 		if notice != "" {
 			console.say(notice)
 			return

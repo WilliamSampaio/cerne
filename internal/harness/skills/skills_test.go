@@ -72,7 +72,29 @@ func TestListKeepsTheFirstOfEachNameAndSkipsRefusedOnes(t *testing.T) {
 	writeSkill(t, home, "bad.name", "---\ndescription: Bad.\n---\n")
 	writeSkill(t, home, "blank", "no header")
 	list := List(Dirs(work, home))
-	if len(list) != 2 || list[0].Description != "Local review." || list[1].Description != "Deploy safely." {
+	if len(list) != 3 || list[0].Description != "Local review." || list[1].Description != "Deploy safely." ||
+		list[0].Origin(home) != "project" || list[1].Origin(home) != "user" || list[2].Origin(home) != "builtin" || list[2].Name != "ponytail" || list[2].Size != 3496 {
 		t.Fatalf("%+v", list)
+	}
+}
+
+// TestBuiltinIsTheLastPlace (spec 046, FR-002): project, then person, then built in; a refused one does not fall back.
+func TestBuiltinIsTheLastPlace(t *testing.T) {
+	work, home := t.TempDir(), t.TempDir()
+	dirs := Dirs(work, home)
+	want := func(text string) {
+		t.Helper()
+		if got, err := Read("ponytail", dirs); err != nil || !strings.Contains(got, text) {
+			t.Fatalf("want %q, got %.80q %v", text, got, err)
+		}
+	}
+	want("You are a lazy senior developer")
+	writeSkill(t, home, "ponytail", "---\ndescription: Mine.\n---\nperson body")
+	want("person body")
+	writeSkill(t, work, "ponytail", "---\ndescription: Ours.\n---\nproject body")
+	want("project body")
+	writeSkill(t, work, "ponytail", "---\ndescription: big\n---\n"+strings.Repeat("x", 256<<10))
+	if _, err := Find("ponytail", dirs); err == nil {
+		t.Fatal("a refused skill fell back to the built-in one")
 	}
 }

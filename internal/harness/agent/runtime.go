@@ -46,8 +46,10 @@ type Runtime struct {
 	// Root is where tools work; WorkRoot is where .cerne/roles and .agents/skills are looked up.
 	Root, WorkRoot, Home string
 	Context              wsctx.Result
-	Roles                roles.Set
-	Teams                teams.Set
+	// Always are the skills in the instructions of every agent with access write (spec 046).
+	Always []skills.Active
+	Roles  roles.Set
+	Teams  teams.Set
 	// Model gives the model of a class (small, default, large).
 	Model         func(class string) string
 	ContextWindow func(model string) int
@@ -132,11 +134,15 @@ func (r *Runtime) PrepareWith(agent Agent, role roles.Role, model string, extra 
 	if agent.closes {
 		offered = append(offered, deliverDefinition)
 	}
+	var always []skills.Active
+	if agent.Access == "write" {
+		always = r.Always
+	}
 	window := 0
 	if r.ContextWindow != nil {
 		window = r.ContextWindow(model)
 	}
-	loop := Loop{Connection: r.Connection, Model: model, Class: role.Model, Instructions: Instructions(r.Root, role, found, r.Context), Tools: offered, MaxSteps: r.Limits.MaxSteps, ContextWindow: window, Scheduler: r.Scheduler}
+	loop := Loop{Connection: r.Connection, Model: model, Class: role.Model, Instructions: Instructions(r.Root, role, always, found, r.Context), Tools: offered, MaxSteps: r.Limits.MaxSteps, ContextWindow: window, Scheduler: r.Scheduler}
 	if r.Log != nil {
 		loop.Log = r.Log.As(agent.ID)
 	}

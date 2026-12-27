@@ -2,8 +2,10 @@
 package skills
 
 import (
+	"embed"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -18,7 +20,14 @@ var ErrNotFound = errors.New("not found")
 // Skill is a SKILL.md found for a role.
 type Skill struct {
 	Name, Description, Path string
+	Dir                     string // the skills folder it was found in; empty when built in
+	Size                    int    // bytes of the SKILL.md
 }
+
+// Builtin has the skills that come in the binary, each with its license, unchanged from its origin (spec 046).
+//
+//go:embed builtin/*/SKILL.md builtin/*/LICENSE
+var Builtin embed.FS
 
 // Dirs are the skill folders in search order: the working root's, then the person's.
 func Dirs(workRoot, home string) []string {
@@ -32,36 +41,65 @@ func Dirs(workRoot, home string) []string {
 	return dirs
 }
 
-// Find looks for <dir>/<name>/SKILL.md in each folder and returns the first valid one.
+// Origin is where the skill comes from: builtin, user (the person's folder) or project.
+func (s Skill) Origin(home string) string {
+	switch s.Dir {
+	case "":
+		return "builtin"
+	case filepath.Join(home, ".agents", "skills"):
+		return "user"
+	}
+	return "project"
+}
+
+// Find looks for <dir>/<name>/SKILL.md in each folder, then among the built-in ones, and returns the first.
 func Find(name string, dirs []string) (Skill, error) {
+	skill, _, err := load(name, dirs)
+	return skill, err
+}
+
+// Read returns the whole SKILL.md, for load_skill.
+func Read(name string, dirs []string) (string, error) {
+	_, text, err := load(name, dirs)
+	return text, err
+}
+
+// load finds a skill and its text. A skill that is there and refused is an error, never the built-in of that name.
+func load(name string, dirs []string) (Skill, string, error) {
 	for _, dir := range dirs {
 		path, err := resolve(dir, name)
 		if errors.Is(err, os.ErrNotExist) {
 			continue
 		}
 		if err != nil {
-			return Skill{}, err
+			return Skill{}, "", err
 		}
 		data, err := os.ReadFile(path)
 		if err != nil {
-			return Skill{}, err
+			return Skill{}, "", err
 		}
-		skill := Skill{Name: name, Path: path}
-		skill.Description = header(string(data))["description"]
-		if skill.Description == "" {
-			return Skill{}, fmt.Errorf("skill %s has no description in %s", name, path)
-		}
-		return skill, nil
+		return newSkill(name, path, dir, data)
 	}
-	return Skill{}, fmt.Errorf("skill %s %w", name, ErrNotFound)
+	if data, err := Builtin.ReadFile("builtin/" + name + "/SKILL.md"); err == nil {
+		return newSkill(name, "builtin:"+name, "", data)
+	}
+	return Skill{}, "", fmt.Errorf("skill %s %w", name, ErrNotFound)
 }
 
-// List returns the valid skills of the folders, in search order; a name in two folders shows once, as Find resolves it.
+func newSkill(name, path, dir string, data []byte) (Skill, string, error) {
+	skill := Skill{Name: name, Path: path, Dir: dir, Size: len(data), Description: header(string(data))["description"]}
+	if skill.Description == "" {
+		return Skill{}, "", fmt.Errorf("skill %s has no description in %s", name, path)
+	}
+	return skill, string(data), nil
+}
+
+// List returns the valid skills of the folders, in search order, then the built-in ones; a name in two places shows
+// once, as Find resolves it.
 func List(dirs []string) []Skill {
 	var list []Skill
 	seen := map[string]bool{}
-	for _, dir := range dirs {
-		entries, _ := os.ReadDir(dir) // a missing folder has no skills
+	add := func(entries []fs.DirEntry) {
 		for _, entry := range entries {
 			if seen[entry.Name()] {
 				continue
@@ -72,17 +110,13 @@ func List(dirs []string) []Skill {
 			}
 		}
 	}
-	return list
-}
-
-// Read returns the whole SKILL.md, for load_skill.
-func Read(name string, dirs []string) (string, error) {
-	skill, err := Find(name, dirs)
-	if err != nil {
-		return "", err
+	for _, dir := range dirs {
+		entries, _ := os.ReadDir(dir) // a missing folder has no skills
+		add(entries)
 	}
-	data, err := os.ReadFile(skill.Path)
-	return string(data), err
+	entries, _ := Builtin.ReadDir("builtin")
+	add(entries)
+	return list
 }
 
 // resolve refuses a SKILL.md that leaves the skills folder, also through a link, or is too large.

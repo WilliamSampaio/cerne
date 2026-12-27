@@ -44,6 +44,9 @@ All notable changes to Cerne are documented in this file. This project follows
   Bubble Tea v2, Bubbles v2 and Lip Gloss v2.
 - `cerne agent` skills with `$`: `$NAME text` sends an installed skill with the message, to any role, also with
   `--prompt`; `$NAME` alone keeps it for the next message; the `$` menu and `/help` list the skills.
+- `cerne agent` comes with the [ponytail](https://github.com/DietrichGebert/ponytail) 5.4.0 skill (MIT), so `$ponytail`
+  works with nothing installed. `cerne agent skills` lists the skills; `--always NAME` puts one in the instructions of
+  every agent that writes, `--never NAME` takes it out. None is always active by default.
 - `cerne agent` started inside a registered repository works in that repository, as with `--repo`; from the
   workspace root it keeps using the only repository, or the root when there are several.
 
@@ -61,6 +64,10 @@ All notable changes to Cerne are documented in this file. This project follows
   hand-written Chat Completions client.
 - Extracted `internal/filelock` and `internal/proctree` for reuse by the harness. Existing delegation
   and runtime contracts remain unchanged.
+
+### Fixed
+
+- `cerne agent` counts the cached input tokens that the ChatGPT connection reports; `/usage` and `--json` showed none.
 
 ## 0.23.0 - 2026-12-23
 

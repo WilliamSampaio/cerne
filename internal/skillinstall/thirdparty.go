@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 
@@ -27,6 +28,9 @@ type ThirdPartySkill struct {
 	// Digest is contentDigest over every file under Path.
 	Digest string
 }
+
+// Author is the owner of the origin repository.
+func (s ThirdPartySkill) Author() string { return path.Base(path.Dir(s.Origin)) }
 
 var thirdPartySkills = map[string]ThirdPartySkill{
 	RepoPolishSkill: {

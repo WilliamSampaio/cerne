@@ -189,7 +189,7 @@ y la licencia, no los hooks, comandos ni otras skills de ese proyecto. Di `"stop
 desactivarla en una conversación; borra su carpeta de skill para quitarla, e instala el portafolio de nuevo
 para traerla de vuelta.
 
-Ninguna de las dos skills de terceros viene en el binario: Cerne las descarga con Git, sin usar
+Este comando no toma del binario ninguna de las dos skills de terceros: Cerne las descarga con Git, sin usar
 credenciales, y solo las instala si el contenido coincide con la revisión y la integridad fijadas en esta
 versión de Cerne. Ningún archivo de esas skills se ejecuta durante la instalación. Cerne nunca busca
 versiones más nuevas; una nueva versión fijada llega con una nueva release.
@@ -645,7 +645,7 @@ más antigua antes del siguiente mensaje; `/copy` copia la última respuesta por
 `/new` cierra la sesión y empieza otra con el siguiente mensaje; `/resume` lista las sesiones recientes y `/resume ID`
 abre una conversación (una sesión de equipo o de flujo se reanuda con `cerne agent --resume ID`); `/board`,
 `/task STEP` y `/stop` durante un flujo; `/exit`. `$NOMBRE texto` envía la skill instalada NOMBRE
-(`.agents/skills` del proyecto, luego `~/.agents/skills`) junto con el mensaje, a cualquier rol; `$NOMBRE` solo la
+(`.agents/skills` del proyecto, luego `~/.agents/skills`, luego la `ponytail` integrada) junto con el mensaje, a cualquier rol; `$NOMBRE` solo la
 guarda para el siguiente mensaje. `$` lista las skills, y `/help` también; un `$nombre` en minúsculas que no existe da
 error y no llega al modelo. `--prompt '$NOMBRE texto'` también funciona, con comillas simples para que el shell conserve
 el `$`. La sesión guarda la skill tal como se
@@ -693,6 +693,16 @@ workspace, dentro de un workspace Cerne), luego en `~/.cerne/agent/roles` y por 
 `assistant`, `explorer` y `reviewer`; gana el primero encontrado. `cerne agent roles [--json]` los lista y
 explica los archivos inválidos. `--role NOMBRE` abre la sesión en un rol (predeterminado `assistant`); las
 herramientas por encima del acceso del rol no se ofrecen al modelo.
+
+**Skills siempre activas.** `cerne agent skills [--json]` lista las skills con su origen, tamaño y si están siempre
+activas. `cerne agent skills --always NOMBRE` pone una skill en las instrucciones de todo agente con `access: write`, en
+la conversación, en los equipos y como subagente, en todos los proyectos; `--never NOMBRE` la quita. La elección queda en
+`~/.cerne/agent/skills.json` y vale desde la próxima sesión; una conversación reanudada mantiene lo que tenía al empezar.
+La skill va en cada solicitud, así que cuesta su tamaño en tokens de entrada cada vez; el inicio de la sesión y `/status`
+la muestran. Una skill del mismo nombre en el proyecto vale antes que la tuya, y la tuya antes que la integrada. Ninguna
+está siempre activa por defecto. El binario incluye [`ponytail`](https://github.com/DietrichGebert/ponytail) 5.4.0, de
+DietrichGebert, sin cambios y con su licencia MIT; sus comandos `/ponytail` no existen aquí: pide otro nivel en la
+conversación.
 
 El agente puede entregar una tarea a un subagente con la herramienta `delegate`. El subagente solo ve su rol y
 la tarea, nunca recibe más acceso del que permiten el rol, quien llama o la solicitud, y devuelve un resumen de

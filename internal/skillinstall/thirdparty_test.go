@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/WilliamSampaio/cerne-cli/internal/gitexec"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/skills"
 )
 
 func TestThirdPartyCatalogIsPinned(t *testing.T) {
@@ -19,6 +20,18 @@ func TestThirdPartyCatalogIsPinned(t *testing.T) {
 			!regexp.MustCompile(`^[0-9a-f]{40}$`).MatchString(entry.Revision) || !regexp.MustCompile(`^[0-9a-f]{64}$`).MatchString(entry.Digest) {
 			t.Fatalf("%s is not fully pinned: %#v", name, entry)
 		}
+	}
+}
+
+// TestEmbeddedPonytailIsThePinnedOne (spec 046, FR-001): the copy in the binary and the one cerne skill install downloads.
+func TestEmbeddedPonytailIsThePinnedOne(t *testing.T) {
+	root := t.TempDir()
+	if err := os.CopyFS(root, skills.Builtin); err != nil {
+		t.Fatal(err)
+	}
+	digest, err := contentDigest(filepath.Join(root, "builtin", PonytailSkill), []string{"LICENSE", "SKILL.md"})
+	if entry := thirdPartySkills[PonytailSkill]; err != nil || digest != entry.Digest || entry.Author() != "DietrichGebert" {
+		t.Fatalf("digest %s, author %s, %v", digest, entry.Author(), err)
 	}
 }
 

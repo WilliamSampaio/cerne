@@ -100,6 +100,9 @@ func (c *Client) Stream(ctx context.Context, r conn.Request, emit func(conn.Even
 				Usage struct {
 					InputTokens  int `json:"input_tokens"`
 					OutputTokens int `json:"output_tokens"`
+					InputDetails struct {
+						CachedTokens int `json:"cached_tokens"`
+					} `json:"input_tokens_details"`
 				}
 				Error struct {
 					Code string `json:"code"`
@@ -131,7 +134,7 @@ func (c *Client) Stream(ctx context.Context, r conn.Request, emit func(conn.Even
 			}
 		case "response.completed":
 			completed, terminal = true, true
-			if err := emit(conn.Event{Type: conn.Final, Status: conn.Completed, Usage: conn.Usage{InputTokens: payload.Response.Usage.InputTokens, OutputTokens: payload.Response.Usage.OutputTokens}}); err != nil {
+			if err := emit(conn.Event{Type: conn.Final, Status: conn.Completed, Usage: conn.Usage{InputTokens: payload.Response.Usage.InputTokens, OutputTokens: payload.Response.Usage.OutputTokens, CacheReadTokens: payload.Response.Usage.InputDetails.CachedTokens}}); err != nil {
 				return err
 			}
 		case "response.incomplete":

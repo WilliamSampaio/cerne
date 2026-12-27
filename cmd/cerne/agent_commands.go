@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -17,6 +18,7 @@ import (
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/openai"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/roles"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/session"
+	"github.com/WilliamSampaio/cerne-cli/internal/harness/skills"
 	"github.com/WilliamSampaio/cerne-cli/internal/harness/tui"
 )
 
@@ -60,15 +62,11 @@ func runChatCommand(line, home string, run *agentRun, options *agentOptions, scr
 			fmt.Fprintf(out, "%-9s %s\n", strings.TrimSpace(c.Name+" "+c.Args), c.Description)
 		}
 		for _, c := range skillCommands(skillDirs()) {
-			description := []rune(c.Description)
-			if len(description) > 100 {
-				description = append(description[:99], '…')
-			}
-			fmt.Fprintf(out, "%-9s %s\n", c.Name, string(description))
+			fmt.Fprintf(out, "%-9s %s\n", c.Name, shortDescription(c.Description))
 		}
 		fmt.Fprintln(out, "Enter sends; \\ then Enter, Alt-Enter or Ctrl-J start a new line; Esc interrupts; Ctrl-C twice exits.")
 	case "/status":
-		chatStatus(home, run, *options, out)
+		chatStatus(home, run, *options, skillDirs, out)
 	case "/usage":
 		if run == nil {
 			fmt.Fprintln(out, "No session yet: it starts with your first message.")
@@ -154,9 +152,13 @@ func sessionKind(home, id string) string {
 	return "chat"
 }
 
-func chatStatus(home string, run *agentRun, options agentOptions, out io.Writer) {
+func chatStatus(home string, run *agentRun, options agentOptions, skillDirs func() []string, out io.Writer) {
 	if run == nil {
 		fmt.Fprintf(out, "No session yet: it starts with your first message.\nModel: %s\n", pendingModel(home, options))
+		always, _ := skills.LoadActive(agentSkillsPath(home), skillDirs()) // opening the session warns
+		if text := alwaysText(home, always); text != "" {
+			fmt.Fprintln(out, text)
+		}
 		return
 	}
 	events, _, _ := session.Read(run.session.Log.Path)
@@ -170,6 +172,13 @@ func chatStatus(home string, run *agentRun, options agentOptions, out io.Writer)
 	fmt.Fprintf(out, "Session: %s\nRole: %s (%s)\nModel: %s (%s)\nFolder: %s\n", run.session.Log.ID, run.role, started.Access, model, conn.ProviderOf(model), started.CWD)
 	if started.Repo != "" || started.Workspace != "" {
 		fmt.Fprintf(out, "Workspace: %s · repository: %s\n", started.Workspace, started.Repo)
+	}
+	if text := alwaysText(home, run.runtime.Always); text != "" {
+		fmt.Fprintln(out, text)
+	}
+	// A resumed conversation keeps the skills it started with, whatever the person chose since.
+	if started.Access == "write" && !slices.Equal(run.active, writerSkills("write", run.runtime.Always)) {
+		fmt.Fprintf(out, "Always-active skills in this conversation, from when it started: %s\n", cmp.Or(strings.Join(run.active, ", "), "none"))
 	}
 }
 

@@ -50,6 +50,7 @@ Usage:
   cerne agent models [--set [PROVIDER:]SLUG [--class small|default|large]] [--json]
   cerne agent sessions [--limit N] [--cursor TOKEN] [--json]
   cerne agent roles [--json]
+  cerne agent skills [--always NAME | --never NAME] [--json]
   cerne agent teams [--json]
   cerne agent [--prompt TEXT] [--resume ID] [--model SLUG] [--role NAME] [--budget N] [--plain] [--json]
   cerne agent --resume ID --approve-plan [--json]
@@ -64,6 +65,8 @@ Without --role, --team or --flow you talk with the CEO: it answers, or proposes 
 the session (exit 2); approve it with --resume ID --approve-plan. --role assistant keeps the single agent.
 In a terminal cerne agent opens the terminal view (input and status at the bottom); --plain keeps the line-by-line text.
 Roles come from .cerne/roles, ~/.cerne/agent/roles or the built-in ones (cerne agent roles lists them).
+Skills come from .agents/skills, ~/.agents/skills or the built-in ponytail; $NAME in a message sends one. --always
+puts one in the instructions of every agent that writes, in all projects; --never takes it out.
 Teams come from .cerne/teams, ~/.cerne/agent/teams or the built-in explore, plan, implement-review, review
 and council (the CEO's own, through ask_council).
 Flows come from .cerne/flows, ~/.cerne/agent/flows or the built-in generic.
@@ -87,6 +90,7 @@ Uso:
   cerne agent models [--set [PROVEDOR:]SLUG [--class small|default|large]] [--json]
   cerne agent sessions [--limit N] [--cursor TOKEN] [--json]
   cerne agent roles [--json]
+  cerne agent skills [--always NOME | --never NOME] [--json]
   cerne agent teams [--json]
   cerne agent [--prompt TEXTO] [--resume ID] [--model SLUG] [--role NOME] [--budget N] [--plain] [--json]
   cerne agent --resume ID --approve-plan [--json]
@@ -101,6 +105,8 @@ Sem --role, --team ou --flow você conversa com o CEO: ele responde, ou propõe 
 (código 2); aprove com --resume ID --approve-plan. --role assistant mantém o agente único.
 Num terminal, cerne agent abre a tela do terminal (entrada e status embaixo); --plain mantém o texto linha a linha.
 Papéis vêm de .cerne/roles, ~/.cerne/agent/roles ou dos embutidos (cerne agent roles lista todos).
+Skills vêm de .agents/skills, ~/.agents/skills ou da ponytail embutida; $NOME numa mensagem envia uma. --always
+põe uma nas instruções de todo agente que escreve, em todos os projetos; --never a tira.
 Equipes vêm de .cerne/teams, ~/.cerne/agent/teams ou das embutidas explore, plan, implement-review, review
 e council (só do CEO, por ask_council).
 Fluxos vêm de .cerne/flows, ~/.cerne/agent/flows ou do embutido generic.
@@ -143,6 +149,8 @@ func runAgent(args []string, stdout, stderr io.Writer, messages localizer, home 
 		return runAgentSessions(args[1:], stdout, stderr, home)
 	case "roles":
 		return runAgentRoles(args[1:], stdout, stderr, home)
+	case "skills":
+		return runAgentSkills(args[1:], stdout, stderr, home)
 	case "teams":
 		return runAgentTeams(args[1:], stdout, stderr, home)
 	case "flows":
@@ -386,6 +394,14 @@ func runAgentPrompt(args []string, stdout, stderr io.Writer, home string) int {
 		newCommandOutput(stdout, stderr, outputOptions{JSON: options.json}).Error(errorCode, "error: "+err.Error(), "")
 		return code
 	}
+	if skill != nil && slices.Contains(run.active, skill.Name) {
+		if text == "" {
+			newCommandOutput(stdout, stderr, outputOptions{JSON: options.json}).Error("agent-skill-invalid", "error: skill "+skill.Name+" is already active; add a message to send", "")
+			return 2
+		}
+		fmt.Fprintln(stderr, "Skill "+skill.Name+" is already active in this conversation.")
+		skill = nil
+	}
 	run.session.Loop.Skill, options.prompt = skill, text
 	code = runAgentTurn(context.Background(), run, options, stdout, stderr)
 	if code == ceoProposed {
@@ -554,6 +570,7 @@ type agentRun struct {
 	role    string
 	team    teams.Team // set with --team
 	ceo     *ceoState  // set when the main agent is the CEO
+	active  []string   // always-active skills in the main agent's instructions
 }
 
 // openAgentSession resolves the connection, role, model, working directory and tools once and holds the session lock.
@@ -712,9 +729,21 @@ func openAgentSession(home string, options agentOptions, stdout, stderr io.Write
 		}
 	}
 	runtime.Log = log
+	var problems []error
+	runtime.Always, problems = skills.LoadActive(agentSkillsPath(home), skills.Dirs(runtime.WorkRoot, home))
+	for _, problem := range problems {
+		warn(problem.Error())
+	}
+	if text := alwaysText(home, runtime.Always); text != "" && !options.json {
+		fmt.Fprintln(stderr, text)
+	}
 	loop := runtime.Prepare(main, role, model)
+	active := writerSkills(role.Access, runtime.Always)
+	if options.resumeID != "" {
+		active = loggedSkills(log.Path) // it keeps the instructions it logged
+	}
 	if options.resumeID == "" {
-		if log.Append("session_started", 0, map[string]any{"cwd": runtime.Root, "work_root": runtime.WorkRoot, "mode": runtime.Context.Mode, "workspace": runtime.Context.WorkspaceName, "repo": options.repo, "provider": conn.ProviderOf(model), "model": model, "role": role.Name, "role_origin": role.Origin, "access": role.Access, "skills": role.Skills, "limits": runtime.Limits, "team": team.Name, "instructions": loop.Instructions, "tools": loop.Tools, "budget": options.budget}) != nil ||
+		if log.Append("session_started", 0, map[string]any{"cwd": runtime.Root, "work_root": runtime.WorkRoot, "mode": runtime.Context.Mode, "workspace": runtime.Context.WorkspaceName, "repo": options.repo, "provider": conn.ProviderOf(model), "model": model, "role": role.Name, "role_origin": role.Origin, "access": role.Access, "skills": role.Skills, "always_skills": active, "limits": runtime.Limits, "team": team.Name, "instructions": loop.Instructions, "tools": loop.Tools, "budget": options.budget}) != nil ||
 			log.Append("context_loaded", 0, runtime.Context) != nil {
 			return fail(1, "error: agent-session-write-failed")
 		}
@@ -723,7 +752,7 @@ func openAgentSession(home string, options agentOptions, stdout, stderr io.Write
 		loop.OnText = func(delta string) error { _, err := io.WriteString(stdout, delta); return err }
 		runtime.Notice = func(message string) { fmt.Fprintln(stderr, message) }
 	}
-	return &agentRun{session: &harnessagent.Session{Loop: loop, Log: log}, runtime: runtime, role: role.Name, team: team, ceo: ceoRun}, 0
+	return &agentRun{session: &harnessagent.Session{Loop: loop, Log: log}, runtime: runtime, role: role.Name, team: team, ceo: ceoRun, active: active}, 0
 }
 
 // agentWorkRoot is where .cerne/roles and .agents/skills live: the workspace root inside a Cerne workspace (FR-003).
@@ -867,18 +896,24 @@ func runAgentInteractive(stdout, stderr io.Writer, home string, args []string) i
 	defer stopSignals()
 	var run *agentRun
 	// Before the session opens, the skills are the ones a session started here would see.
-	startDirs := sync.OnceValue(func() []string {
+	startRoot := sync.OnceValue(func() string {
 		contextResult, err := agentContext(context.Background(), mustCWD(), options.repo)
 		if err != nil {
 			contextResult = wsctx.Result{Mode: "generic", CWD: mustCWD()} // opening the session reports it
 		}
-		return skills.Dirs(agentWorkRoot(contextResult), home)
+		return agentWorkRoot(contextResult)
 	})
 	skillDirs := func() []string {
 		if run != nil {
 			return skills.Dirs(run.runtime.WorkRoot, home)
 		}
-		return startDirs()
+		return skills.Dirs(startRoot(), home)
+	}
+	active := func() []string {
+		if run != nil {
+			return run.active
+		}
+		return upcomingSkills(home, options, startRoot(), skillDirs())
 	}
 	var console agentConsole
 	var screen *tui.Screen
@@ -988,13 +1023,15 @@ func runAgentInteractive(stdout, stderr io.Writer, home string, args []string) i
 			fmt.Fprintf(stderr, "Unknown command %s. /help lists the commands.\n", line)
 			continue
 		}
-		skill, text, notice := typed.message(line, skillDirs())
+		skill, text, notice := typed.message(line, skillDirs(), active())
 		if notice != "" {
-			if screen != nil {
+			if screen != nil && text == "" {
 				screen.Command(line)
 			}
 			fmt.Fprintln(stderr, notice)
-			continue
+			if text == "" {
+				continue
+			}
 		}
 		// The session opens with the first message, so an empty visit leaves no log behind.
 		if run == nil {
